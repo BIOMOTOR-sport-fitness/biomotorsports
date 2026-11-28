@@ -3473,6 +3473,7 @@ function stDanger(){const sus=!!db.meta.suspended;const R=db.meta.dataReq=db.met
  <div class="row" style="gap:20px;font-size:18px"><a href="javascript:void 0" style="color:#b5501b" onclick="stPolicy('terms')">Terms of Service</a><a href="javascript:void 0" style="color:#b5501b;font-size:14px" onclick="location.hash='legal-terms'">(view public pages)</a><a href="javascript:void 0" style="color:#b5501b" onclick="stPolicy('privacy')">Privacy Policy</a></div>
  <div style="margin:12px 0;font-size:18px"><a href="javascript:void 0" style="color:#b5501b" onclick="stReq()">Account Deletion and data requests</a> ${R.filter(r=>r.status==='Open').length?`<span class="pill p-warn">${R.filter(r=>r.status==='Open').length} open</span>`:''}</div>
  ${row(sus?'Organization suspended':'Suspend Organization',sus?`Suspended since ${fmtDate(db.meta.suspended)}. Public pages (events, invites, recruiting) are offline.`:'Temporarily disable access for all org members and public pages.',`<button class="btn sm ${sus?'pri':'ghost danger'}" onclick="stSuspend()">${sus?'Reactivate':'Suspend'}</button>`)}
+ ${(()=>{const a=authUser();return a&&a.owner?row('Android: app only',aoOn()?'ON — on Android, everyone except you must use the BIOMOTOR app (screenshots & recording blocked). Chrome shows a “use the app” page.':'OFF — Android users can also use the website in Chrome (screenshots possible).',`<button class="btn sm ${aoOn()?'pri':'ghost'}" onclick="aoToggle()">${aoOn()?'On':'Off'}</button>`):''})()}
  ${row('Export All Data','Download a complete export of your organization data (BIOMOTOR backup file).',`<button class="btn sm ghost danger" onclick="obBackup()">Export</button>`)}
  ${row('Restore from Backup','Replace all data on this device with a backup file.',`<label class="btn sm ghost danger">Restore<input type="file" accept=".shubham,application/shubham" style="display:none" onchange="stRestore(this.files[0])"></label>`)}
  ${row('Delete Organization','Permanently delete this organization and all its data from this device.',`<button class="btn sm ghost danger" onclick="stDelete()">Delete</button>`)}
@@ -5567,6 +5568,49 @@ function pvBlur(on){if(!PV.on)return;document.body.classList.toggle('pv-blur',!!
  document.addEventListener('contextmenu',e=>{if(PV.on&&!ok(e.target))e.preventDefault()});
  document.addEventListener('copy',e=>{if(PV.on&&!ok(e.target)){e.preventDefault()}});
  document.addEventListener('dragstart',e=>{if(PV.on&&e.target&&e.target.tagName==='IMG')e.preventDefault()});
+})();
+
+/* ============ ANDROID: APP ONLY (everyone except the owner) ============ */
+/* On Android the website in Chrome cannot stop screenshots, the BIOMOTOR app can (FLAG_SECURE).
+   So on an Android phone/tablet, signed-in users other than the owner must use the app.
+   The owner can switch this off in Settings → Danger Zone (db.meta.appOnly=false).       */
+function aoOn(){return !(db&&db.meta&&db.meta.appOnly===false)}
+const aoSecure=()=>/BIOMOTOR-App\/2/.test(navigator.userAgent);
+function aoNeed(){try{if(!/Android/i.test(navigator.userAgent)||aoSecure()||!aoOn())return false;const a=authUser();return !!(a&&!a.owner)}catch(e){return false}}
+function aoApply(){const need=aoNeed();let g=document.getElementById('aoGate');
+ document.body.classList.toggle('ao-lock',need);
+ if(!need){if(g)g.remove();return}
+ if(g)return;
+ if(!document.getElementById('aoCss')){const s=document.createElement('style');s.id='aoCss';s.textContent=`body.ao-lock>*:not(#aoGate):not(script):not(style){display:none!important}
+#aoGate{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 30% 10%,#3a0d12,#0b0c10 70%);color:#fff;font-family:inherit;overflow:auto}
+#aoGate .ao-box{max-width:420px;width:100%;text-align:center}
+#aoGate .ao-ico{font-size:56px;line-height:1;margin-bottom:12px}
+#aoGate h2{margin:0 0 10px;font-size:24px}
+#aoGate p{margin:0 0 14px;color:#cbd5e1;font-size:15px;line-height:1.5}
+#aoGate a,#aoGate button{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:14px;border-radius:14px;font-size:16px;font-weight:700;text-decoration:none;border:0;cursor:pointer}
+#aoGate .ao-dl{background:#e11d2e;color:#fff}
+#aoGate .ao-out{background:transparent;color:#cbd5e1;border:1px solid #475569}
+#aoGate ol{text-align:left;color:#cbd5e1;font-size:14px;padding-left:20px;margin:6px 0 14px}`;document.head.appendChild(s)}
+ g=document.createElement('div');g.id='aoGate';
+ const upd=bmInApp();
+ g.innerHTML=upd?`<div class="ao-box"><div class="ao-ico">🔄</div><h2>Update the BIOMOTOR app</h2>
+<p>This is an old version of the app. The new version blocks screenshots and screen recording to keep training data private.</p>
+<ol><li>Uninstall this BIOMOTOR app.</li><li>Tap <b>Download Android app</b> and install the new one.</li><li>Sign in again with the same email and password.</li></ol>
+<a class="ao-dl" href="https://app.biomotorsports.com/download.html" target="_blank" rel="noopener">⬇ Download Android app</a>
+<button class="ao-out" type="button">Sign out</button></div>`:`<div class="ao-box"><div class="ao-ico">📱</div><h2>Please use the BIOMOTOR app</h2>
+<p>On Android phones BIOMOTOR opens only in the BIOMOTOR app. This keeps your training data private — screenshots and screen recording are blocked in the app.</p>
+<ol><li>Tap <b>Download Android app</b> and install the APK (not Chrome's “Add to Home screen”).</li><li>Open <b>BIOMOTOR</b> from your home screen.</li><li>Sign in with the same email and password.</li></ol>
+<a class="ao-dl" href="download.html">⬇ Download Android app</a>
+<p style="font-size:13px">Already installed? Open the BIOMOTOR app from your home screen.</p>
+<button class="ao-out" type="button">Sign out</button></div>`;
+ g.querySelector('.ao-out').onclick=()=>{try{signOut()}catch(e){location.reload()}};
+ document.body.appendChild(g)}
+function aoToggle(){const a=authUser();if(!a||!a.owner){toast&&toast('Only the owner can change this');return}
+ db.meta.appOnly=!aoOn()?true:false;save();render();toast&&toast(aoOn()?'Android: app only — ON':'Android: app only — OFF')}
+(function(){
+ const start=()=>{aoApply();setInterval(aoApply,30000)};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else setTimeout(start,0);
+ if(typeof render==='function'){const _r=render;render=function(){const x=_r.apply(this,arguments);try{aoApply()}catch(e){}return x}}
 })();
 
 /* ============ LOGIN LOCK (5 wrong passwords → 15-minute lock with live countdown) ============ */
@@ -8053,7 +8097,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v77-2026-11-28';
+const BM_APP_VER='biomotor-v79-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;

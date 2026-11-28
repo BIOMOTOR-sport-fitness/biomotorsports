@@ -6,6 +6,8 @@ module.exports = {
   appId: 'com.biomotor.sportsfitness',
   appName: 'BIOMOTOR',
   webDir: 'www',
+  // Marks the protected app (screenshots blocked). The website lets Android users in only with this marker.
+  appendUserAgent: 'BIOMOTOR-App/2',
   server: { url: 'https://app.biomotorsports.com', androidScheme: 'https', errorPath: 'index.html' },
   android: { backgroundColor: '#ffffff' }
 };
