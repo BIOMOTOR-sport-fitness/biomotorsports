@@ -5934,10 +5934,14 @@ const PALETTES={
  redwhiteDark:{n:'Red & White · Dark',accent:'#e0243f',bg:'#17161b',bg2:'#1c1b21',card:'#211f26',card2:'#1b1a20',line:'#34313b',text:'#f5f4f7',muted:'#a9a6b2',h:['#7a0a18','#a50f24','#c8102e'],g:'#ff6b7a',
   side:['linear-gradient(180deg,#4f0610 0%,#7d0a1a 100%)','#ffffff','#ffb8c1','rgba(255,255,255,.1)','rgba(255,255,255,.1)'],page:'#17161b'}};
 const PAL_DEF='redwhite';
-const themeMode=()=>(db.meta&&db.meta.themeMode)||'Light';
+/* Theme is a personal choice: kept on this device for the signed-in person – never in the shared org data
+   (before, one person's choice was pushed to everyone and a cloud refresh undid it). */
+const thKey=()=>{let u='';try{const a=typeof CME!=='undefined'&&CME?CME:(typeof sess==='function'?sess():null);u=a&&a.id||''}catch(e){}return 'bm_theme'+(u?':'+u:'')};
+const thOk=v=>['System','Light','Dark'].includes(v)?v:'';
+const themeMode=()=>{let v='';try{v=thOk(localStorage.getItem(thKey()))||thOk(localStorage.getItem('bm_theme'))}catch(e){}return v||thOk(db.meta&&db.meta.themeMode)||'Light'};
 const isDarkMode=()=>{const m=themeMode();return m==='Dark'||(m==='System'&&!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches))};
 const curPal=()=>PALETTES[isDarkMode()?'redwhiteDark':PAL_DEF];
-try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themeMode()==='System'){applyBrand();render()}})}catch(e){}
+try{const _th=()=>{if(themeMode()==='System'){applyBrand();render()}};const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener?mq.addEventListener('change',_th):mq.addListener(_th);document.addEventListener('visibilitychange',()=>{if(!document.hidden)_th()})}catch(e){}
 function applyPalette(k){const p=k?PALETTES[k]:curPal(),r=document.documentElement.style;
  const sd=p.side||[p.bg2,p.text,p.muted,p.card,p.line];const st=p.light?['#15803d','#b45309','#dc2626','#2563eb']:['#4ade80','#facc15','#f87171','#60a5fa'];
  [['--bg',p.bg],['--bg2',p.bg2],['--card',p.card],['--card2',p.card2],['--line',p.line],['--text',p.text],['--muted',p.muted],['--hero1',p.h[0]],['--hero2',p.h[1]],['--hero3',p.h[2]],['--glow2',p.g],['--side-bg',sd[0]],['--side-text',sd[1]],['--side-muted',sd[2]],['--side-hover',sd[3]],['--side-line',sd[4]],['--page-bg',p.page||''],['--ok',st[0]],['--warn',st[1]],['--bad',st[2]],['--blue',st[3]]].forEach(([a,b])=>r.setProperty(a,b));document.documentElement.classList.toggle('pal-light',!!p.light);document.documentElement.classList.toggle('pal-royal',!!p.gold);document.documentElement.classList.toggle('pal-red',!!p.accent);if(p.gold)r.setProperty('--gold',p.gold);else r.removeProperty('--gold');if(!p.page)r.removeProperty('--page-bg')}
@@ -5947,7 +5951,7 @@ function applyBrand(){brInit();applyPalette();const b=db.brand;document.document
  topUser.textContent=db.profile.name;topRole.textContent=db.profile.role;topAv.textContent=(db.profile.name||'U')[0];
  const _pp=db.profile.photo;topAv.innerHTML=_pp?`<img src="${_pp}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:esc(initials(db.profile.name||'U'));topAv.style.overflow='hidden';
  applyFonts();document.body.classList.remove('light');themeSel.value=themeMode();themeSel.style.display=''}
-function setTheme(t){db.meta.themeMode=t;db.meta.theme=t;try{localStorage.removeItem('bm_ws_theme')}catch(e){}save();applyBrand();render()}
+function setTheme(t){t=thOk(t)||'Light';try{localStorage.setItem(thKey(),t);localStorage.setItem('bm_theme',t);localStorage.removeItem('bm_ws_theme')}catch(e){}applyBrand();render()}
 themeSel.onchange=e=>setTheme(e.target.value);
 refreshBtn.onclick=()=>{if(CLOUD&&CME){cloudPull(true);return}load();applyBrand();render();toast('Refreshed')};
 collapseBtn.onclick=()=>side.classList.toggle('mini');
@@ -8110,7 +8114,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v82-2026-11-29';
+const BM_APP_VER='biomotor-v83-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
