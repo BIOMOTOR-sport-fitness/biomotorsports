@@ -7,7 +7,7 @@ function createWindow() {
     width: 1400, height: 900, minWidth: 380, minHeight: 600,
     title: 'BIOMOTOR', backgroundColor: '#f6f6f7', autoHideMenuBar: true,
     icon: path.join(__dirname, 'www', 'assets', 'icons', 'icon-512.png'),
-    webPreferences: { contextIsolation: true, sandbox: true }
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } // keep Device Nexus live while minimised
   });
   // Privacy (like Google Pay): screenshots and screen recordings show a black window (Windows + Mac)
   win.setContentProtection(true);

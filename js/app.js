@@ -8114,7 +8114,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v83-2026-11-29';
+const BM_APP_VER='biomotor-v84-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -8205,15 +8205,31 @@ async function dvDisconnect(k){const d=DV.devs.find(x=>x.k===k);if(!d)return;if(
 /* ---- data ---- */
 function dvOnData(d,dv){const p=dvParseHR(dv);if(!p)return;d.last=Date.now();d.contact=p.contact;if(p.hr>0)d.bpm=p.hr;
  p.rr.forEach(x=>{d.rrBuf.push(x);if(d.rrBuf.length>90)d.rrBuf.shift()});if(d.rec&&!d.rec.done)p.rr.forEach(x=>d.rec.rr.push(x));
- dvBeatQueue(d,p.rr,p.hr);const el=document.getElementById('dvB_'+d.k);if(el)el.textContent=d.bpm||'—'}
+ dvBeatQueue(d,p.rr,p.hr);const el=document.getElementById('dvB_'+d.k);if(el)el.textContent=d.bpm||'—';dvTick()}
 const dvLive=d=>d.status==='on'&&Date.now()-d.last<3000&&d.bpm>0&&d.contact!==false;
-function dvTicker(){const on=DV.devs.length>0;if(on&&!DV.tick){DV.tick=setInterval(dvSecond,1000)}else if(!on&&DV.tick){clearInterval(DV.tick);DV.tick=null}}
-function dvSecond(){DV.devs.forEach(d=>{try{dvWarnCheck(d)}catch(e){}const live=dvLive(d);d.hist.push(live?d.bpm:null);if(d.hist.length>180)d.hist.shift();const R=d.rec;if(!R||R.done)return;
+function dvTicker(){const on=DV.devs.length>0;if(on&&!DV.tick){DV.secAt=Date.now();DV.tick=setInterval(dvTick,1000)}else if(!on&&DV.tick){clearInterval(DV.tick);DV.tick=null;bmKeep()}}
+/* Seconds come from the clock, and every heart-rate packet also moves the clock on – so when the phone slows timers
+   down (another app open, screen off) no second of the session is lost. */
+function dvTick(){if(!DV.devs.length)return;const now=Date.now();if(!DV.secAt)DV.secAt=now;let n=Math.floor((now-DV.secAt)/1000);if(n<=0)return;
+ if(n>7200){n=7200;DV.secAt=now}else DV.secAt+=n*1000;for(let i=0;i<n;i++)dvSecond(i<n-1)}
+function dvSecond(quiet){DV.devs.forEach(d=>{try{dvWarnCheck(d)}catch(e){}const live=dvLive(d);d.hist.push(live?d.bpm:null);if(d.hist.length>180)d.hist.shift();const R=d.rec;if(!R||R.done)return;
   if(R.mode==='hr'){if(R.phase==='rec'){R.rs++;R.rhr.push(live?d.bpm:null);if(R.rs>=60)dvRecDone(d);return}
    R.sec++;R.hr.push(live?d.bpm:null);if(live){const a=dvAth(R.aid),z=dvZone(d.bpm,dvHRmax(a).v);if(z)R.zs[z-1]++;R.kcal+=dvKcalMin(a,d.bpm)/60}}
   else{R.sec++;if(R.sec===R.settle)R.rr.length=0;if(R.sec>=R.settle+R.dur){R.done=true;dvHrvDone(d)}}});
- dvPaint();dvWake()}
+ if(quiet)return;if(!document.hidden)dvPaint();dvWake();bmKeep()}
 async function dvWake(){const need=DV.devs.some(d=>d.rec&&!d.rec.done);try{if(need&&!DV.wake&&navigator.wakeLock){DV.wake=await navigator.wakeLock.request('screen');DV.wake.addEventListener('release',()=>DV.wake=null)}if(!need&&DV.wake){DV.wake.release();DV.wake=null}}catch(e){}}
+/* Keep connected devices running while another app is open (Android app: foreground service with a notification) */
+const bmKA=()=>{try{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;return (C.Plugins&&C.Plugins.BmKeepAlive)||DV._ka||(DV._ka=C.registerPlugin('BmKeepAlive'))}catch(e){return null}};
+function bmKeep(){const P=bmKA();if(!P||DV.kaNo)return;const H=DV.devs.filter(d=>d.status==='on'||d.status==='connecting');const vbt=typeof OV!=='undefined'&&OV.st==='on';
+ if(!H.length&&!vbt){if(DV.ka){DV.ka=false;DV.kaText='';try{P.stop().catch(()=>{})}catch(e){}}return}
+ const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+ const hr=H.map(d=>{const a=dvAth(d.aid);return (a?String(a.name).split(' ')[0]+' ':'')+(dvLive(d)?d.bpm+' bpm':'–')+(d.rec&&!d.rec.done?' ⏺ '+mm(d.rec.sec||0):'')}).join(' · ');
+ const v=vbt?('⚡ '+(OV.name||'VBT sensor')+(OV.reps.length?' · rep '+OV.reps.length+' '+ovN(OV.reps[OV.reps.length-1].mv)+' m/s':'')):'';
+ const text=[hr,v].filter(Boolean).join('  |  ')||'Device connected',now=Date.now();
+ if((DV.ka&&text===DV.kaText)||now-(DV.kaAt||0)<3000)return;DV.kaAt=now;DV.kaText=text;
+ const title=(H.length+(vbt?1:0))+' device(s) connected – BIOMOTOR';
+ try{(DV.ka?P.update({title,text}):P.start({title,text})).then(()=>{DV.ka=true}).catch(e=>{if(/not implemented|not available/i.test(String(e&&(e.message||e))))DV.kaNo=true})}catch(e){DV.kaNo=true}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;try{dvTick();if(DV.devs.length||(typeof OV!=='undefined'&&OV.st!=='off'))render()}catch(e){}});
 /* ---- drawing helpers ---- */
 const dvPt=(cx,cy,r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
 function dvArc(cx,cy,r,a0,a1){const [x0,y0]=dvPt(cx,cy,r,a0),[x1,y1]=dvPt(cx,cy,r,a1);return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`}
@@ -8670,11 +8686,11 @@ async function ovConnect(lab){if(OV.st==='on')return toast('A sensor is already 
    for(const s of S){let C=[];try{C=await s.getCharacteristics()}catch(e){}
     for(const c of C){const p=c.properties;OV.lab.chars.push({svc:s.uuid,chr:c.uuid,p:['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]).join(', ')});
      if(p.notify||p.indicate){c.addEventListener('characteristicvaluechanged',e=>ovPacket(s.uuid,c.uuid,e.target.value));try{await c.startNotifications()}catch(e){}}}}}
-  OV.st='on';dvSfx('start');toast('✓ '+OV.name+' connected'+(OV.lab.on?' – Device lab is recording':''));
+  OV.st='on';dvSfx('start');bmKeep();toast('✓ '+OV.name+' connected'+(OV.lab.on?' – Device lab is recording':''));
  }catch(e){OV.st='off';const m=String(e&&(e.message||e));if(!/cancel|chooser/i.test(m))toast('Could not connect: '+m)}render()}
 async function ovDisconnect(){ovSimStop();try{if(OV.web&&OV.web.gatt.connected)OV.web.gatt.disconnect()}catch(e){}
- try{if(OV.nid&&dvNative())await dvBLE().disconnect({deviceId:OV.nid})}catch(e){}OV.st='off';OV.web=null;OV.nid=null;render()}
-function ovLost(){if(OV.st!=='on')return;OV.st='off';dvSfx('lost',[300,100,300]);toast('⚠ '+(OV.name||'Sensor')+' disconnected');render()}
+ try{if(OV.nid&&dvNative())await dvBLE().disconnect({deviceId:OV.nid})}catch(e){}OV.st='off';OV.web=null;OV.nid=null;bmKeep();render()}
+function ovLost(){if(OV.st!=='on')return;OV.st='off';bmKeep();dvSfx('lost',[300,100,300]);toast('⚠ '+(OV.name||'Sensor')+' disconnected');render()}
 function ovPacket(svc,chr,dv){if(!dv)return;const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
  if(OV.lab.on){OV.lab.pk.push({t:Date.now(),svc,chr,hex:[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ')});if(OV.lab.pk.length>20000)OV.lab.pk.shift();ovLabPaint()}
  const d=OV_DRV.ovr.decode;if(d){try{const r=d(svc,chr,dv);if(r)ovRep(r)}catch(e){}}}
@@ -8686,7 +8702,7 @@ function ovLabSave(){const j={app:'BIOMOTOR Device lab',ver:BM_APP_VER,device:OV
  dvDownload(new TextEncoder().encode(JSON.stringify(j,null,1)),('device-lab_'+(OV.name||'sensor')+'_'+today()).replace(/[^\w.-]+/g,'_')+'.json','application/json');toast('Device lab file ready – send it to update the decoder')}
 /* ----- reps & sets ----- */
 function ovRep(r){const mv=+r.mv;if(!(mv>0&&mv<6))return;OV.reps.push({mv,pv:r.pv!=null?+r.pv:null,pw:r.pw!=null?+r.pw:null,rom:r.rom!=null?+r.rom:null,ttp:r.ttp!=null?+r.ttp:null,t:Date.now()});
- const best=Math.max(...OV.reps.map(x=>x.mv)),loss=best?(1-mv/best)*100:0,z=ovZ();
+ bmKeep();const best=Math.max(...OV.reps.map(x=>x.mv)),loss=best?(1-mv/best)*100:0,z=ovZ();
  if(OV.reps.length>1&&loss>=OV.loss){if(!OV.alarm){OV.alarm=true;dvSfx('max',[400,150,400])}}else if(z&&(mv<z[0]||mv>z[1]))dvSfx('high');else dvSfx('back');
  render()}
 function ovUndo(){OV.reps.pop();OV.alarm=false;render()}
