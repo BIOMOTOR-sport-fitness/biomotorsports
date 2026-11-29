@@ -5349,7 +5349,7 @@ function axHead(me,title,sub){const {L,a}=axCur(me);const pick=L.length>1?`<sele
 function axNone(me){return `<div class="card"><h3 style="margin-top:0">Your account is not linked yet</h3><p class="muted">${me.role==='Parent'?'Your account needs to be linked to your child\'s athlete profile.':'Your account needs to be linked to your athlete profile.'} Ask your coach or ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to link it in <b>Coaches &amp; Users → ${me.role==='Parent'?'Parent':'Athlete'} links</b>. Use the same email you signed in with: <b>${esc(me.email||'')}</b>.</p>${axDiag(me)}</div>`}
 function axDiag(me){try{const F=(typeof SC!=='undefined'&&SC.full)||db;const em=normEmail(me.email||'');const L=(F.athletes||[]).filter(Boolean);
  const hit=L.filter(a=>me.role==='Parent'?[a.parentEmail,a.guardianEmail].filter(Boolean).map(normEmail).includes(em):normEmail(a.email||'')===em).length;
- return `<p class="muted" style="font-size:11px;margin:10px 0 0;opacity:.75">Check: ${L.length} athlete profiles · ${hit} with this email · sync ${esc(typeof CSYNC!=='undefined'?CSYNC.state||'-':'-')}${typeof CSYNC!=='undefined'&&CSYNC.err?' · '+esc(CSYNC.err):''}${typeof SC!=='undefined'&&SC.err?' · '+esc(SC.err):''}</p>`}catch(e){return `<p class="muted" style="font-size:11px">Check error: ${esc(String(e&&e.message||e))}</p>`}}
+ return `<p class="muted" style="font-size:11px;margin:10px 0 0;opacity:.75">Check: ${L.length} athlete profiles · ${hit} with this email · sync ${esc(typeof CSYNC!=='undefined'?CSYNC.state||'-':'-')}${typeof CSYNC!=='undefined'&&CSYNC.err?' · '+esc(CSYNC.err):''}${typeof SC!=='undefined'&&SC.err?' · '+esc(SC.err):''}${typeof CDIAG!=='undefined'&&CDIAG?' · diag '+esc(Object.entries(CDIAG).map(([k,v])=>k+'='+v).join(' ')):''}</p>`}catch(e){return `<p class="muted" style="font-size:11px">Check error: ${esc(String(e&&e.message||e))}</p>`}}
 const axTeams=a=>db.teams.filter(t=>!t.archived&&tMembers(t).includes(a.id));
 /* latest value per metric for one athlete (Testing results + Sports Specific Test) */
 function axMetrics(aid){const out={};const put=(k,o)=>{const p=out[k];if(!p||String(o.date)>String(p.date)||(o.date===p.date&&(o.dir==='lo'?o.val<p.val:o.val>p.val)))out[k]=o};
@@ -5813,12 +5813,23 @@ async function cloudMe(){const {data:u,error:ue}=await SB.auth.getUser();if(ue&&
  await cloudPull();cloudLive();
  if(tok){const inv=(db.invites||[]).find(i=>i.token===tok&&i.status==='Pending'&&normEmail(i.email)===CME.email);if(inv){const pp=CME.name.split(/\s+/);invAccept(inv.id,true,{first:pp[0],last:pp.slice(1).join(' '),phone:CME.phone})}try{localStorage.removeItem('bm_inv')}catch(e){}}
  const ow=CME.owner&&db.users.find(x=>x.role==='Owner');if(ow&&!ow.authId){ow.authId=CME.id;save()}}
+var CDIAG=null;
+/* Second way to load the platform data (plain fetch). Used when the normal read comes back empty – and it records why. */
+async function cloudPullRaw(){const D={o:location.host||location.origin,app:bmInApp()?1:0,v:String(BM_APP_VER).replace('biomotor-','')};
+ try{const {data:s}=await SB.auth.getSession();const ss=s&&s.session,tok=ss&&ss.access_token;D.uid=ss?String(ss.user.id).slice(0,8):'none';D.me=String(CME&&CME.id||'').slice(0,8);D.st=CME&&CME.status;
+  try{const {count,error}=await SB.from('org_data').select('id',{count:'exact',head:true});D.rows=error?('err:'+error.message):count}catch(e){D.rows='x:'+(e.message||e)}
+  const r=await fetch(CLOUD_CFG.url+'/rest/v1/org_data?id=eq.main&select=data',{headers:{apikey:CLOUD_CFG.key,Authorization:'Bearer '+(tok||CLOUD_CFG.key),Accept:'application/json'},cache:'no-store'});
+  D.http=r.status;const t=await r.text();D.kb=Math.round(t.length/1024);let j=null;try{j=JSON.parse(t)}catch(e){D.parse='bad'}
+  const row=Array.isArray(j)?j[0]:null;let d=row&&row.data;if(typeof d==='string')try{d=Shubham.parse(d)}catch(e){}
+  D.ok=d?1:0;return {data:d&&typeof d==='object'?d:null,diag:D}}catch(e){D.err=String(e.message||e).slice(0,80);return {data:null,diag:D}}}
 async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
   if(data&&data.data){db=Object.assign(seed(),data.data);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
   else if(CME.owner){cPulling=false;await cloudPush(true);return}
-  else CSYNC={state:'Waiting for owner data',at:Date.now(),err:''};
+  else{const fb=await cloudPullRaw();CDIAG=fb.diag;
+   if(fb.data){db=Object.assign(seed(),fb.data);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
+   else CSYNC={state:'Waiting for owner data',at:Date.now(),err:''}}
  }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
 function cloudQueue(){if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
@@ -8097,7 +8108,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v79-2026-11-29';
+const BM_APP_VER='biomotor-v81-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -8391,7 +8402,7 @@ function dvSupportBar(){const s=dvSupport();const off=CLOUD&&bmIsOff()?`<span cl
 function dvCatalog(){const item=(ic,t,sub,btn)=>`<div class="card" style="margin:0;display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:28px">${ic}</span><b style="font-size:16px">${t}</b></div><div class="muted" style="font-size:12.5px;flex:1">${sub}</div><div>${btn}</div></div>`;
  return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px">
  ${item('❤️','Heart-rate strap','Polar H10 / H9 / OH1 / Verity Sense, Garmin HRM, Wahoo TICKR, Coospo… (any Bluetooth heart-rate sensor). Live HR, zones, TRIMP, recovery, HRV.',`<button class="btn pri" data-ro-ok onclick="dvConnect()">+ Connect</button>`)}
- ${item('⚡','OVR Velocity (VBT sensor)','Bar velocity sensor – will appear here and feed Live VBT Track.','<span class="pill">Coming soon</span>')}
+ ${item('⚡','OVR Velocity (VBT sensor)','Bar speed on every rep – live reps, velocity zones, velocity-loss alarm, e1RM, import from OVR Connect.',dvStaff()?`<button class="btn pri" data-ro-ok onclick="DV.tab='vbt';render()">Open</button> <span class="pill p-blue">Beta</span>`:'<span class="pill">Coach</span>')}
  ${item('📡','More devices','GPS vests, force plates and other sensors will be added to this page.','<span class="pill">Coming soon</span>')}</div>`}
 function dvDevCard(d,aths,lockAth){const R=d.rec,a=dvAth(d.aid),mx=dvHRmax(a);
  const sel=lockAth?`<b>${esc(a?a.name:'')}</b>`:`<select data-ro-ok style="width:auto;min-width:170px" onchange="dvPair('${d.k}',this.value)" ${R?'disabled':''}><option value="">– choose athlete –</option>${aths.map(x=>`<option value="${x.id}" ${x.id===d.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
@@ -8433,10 +8444,10 @@ function dvRefs(){return `<div class="card"><h3 style="margin-top:0">Methods &am
 const dvTabs=(L)=>`<div class="tabs">${L.map(([k,l])=>`<button class="tab ${DV.tab===k?'on':''}" data-ro-ok onclick="DV.tab='${k}';render()">${l}</button>`).join('')}</div>`;
 P.devices=()=>{dvInit();const aths=nutAthletes();if(DV.aid&&!aths.some(a=>a.id===DV.aid))DV.aid='';if(!DV.aid)DV.aid=(DV.devs.find(d=>d.aid)||{}).aid||(aths[0]||{}).id||'';
  const pick=athPick(`<select data-ro-ok style="width:auto;min-width:200px" onchange="DV.aid=this.value;render()">${aths.map(x=>`<option value="${x.id}" ${x.id===DV.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`);
- const body=DV.tab==='hist'?dvHistory(DV.aid,dvStaff()):DV.tab==='refs'?dvRefs():DV.tab==='wall'?dvWallPage():dvLivePage(aths,false);
+ const body=DV.tab==='vbt'?ovPage(aths):DV.tab==='hist'?dvHistory(DV.aid,dvStaff()):DV.tab==='refs'?dvRefs():DV.tab==='wall'?dvWallPage():dvLivePage(aths,false);
  setTimeout(dvPaint,0);
- return dvCss()+head('Devices','Device Nexus','Connect heart-rate straps (Polar H10 and others) – live heart rate, zones, TRIMP, heart-rate recovery and morning HRV. More devices (OVR Velocity…) will be added here.',DV.tab==='hist'?pick:`<button class="btn" data-ro-ok onclick="dvHelp()">How to connect</button>`)+
- dvTabs([['live','Live & connect'],['wall',`Team wall${DV.devs.length?' ('+DV.devs.length+')':''}`],['hist','History'],['refs','Methods']])+body};
+ return dvCss()+head('Devices','Device Nexus','Connect heart-rate straps (Polar H10 and others) – live heart rate, zones, TRIMP, heart-rate recovery and morning HRV. OVR Velocity (VBT sensor) is in the ⚡ VBT sensor tab.',DV.tab==='hist'?pick:`<button class="btn" data-ro-ok onclick="dvHelp()">How to connect</button>`)+
+ dvTabs([['live','Live & connect'],['wall',`Team wall${DV.devs.length?' ('+DV.devs.length+')':''}`],['vbt','⚡ VBT sensor'],['hist','History'],['refs','Methods']])+body};
 P['my-devices']=()=>{dvInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'Device Nexus','')+axNone(me);
  DV.devs.forEach(d=>{if(!d.rec)d.aid=a.id});if(DV.tab==='wall')DV.tab='live';setTimeout(dvPaint,0);
  return dvCss()+axHead(me,'Device Nexus','Connect your heart-rate strap (Polar H10 and others) – live heart rate, zones, recovery and morning HRV.').replace(/<div class="pill p-blue"[^>]*>👁 View only[^<]*<\/div>/,'')+
@@ -8619,4 +8630,149 @@ function dvCardFrom(aid,id,date){closeModal();DV.tab='hist';DV.aid=aid;DV.rep.mo
  try{SKMAP.devices='plug';SKMAP['my-devices']='plug';SKGRP.DEVICES='Devices'}catch(e){}
  try{const g=ATH_NAV.find(x=>x[0]==='MY TRAINING');if(g&&!g[1].some(x=>x[0]==='my-devices'))g[1].push(['my-devices','Device Nexus']);if(!PORTAL_PAGES.includes('my-devices'))PORTAL_PAGES.push('my-devices')}catch(e){}
  window.addEventListener('hashchange',()=>setTimeout(dvPaint,50))})();
+/* ============ DEVICE NEXUS – VBT SENSOR (OVR Velocity) ============
+   OVR has not published its Bluetooth format. Everything around it is ready: live rep screen, sets, velocity
+   zones, velocity-loss alarm, e1RM, saving to the VBT log, file import from OVR Connect, and a Device lab that
+   records the raw Bluetooth data so the decoder (OV_DRV.ovr.decode) can be added in one place later.        */
+var OV={st:'off',name:'',web:null,nid:null,aid:'',ex:'Back Squat',load:'',zone:'',loss:20,reps:[],sets:[],alarm:false,
+ lab:{on:false,pk:[],marks:[],chars:[],extra:''},imp:null,sim:null};
+const OV_EX=['Back Squat','Front Squat','Bench Press','Deadlift','Trap Bar Deadlift','Power Clean','Hang Clean','Overhead Press','Hip Thrust','Pull-up','Jump Squat','Other'];
+const OV_MVT={'Back Squat':.30,'Front Squat':.33,'Bench Press':.17,'Deadlift':.15,'Trap Bar Deadlift':.20,'Overhead Press':.20,'Hip Thrust':.25,'Pull-up':.23};
+const OV_ZONES=[['','No target'],['0.15-0.5','Max strength (< 0.50 m/s)'],['0.5-0.75','Strength (0.50–0.75)'],['0.75-1','Strength-speed (0.75–1.00)'],['1-1.3','Speed-strength (1.00–1.30)'],['1.3-3','Speed (> 1.30)']];
+/* decode(serviceUuid, characteristicUuid, DataView) → {mv, pv, pw, rom, ttp} for a finished rep, or null */
+const OV_DRV={ovr:{name:'OVR Velocity',prefix:['OVR','Ovr'],svc:[],decode:null}};
+const OV_GUESS=['6e400001-b5a3-f393-e0a9-e50e24dcca9e','0000ffe0-0000-1000-8000-00805f9b34fb','0000fff0-0000-1000-8000-00805f9b34fb','0000180a-0000-1000-8000-00805f9b34fb','0000180f-0000-1000-8000-00805f9b34fb','0000fe59-0000-1000-8000-00805f9b34fb','00001530-1212-efde-1523-785feabcd123'];
+const ovN=(v,d=2)=>v==null||isNaN(v)?'—':(+v).toFixed(d);
+const ovZ=()=>{const m=String(OV.zone).split('-').map(Number);return m.length===2&&!isNaN(m[0])?m:null};
+function ovUuids(){const x=String(OV.lab.extra||'').split(/[\s,;]+/).filter(u=>/^[0-9a-f]{4}$|^[0-9a-f-]{36}$/i.test(u)).map(u=>u.length===4?('0000'+u+'-0000-1000-8000-00805f9b34fb').toLowerCase():u.toLowerCase());
+ return [...new Set([...OV_DRV.ovr.svc,...OV_GUESS,...x])]}
+async function ovConnect(lab){if(OV.st==='on')return toast('A sensor is already connected');ovSimStop();
+ const svcs=ovUuids(),pre=OV_DRV.ovr.prefix;OV.lab.on=!!lab||!OV_DRV.ovr.decode;OV.lab.pk=[];OV.lab.marks=[];OV.lab.chars=[];
+ try{
+  if(dvNative()){const B=dvBLE();await B.initialize({});
+   const r=await B.requestDevice(lab?{optionalServices:svcs}:{namePrefix:pre[0],optionalServices:svcs});
+   OV.nid=r.deviceId;OV.name=r.name||'Sensor';OV.st='connecting';render();
+   await B.addListener('disconnected|'+OV.nid,()=>ovLost());await B.connect({deviceId:OV.nid});
+   const S=((await B.getServices({deviceId:OV.nid}))||{}).services||[];
+   for(const s of S)for(const c of (s.characteristics||[])){const p=c.properties||{};OV.lab.chars.push({svc:s.uuid,chr:c.uuid,p:Object.keys(p).filter(k=>p[k]).join(', ')});
+    if(p.notify||p.indicate){await B.addListener(`notification|${OV.nid}|${s.uuid}|${c.uuid}`,ev=>ovPacket(s.uuid,c.uuid,dvToDV(ev&&ev.value)));
+     try{await B.startNotifications({deviceId:OV.nid,service:s.uuid,characteristic:c.uuid})}catch(e){}}}
+  }else{if(!navigator.bluetooth)return toast('Bluetooth is not available here – use the BIOMOTOR app or Chrome on a computer');
+   const dev=await navigator.bluetooth.requestDevice(lab?{acceptAllDevices:true,optionalServices:svcs}:{filters:pre.map(p=>({namePrefix:p})),optionalServices:svcs});
+   OV.web=dev;OV.name=dev.name||'Sensor';OV.st='connecting';render();dev.addEventListener('gattserverdisconnected',()=>ovLost());
+   const g=await dev.gatt.connect();let S=[];try{S=await g.getPrimaryServices()}catch(e){}
+   for(const s of S){let C=[];try{C=await s.getCharacteristics()}catch(e){}
+    for(const c of C){const p=c.properties;OV.lab.chars.push({svc:s.uuid,chr:c.uuid,p:['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]).join(', ')});
+     if(p.notify||p.indicate){c.addEventListener('characteristicvaluechanged',e=>ovPacket(s.uuid,c.uuid,e.target.value));try{await c.startNotifications()}catch(e){}}}}}
+  OV.st='on';dvSfx('start');toast('✓ '+OV.name+' connected'+(OV.lab.on?' – Device lab is recording':''));
+ }catch(e){OV.st='off';const m=String(e&&(e.message||e));if(!/cancel|chooser/i.test(m))toast('Could not connect: '+m)}render()}
+async function ovDisconnect(){ovSimStop();try{if(OV.web&&OV.web.gatt.connected)OV.web.gatt.disconnect()}catch(e){}
+ try{if(OV.nid&&dvNative())await dvBLE().disconnect({deviceId:OV.nid})}catch(e){}OV.st='off';OV.web=null;OV.nid=null;render()}
+function ovLost(){if(OV.st!=='on')return;OV.st='off';dvSfx('lost',[300,100,300]);toast('⚠ '+(OV.name||'Sensor')+' disconnected');render()}
+function ovPacket(svc,chr,dv){if(!dv)return;const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
+ if(OV.lab.on){OV.lab.pk.push({t:Date.now(),svc,chr,hex:[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ')});if(OV.lab.pk.length>20000)OV.lab.pk.shift();ovLabPaint()}
+ const d=OV_DRV.ovr.decode;if(d){try{const r=d(svc,chr,dv);if(r)ovRep(r)}catch(e){}}}
+function ovLabPaint(){const n=document.getElementById('ovLabN');if(n)n.textContent=OV.lab.pk.length;
+ const l=document.getElementById('ovLabLast');if(l)l.textContent=OV.lab.pk.slice(-8).map(p=>new Date(p.t).toTimeString().slice(0,8)+'  …'+p.chr.slice(4,8)+'  '+p.hex).join('\n')||'Waiting for data…'}
+function ovMark(){const i=document.getElementById('ovMarkV');const v=parseFloat(i&&i.value);if(!(v>0))return toast('Type the velocity shown on the sensor');
+ OV.lab.marks.push({t:Date.now(),mv:v,load:+OV.load||null,ex:OV.ex,pk:OV.lab.pk.length});i.value='';toast('Rep '+OV.lab.marks.length+' marked ('+v+' m/s)');render()}
+function ovLabSave(){const j={app:'BIOMOTOR Device lab',ver:BM_APP_VER,device:OV.name,at:new Date().toISOString(),ua:navigator.userAgent,chars:OV.lab.chars,marks:OV.lab.marks,packets:OV.lab.pk};
+ dvDownload(new TextEncoder().encode(JSON.stringify(j,null,1)),('device-lab_'+(OV.name||'sensor')+'_'+today()).replace(/[^\w.-]+/g,'_')+'.json','application/json');toast('Device lab file ready – send it to update the decoder')}
+/* ----- reps & sets ----- */
+function ovRep(r){const mv=+r.mv;if(!(mv>0&&mv<6))return;OV.reps.push({mv,pv:r.pv!=null?+r.pv:null,pw:r.pw!=null?+r.pw:null,rom:r.rom!=null?+r.rom:null,ttp:r.ttp!=null?+r.ttp:null,t:Date.now()});
+ const best=Math.max(...OV.reps.map(x=>x.mv)),loss=best?(1-mv/best)*100:0,z=ovZ();
+ if(OV.reps.length>1&&loss>=OV.loss){if(!OV.alarm){OV.alarm=true;dvSfx('max',[400,150,400])}}else if(z&&(mv<z[0]||mv>z[1]))dvSfx('high');else dvSfx('back');
+ render()}
+function ovUndo(){OV.reps.pop();OV.alarm=false;render()}
+function ovSaveSet(){if(!OV.reps.length)return toast('No reps in this set');OV.sets.push({load:+OV.load||0,reps:OV.reps.slice()});OV.reps=[];OV.alarm=false;dvSfx('stop');render()}
+function ovE1rm(ex,sets){const P=sets.filter(s=>s.load>0&&s.reps.length).map(s=>[s.load,Math.max(...s.reps.map(r=>r.mv||0))]);
+ const L=[...new Map(P.map(p=>[p[0],p])).values()];if(L.length<2)return null;const n=L.length,mx=L.reduce((a,p)=>a+p[1],0)/n,my=L.reduce((a,p)=>a+p[0],0)/n;
+ let sxy=0,sxx=0;L.forEach(([y,x])=>{sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2});if(!sxx)return null;const k=sxy/sxx;if(k>=0)return null;
+ const e=my+k*((OV_MVT[ex]||.3)-mx),top=Math.max(...L.map(p=>p[0]));return e>=top&&e<=top*2?Math.round(e*10)/10:null}
+function ovEntry(aid,date,ex,sets,src,key){const R=sets.flatMap(s=>s.reps),id=uid('ovr'),pw=R.map(r=>r.pw).filter(x=>x>0);
+ return {id,w:id,aid,date,name:'OVR Velocity',ex,sets:sets.length,reps:Math.max(...sets.map(s=>s.reps.length)),maxLoad:Math.max(0,...sets.map(s=>s.load||0))||null,
+  best:Math.max(...R.map(r=>r.mv||0))||null,power:pw.length?Math.max(...pw):null,e1rm:ovE1rm(ex,sets),tonnage:sets.reduce((a,s)=>a+(s.load||0)*s.reps.length,0),fin:true,src,key:key||'',detail:sets}}
+function ovFinish(){if(OV.reps.length)ovSaveSet();if(!OV.sets.length)return toast('No sets yet');if(!OV.aid)return toast('Choose an athlete first');
+ db.vbtLog=db.vbtLog||[];db.vbtLog.unshift(ovEntry(OV.aid,today(),OV.ex,OV.sets,OV.st==='demo'?'Demo':'OVR live'));save();OV.sets=[];dvSfx('done');toast('✓ Saved to the VBT log');render()}
+/* ----- demo (no sensor needed) ----- */
+function ovSim(){if(OV.st==='on')return toast('Disconnect the sensor first');ovSimStop();OV.st='demo';OV.name='Demo sensor';const load=+OV.load||60;
+ const base=Math.max(.25,1.45-load*.0085);let i=0;OV.sim=setInterval(()=>{if(i>=6){ovSimStop(true);return}ovRep({mv:+(base*(1-.045*i)+(Math.random()-.5)*.04).toFixed(2),pv:+(base*1.45*(1-.04*i)).toFixed(2),pw:Math.round(load*9.81*base*1.6*(1-.04*i)),rom:Math.round(55+Math.random()*4)});i++},1800);render()}
+function ovSimStop(keep){clearInterval(OV.sim);OV.sim=null;if(OV.st==='demo'){OV.st=keep?'demo-done':'off'}if(keep)render()}
+/* ----- import from OVR Connect export (CSV) ----- */
+function ovCsv(t){const rows=[];let r=[],f='',q=false;const d=(t.split('\n')[0].split(';').length>t.split('\n')[0].split(',').length)?';':(t.split('\n')[0].includes('\t')?'\t':',');
+ for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===d){r.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=c}
+ if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>String(v).trim()))}
+function ovParse(text){const rows=ovCsv(text.replace(/^﻿/,''));if(rows.length<2)return {err:'The file has no data rows'};
+ const hi=rows.findIndex(r=>r.some(c=>/vel/i.test(c)));if(hi<0)return {err:'No velocity column found. Export the session from OVR Connect as CSV and try again.'};
+ const H=rows[hi].map(h=>String(h).trim().toLowerCase()),D=rows.slice(hi+1);
+ const col=(re,not)=>H.findIndex(h=>re.test(h)&&!(not&&not.test(h)));
+ const C={date:col(/date|time|day/),ath:col(/athlete|name|user|player|client/,/exercise|movement|lift/),ex:col(/exercise|movement|lift/),set:col(/^set\b|set ?(#|no|num)/),rep:col(/^rep\b|rep ?(#|no|num)/),
+  nreps:col(/^reps$|^# ?reps|rep count/),load:col(/load|weight/),mv:col(/(mean|avg|average).*vel|^mv\b/),pv:col(/(peak|max).*vel|^pv\b/),pw:col(/power/,/avg|mean/),rom:col(/rom|range|displacement|distance/),ttp:col(/time.*peak|ttp/)};
+ if(C.mv<0)C.mv=col(/vel/,/peak|max/);if(C.mv<0)return {err:'No mean / average velocity column found'};if(C.pw<0)C.pw=col(/power/);
+ const lb=C.load>=0&&/lb/.test(H[C.load]),num=v=>{const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?null:x};
+ const dt=v=>{const s=String(v||'').trim();if(!s)return today();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+  if(m){let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;const [mo,da]=a>12?[b,a]:[a,b];return `${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`}
+  const x=new Date(s);return isNaN(x)?today():x.toISOString().slice(0,10)};
+ const aths=nutAthletes(),match=n=>{const s=String(n||'').trim().toLowerCase();if(!s)return '';const a=aths.find(x=>String(x.name).toLowerCase()===s)||aths.find(x=>String(x.name).toLowerCase().includes(s)||s.includes(String(x.name).toLowerCase()));return a?a.id:''};
+ const G=new Map();let last=null;
+ D.forEach(r=>{const mv=num(r[C.mv]);if(!(mv>0&&mv<6))return;const date=dt(C.date>=0?r[C.date]:''),name=C.ath>=0?String(r[C.ath]).trim():'',ex=C.ex>=0&&String(r[C.ex]).trim()?String(r[C.ex]).trim():'OVR exercise';
+  const k=date+'|'+name+'|'+ex;if(!G.has(k))G.set(k,{date,name,aid:match(name),ex,sets:[],_s:null});const g=G.get(k);
+  let load=C.load>=0?num(r[C.load]):null;if(load&&lb)load=Math.round(load*0.45359*10)/10;
+  const sk=C.set>=0?String(r[C.set]):String(load);if(!g.sets.length||g._s!==sk||(C.set<0&&last!==k)){g.sets.push({load:load||0,reps:[]});g._s=sk}last=k;
+  const rep={mv,pv:C.pv>=0?num(r[C.pv]):null,pw:C.pw>=0?num(r[C.pw]):null,rom:C.rom>=0?num(r[C.rom]):null,ttp:C.ttp>=0?num(r[C.ttp]):null};
+  const n=C.rep<0&&C.nreps>=0?Math.max(1,Math.min(30,num(r[C.nreps])||1)):1;for(let i=0;i<n;i++)g.sets[g.sets.length-1].reps.push(Object.assign({},rep))});
+ const L=[...G.values()].filter(g=>g.sets.length);return L.length?{groups:L,cols:Object.entries(C).filter(([k,v])=>v>=0).map(([k,v])=>k+'='+rows[hi][v]).join(' · ')}:{err:'No reps with a velocity were found'}}
+function ovImport(f){if(!f)return;const r=new FileReader();r.onload=()=>{const p=ovParse(String(r.result||''));if(p.err){OV.imp=null;toast(p.err);render();return}
+ OV.imp=Object.assign(p,{file:f.name,aid:OV.aid||''});render()};r.readAsText(f)}
+function ovImportSave(){const I=OV.imp;if(!I)return;db.vbtLog=db.vbtLog||[];const have=new Set(db.vbtLog.map(r=>r.key).filter(Boolean));let n=0,skip=0,noa=0;
+ I.groups.forEach(g=>{const aid=g.aid||I.aid;if(!aid){noa++;return}const best=Math.max(...g.sets.flatMap(s=>s.reps.map(r=>r.mv)));const key=['ovr',aid,g.date,g.ex,best.toFixed(3),g.sets.length].join('|');
+  if(have.has(key)){skip++;return}db.vbtLog.unshift(ovEntry(aid,g.date,g.ex,g.sets,'OVR import',key));have.add(key);n++});
+ save();OV.imp=null;toast(`✓ ${n} session(s) imported`+(skip?` · ${skip} already there`:'')+(noa?` · ${noa} skipped (no athlete)`:''));render()}
+/* ----- page ----- */
+function ovPage(aths){if(!OV.aid)OV.aid=DV.aid||(aths[0]||{}).id||'';const live=OV.st==='on'||OV.st==='demo'||OV.st==='demo-done';
+ const opt=(L,v)=>L.map(([k,l])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(l)}</option>`).join('');
+ const ready=!!OV_DRV.ovr.decode,z=ovZ(),R=OV.reps,best=R.length?Math.max(...R.map(r=>r.mv)):0,lastR=R[R.length-1],loss=lastR&&best?(1-lastR.mv/best)*100:0;
+ const col=mv=>!z?'#38bdf8':mv<z[0]?'#f59e0b':mv>z[1]?'#a78bfa':'#22c55e';
+ const status=OV.st==='on'?`<span class="pill p-good">● ${esc(OV.name)} connected</span>`:OV.st==='connecting'?`<span class="pill p-warn">Connecting…</span>`:OV.st.startsWith('demo')?`<span class="pill p-blue">Demo – simulated reps</span>`:`<span class="pill">Not connected</span>`;
+ const conn=`<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">⚡ OVR Velocity – live bar speed</h3>${status}</div>
+ ${ready?'':`<div class="muted" style="font-size:13px;margin:8px 0">OVR has not published its Bluetooth data format yet. Connecting now opens the <b>Device lab</b>, which records the sensor's raw data. Live reps switch on automatically once the OVR format is added – everything else on this page is ready. Until then use <b>Import from OVR Connect</b> below, or try the <b>Demo</b>.</div>`}
+ <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${OV.st==='on'?`<button class="btn" data-ro-ok onclick="ovDisconnect()">Disconnect</button>`:`<button class="btn pri" data-ro-ok onclick="ovConnect(false)">+ Connect OVR Velocity</button><button class="btn" data-ro-ok onclick="ovConnect(true)">🔬 Device lab (any sensor)</button>`}
+ ${OV.st==='on'?'':`<button class="btn" data-ro-ok onclick="ovSim()">▶ Demo (6 simulated reps)</button>`}</div></div>`;
+ const setup=`<div class="card"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+ <label>Athlete<select data-ro-ok onchange="OV.aid=this.value;render()"><option value="">– choose –</option>${opt(aths.map(a=>[a.id,a.name]),OV.aid)}</select></label>
+ <label>Exercise<select data-ro-ok onchange="OV.ex=this.value;render()">${opt(OV_EX.map(x=>[x,x]),OV.ex)}</select></label>
+ <label>Load (kg)<input data-ro-ok type="number" inputmode="decimal" min="0" step="0.5" value="${esc(OV.load)}" onchange="OV.load=this.value"></label>
+ <label>Target zone<select data-ro-ok onchange="OV.zone=this.value;render()">${opt(OV_ZONES,OV.zone)}</select></label>
+ <label>Stop set at velocity loss<select data-ro-ok onchange="OV.loss=+this.value;render()">${opt([10,15,20,25,30,40].map(x=>[x,x+' %']),OV.loss)}</select></label></div></div>`;
+ const big=lastR?`<div style="text-align:center;padding:10px 0"><div class="muted" style="font-size:12px">REP ${R.length} · MEAN VELOCITY</div>
+  <div style="font-size:64px;font-weight:800;line-height:1.05;color:${col(lastR.mv)}">${ovN(lastR.mv)}<span style="font-size:20px"> m/s</span></div>
+  <div class="row" style="justify-content:center;gap:14px;font-size:13px;flex-wrap:wrap"><span>Peak ${ovN(lastR.pv)} m/s</span><span>Power ${lastR.pw?Math.round(lastR.pw)+' W':'—'}</span><span>ROM ${lastR.rom?Math.round(lastR.rom)+' cm':'—'}</span><span>Best ${ovN(best)}</span><span style="color:${loss>=OV.loss?'#ef4444':'inherit'}"><b>Loss ${Math.round(loss)} %</b></span></div>
+  ${OV.alarm?`<div class="pill p-bad" style="margin-top:8px;font-size:14px">⛔ Velocity loss ≥ ${OV.loss} % – end the set</div>`:''}</div>`
+  :`<div class="muted" style="text-align:center;padding:22px 0">${live?'Waiting for the first rep…':'Connect the sensor or start the demo – each rep appears here.'}</div>`;
+ const chips=R.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${R.map((r,i)=>`<span class="pill" style="background:${col(r.mv)}22;border:1px solid ${col(r.mv)};color:inherit">${i+1}: ${ovN(r.mv)}</span>`).join('')}</div>`:'';
+ const sets=OV.sets.length?`<div class="tbl" style="overflow:auto;margin-top:8px"><table><tr><th>Set</th><th>Load</th><th>Reps</th><th>Best</th><th>Mean of reps</th><th>Loss</th></tr>${OV.sets.map((s,i)=>{const v=s.reps.map(r=>r.mv),b=Math.max(...v),l=v[v.length-1];
+  return `<tr><td>${i+1}</td><td>${s.load||'—'} kg</td><td>${v.length}</td><td><b>${ovN(b)}</b></td><td>${ovN(v.reduce((a,x)=>a+x,0)/v.length)}</td><td>${Math.round((1-l/b)*100)} %</td></tr>`}).join('')}</table></div>
+  ${ovE1rm(OV.ex,OV.sets)?`<div class="muted" style="font-size:13px">Estimated 1RM (load–velocity, MVT ${OV_MVT[OV.ex]||0.3} m/s): <b>${ovE1rm(OV.ex,OV.sets)} kg</b></div>`:''}`:'';
+ const run=`<div class="card">${big}${chips}<div class="row" style="gap:8px;flex-wrap:wrap;justify-content:center">
+  <button class="btn" data-ro-ok onclick="ovUndo()" ${R.length?'':'disabled'}>↶ Undo rep</button><button class="btn" data-ro-ok onclick="ovSaveSet()" ${R.length?'':'disabled'}>✓ End set (${R.length} reps)</button>
+  <button class="btn pri" data-ro-ok onclick="ovFinish()" ${R.length||OV.sets.length?'':'disabled'}>💾 Finish & save exercise</button></div>${sets}</div>`;
+ const I=OV.imp;const imp=`<div class="card"><h3 style="margin-top:0">📥 Import from OVR Connect</h3><div class="muted" style="font-size:13px">In the OVR Connect app open a session → Export / Share → CSV. Pick the file here. Columns (athlete, exercise, set, load, mean / peak velocity, power, ROM) are found automatically; lb is converted to kg.</div>
+ <label class="btn" style="margin-top:12px;display:inline-block" data-ro-ok>📄 Choose CSV file<input type="file" accept=".csv,.txt,text/csv" style="display:none" onchange="ovImport(this.files[0]);this.value=''"></label>
+ ${I?`<div style="margin-top:10px"><b>${esc(I.file)}</b> – ${I.groups.length} session(s)<div class="muted" style="font-size:12px">${esc(I.cols)}</div>
+  <label style="display:block;margin:8px 0">Athlete for rows without a matching name<select data-ro-ok onchange="OV.imp.aid=this.value;render()"><option value="">– choose –</option>${opt(aths.map(a=>[a.id,a.name]),I.aid)}</select></label>
+  <div class="tbl" style="overflow:auto"><table><tr><th>Date</th><th>Athlete</th><th>Exercise</th><th>Sets</th><th>Reps</th><th>Best m/s</th></tr>${I.groups.map(g=>{const a=g.aid?byId('athletes',g.aid):null;
+   return `<tr><td>${esc(g.date)}</td><td>${a?esc(a.name):`<span class="muted">${esc(g.name||'—')} → ${I.aid?esc(nameOf(byId('athletes',I.aid))):'choose above'}</span>`}</td><td>${esc(g.ex)}</td><td>${g.sets.length}</td><td>${g.sets.reduce((n,s)=>n+s.reps.length,0)}</td><td><b>${ovN(Math.max(...g.sets.flatMap(s=>s.reps.map(r=>r.mv))))}</b></td></tr>`}).join('')}</table></div>
+  <div class="row" style="gap:8px;margin-top:8px"><button class="btn pri" data-ro-ok onclick="ovImportSave()">Save to VBT log</button><button class="btn" data-ro-ok onclick="OV.imp=null;render()">Cancel</button></div></div>`:''}</div>`;
+ const L=OV.lab;const lab=(L.on&&(OV.st==='on'||L.pk.length))||L.chars.length?`<div class="card"><h3 style="margin-top:0">🔬 Device lab</h3>
+ <div class="muted" style="font-size:13px">Do 5–10 reps. After each rep type the <b>mean velocity shown on the sensor's screen</b> and tap <b>Mark rep</b>. Then download the lab file and send it – it is used to add the live decoder.</div>
+ <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap"><input id="ovMarkV" data-ro-ok type="number" inputmode="decimal" step="0.01" placeholder="m/s on sensor" style="width:150px"><button class="btn" data-ro-ok onclick="ovMark()">✓ Mark rep (${L.marks.length})</button>
+ <button class="btn pri" data-ro-ok onclick="ovLabSave()" ${L.pk.length||L.chars.length?'':'disabled'}>⬇ Download lab file</button><button class="btn" data-ro-ok onclick="OV.lab.pk=[];OV.lab.marks=[];render()">Clear</button></div>
+ <div style="font-size:13px">Packets: <b id="ovLabN">${L.pk.length}</b> · Characteristics: ${L.chars.length}</div>
+ ${L.chars.length?`<div class="tbl" style="overflow:auto;margin:6px 0"><table><tr><th>Service</th><th>Characteristic</th><th>Can</th></tr>${L.chars.map(c=>`<tr><td style="font-size:11px">${esc(c.svc)}</td><td style="font-size:11px">${esc(c.chr)}</td><td style="font-size:12px">${esc(c.p)}</td></tr>`).join('')}</table></div>`:''}
+ <pre id="ovLabLast" style="font-size:11px;white-space:pre-wrap;max-height:180px;overflow:auto;background:rgba(127,127,127,.12);padding:8px;border-radius:8px;margin:0"></pre>
+ <details style="margin-top:6px"><summary class="muted" style="font-size:12.5px">Advanced: extra service UUIDs (computer Chrome only)</summary><input data-ro-ok value="${esc(L.extra)}" placeholder="e.g. fff0, 6e400001-b5a3-…" onchange="OV.lab.extra=this.value" style="margin-top:6px"></details></div>`:'';
+ setTimeout(ovLabPaint,0);
+ return conn+setup+run+lab+imp}
+
 skBoot();
