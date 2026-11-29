@@ -26,6 +26,7 @@ public class KeepAlivePlugin extends Plugin {
             Intent i = new Intent(getContext(), KeepAliveService.class);
             i.putExtra("title", call.getString("title", "BIOMOTOR Device Nexus"));
             i.putExtra("text", call.getString("text", "Device connected"));
+            i.putExtra("since", call.getDouble("since", 0.0));
             ContextCompat.startForegroundService(getContext(), i);
             call.resolve();
         } catch (Exception e) {
@@ -36,7 +37,7 @@ public class KeepAlivePlugin extends Plugin {
     @PluginMethod
     public void update(PluginCall call) {
         try {
-            KeepAliveService.update(getContext(), call.getString("title", null), call.getString("text", null));
+            KeepAliveService.update(getContext(), call.getString("title", null), call.getString("text", null), (long) (double) call.getDouble("since", 0.0));
             call.resolve();
         } catch (Exception e) {
             call.reject(String.valueOf(e.getMessage()));

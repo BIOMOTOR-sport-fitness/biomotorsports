@@ -20,6 +20,7 @@ public class KeepAliveService extends Service {
     static volatile boolean running = false;
     static String title = "BIOMOTOR Device Nexus";
     static String text = "Device connected";
+    static long since = 0; // recording start (ms) – the notification clock counts by itself every second
     private PowerManager.WakeLock wakeLock;
 
     @Override
@@ -45,12 +46,16 @@ public class KeepAliveService extends Service {
                 .setOnlyAlertOnce(true)
                 .setContentIntent(pi)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setShowWhen(since > 0)
+                .setWhen(since > 0 ? since : System.currentTimeMillis())
+                .setUsesChronometer(since > 0)
                 .build();
     }
 
-    static void update(Context ctx, String t, String x) {
+    static void update(Context ctx, String t, String x, long s) {
         if (t != null) title = t;
         if (x != null) text = x;
+        since = s;
         if (!running) return;
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(NOTE_ID, build(ctx));
@@ -63,6 +68,7 @@ public class KeepAliveService extends Service {
             String x = intent.getStringExtra("text");
             if (t != null) title = t;
             if (x != null) text = x;
+            since = (long) intent.getDoubleExtra("since", 0);
         }
         Notification n = build(this);
         if (Build.VERSION.SDK_INT >= 29) {
