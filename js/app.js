@@ -8114,7 +8114,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v86-2026-11-29';
+const BM_APP_VER='biomotor-v87-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -8226,7 +8226,7 @@ function bmKeep(){const P=bmKA();if(!P||DV.kaNo)return;const H=DV.devs.filter(d=
  const hr=H.map(d=>{const a=dvAth(d.aid);return (a?String(a.name).split(' ')[0]+' ':'')+(dvLive(d)?d.bpm+' bpm':'–')+(d.rec&&!d.rec.done?' ⏺ {t}':'')}).join(' · ');
  const v=vbt?('⚡ '+(OV.name||'VBT sensor')+(OV.reps.length?' · rep '+OV.reps.length+' '+ovN(OV.reps[OV.reps.length-1].mv)+' m/s':'')):'';
  const text=[hr,v].filter(Boolean).join('  |  ')||'Device connected',now=Date.now();
- const RR=H.map(d=>d.rec).filter(r=>r&&!r.done);RR.forEach(r=>{if(!r.t0)r.t0=now-(r.sec||0)*1000});const since=RR.length?Math.min(...RR.map(r=>r.t0)):0;
+ const RR=H.map(d=>d.rec).filter(r=>r&&!r.done);RR.forEach(r=>{if(!r.t0)r.t0=now-(r.sec||0)*1000});const since=RR.length?Math.floor(Math.min(...RR.map(r=>r.t0)))+0.5:0;
  const key=text+'|'+since;if((DV.ka&&key===DV.kaText)||now-(DV.kaAt||0)<900)return;DV.kaAt=now;DV.kaText=key;
  const title=(H.length+(vbt?1:0))+' device(s) connected – BIOMOTOR';
  try{(DV.ka?P.update({title,text,since}):P.start({title,text,since})).then(()=>{DV.ka=true}).catch(e=>{if(/not implemented|not available/i.test(String(e&&(e.message||e))))DV.kaNo=true})}catch(e){DV.kaNo=true}}
