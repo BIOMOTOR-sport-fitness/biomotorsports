@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 
@@ -28,6 +30,29 @@ public class KeepAliveService extends Service {
         return null;
     }
 
+    // "{t}" in the text becomes the running session time (m:ss), counted here every second
+    static String fill(String x) {
+        if (x == null) return "";
+        if (!x.contains("{t}")) return x;
+        if (since <= 0) return x.replace(" ⏺ {t}", "").replace("{t}", "");
+        long s = Math.max(0, (System.currentTimeMillis() - since) / 1000);
+        String t = (s >= 3600 ? (s / 3600) + ":" + String.format("%02d", (s / 60) % 60) : String.valueOf(s / 60)) + ":" + String.format("%02d", s % 60);
+        return x.replace("{t}", t);
+    }
+
+    private final Handler tick = new Handler(Looper.getMainLooper());
+    private final Runnable every = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            if (since > 0 && text != null && text.contains("{t}")) {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.notify(NOTE_ID, build(KeepAliveService.this));
+            }
+            tick.postDelayed(this, 1000);
+        }
+    };
+
     static Notification build(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CHANNEL) == null) {
@@ -41,14 +66,12 @@ public class KeepAliveService extends Service {
         return new NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(ctx.getApplicationInfo().icon)
                 .setContentTitle(title)
-                .setContentText(text)
+                .setContentText(fill(text))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(pi)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .setShowWhen(since > 0)
-                .setWhen(since > 0 ? since : System.currentTimeMillis())
-                .setUsesChronometer(since > 0)
+                .setShowWhen(false)
                 .build();
     }
 
@@ -77,6 +100,8 @@ public class KeepAliveService extends Service {
             startForeground(NOTE_ID, n);
         }
         running = true;
+        tick.removeCallbacks(every);
+        tick.postDelayed(every, 1000);
         if (wakeLock == null) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -91,6 +116,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        tick.removeCallbacks(every);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;
         super.onDestroy();
