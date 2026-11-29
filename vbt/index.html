@@ -1449,6 +1449,80 @@ function detectPlates(g, W, H, minFrac = 0.35, hint = null, gate = null) {
 }
 
 /* ================= vision: template tracker (NCC) ================= */
+/* --- MACHINE POINT TRACKER: follows a user-marked point on a moving machine part (lever arm, handle, stack).
+   A square patch around the point (bigger than the marked circle, so the shape of the arm around it is included) is matched
+   with normalised cross-correlation. The patch is tried at several rotations (lever arms turn around their pivot) and the
+   template slowly adapts to the current look; the original look is always kept as an anchor so the point cannot drift away. */
+/* --- COLOUR MARKER TRACKER (machine mode): a round coloured sticker (red / green / blue / yellow…) on the moving part.
+   The sticker's colour is learnt from the tapped spot; every frame the pixels of that colour near the predicted position are
+   grouped into blobs and the blob that fits (size, distance) is taken. Its centre of mass is the tracked point – also when the
+   sticker is smeared by motion blur, its centre stays in the middle of the smear. The blob size at lock gives the scale
+   (sticker Ø measured with a tape), so no other measuring is needed. */
+class MarkerTracker {
+  constructor(getRGBA) { this.getRGBA = getRGBA; }
+  col(d, W, cx, cy, r) { let n = 0, R = 0, G = 0, B = 0; const rr = Math.max(1.5, Math.min(0.6 * r, 3));
+    for (let y = Math.round(cy - rr); y <= Math.round(cy + rr); y++) for (let x = Math.round(cx - rr); x <= Math.round(cx + rr); x++) { if ((x - cx) ** 2 + (y - cy) ** 2 > rr * rr || x < 0 || y < 0 || x >= W || y >= this.H) continue; const j = (y * W + x) * 4; R += d[j]; G += d[j + 1]; B += d[j + 2]; n++; }
+    if (n < 4) return null; R /= n; G /= n; B /= n; return { R, G, B, a: R - G, b: (R + G) / 2 - B, Y: 0.299 * R + 0.587 * G + 0.114 * B }; }
+  blob(d, cx, cy, rad, near) { const W = this.W, H = this.H, c = this.c, thr = this.thr, x0 = Math.max(0, Math.round(cx - rad)), x1 = Math.min(W - 1, Math.round(cx + rad)), y0 = Math.max(0, Math.round(cy - rad)), y1 = Math.min(H - 1, Math.round(cy + rad));
+    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 2 || h < 2) return null; const m = new Uint8Array(w * h);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const j = (y * W + x) * 4, R = d[j], G = d[j + 1], B = d[j + 2], da = R - G - c.a, db = (R + G) / 2 - B - c.b, dl = (0.299 * R + 0.587 * G + 0.114 * B - c.Y) * 0.35;
+      if (Math.hypot(da, db, dl) < thr) m[(y - y0) * w + (x - x0)] = 1; }
+    const lab = new Int32Array(w * h), st = []; let best = null, id = 0;
+    for (let i = 0; i < w * h; i++) { if (!m[i] || lab[i]) continue; id++; let n = 0, sx = 0, sy = 0, ymin = 1e9, ymax = -1; st.push(i); lab[i] = id;
+      while (st.length) { const k = st.pop(), kx = k % w, ky = (k / w) | 0; n++; lab[k] = id; sx += kx; sy += ky; if (ky < ymin) ymin = ky; if (ky > ymax) ymax = ky;
+        for (const q of [k - 1, k + 1, k - w, k + w]) { if (q < 0 || q >= w * h || lab[q] || !m[q]) continue; if ((q === k - 1 && kx === 0) || (q === k + 1 && kx === w - 1)) continue; lab[q] = id; st.push(q); } }
+      if (n < Math.max(4, 0.15 * (this.area || 0))) continue; const bx = x0 + sx / n, by = y0 + sy / n, dist = Math.hypot(bx - near[0], by - near[1]);
+      const sizeOk = this.area ? Math.min(n, this.area * 3) / Math.max(n, this.area / 3) : 1, sc = sizeOk - dist / Math.max(1, rad);
+      if (!best || sc > best.sc) best = { x: bx, y: by, n, sc, dia: 2 * Math.sqrt(n / Math.PI), edge: false, id }; }
+    if (best) { for (let x = 0; x < w && !best.edge; x++) if (lab[x] === best.id || lab[(h - 1) * w + x] === best.id) best.edge = true; for (let y = 0; y < h && !best.edge; y++) if (lab[y * w] === best.id || lab[y * w + w - 1] === best.id) best.edge = true; if (best.edge && (x0 === 0 && x1 === W - 1 && y0 === 0 && y1 === H - 1)) best.edge = false; }
+    return best; }
+  lock(g, W, H, cx, cy, r) { this.W = W; this.H = H; const d = this.getRGBA(); if (!d) return false; const c = this.col(d, W, cx, cy, r); if (!c) return false;
+    this.chroma = Math.hypot(c.a, c.b); if (this.chroma < 35) { this.weak = true; return false; } this.c = c; this.thr = Math.max(28, 0.45 * this.chroma);
+    let rad = 2.5 * r, b = null; const grow = (x, y) => { let q = null; rad = 2.5 * r; for (let k = 0; k < 8; k++) { q = this.blob(d, x, y, rad, [x, y]); if (!q || !q.edge) break; rad = Math.min(1.8 * rad, Math.max(W, H)); } return q; };
+    b = grow(cx, cy); if (!b) return false; { const c2 = this.col(d, W, b.x, b.y, b.dia); if (c2 && Math.hypot(c2.a, c2.b) >= 35) { const cr = Math.max(1.5, 0.3 * b.dia); let n = 0, R = 0, G = 0, B = 0; for (let y = Math.round(b.y - cr); y <= Math.round(b.y + cr); y++) for (let x = Math.round(b.x - cr); x <= Math.round(b.x + cr); x++) { if ((x - b.x) ** 2 + (y - b.y) ** 2 > cr * cr || x < 0 || y < 0 || x >= W || y >= H) continue; const j = (y * W + x) * 4; R += d[j]; G += d[j + 1]; B += d[j + 2]; n++; } if (n) { R /= n; G /= n; B /= n; this.c = { R, G, B, a: R - G, b: (R + G) / 2 - B, Y: 0.299 * R + 0.587 * G + 0.114 * B }; this.chroma = Math.hypot(this.c.a, this.c.b); this.thr = Math.max(28, 0.45 * this.chroma); const b2 = grow(b.x, b.y); if (b2) b = b2; } } } this.area = b.n; this.dia0 = this.edgeDia(d, b) || b.dia; this.r0 = this.rr = b.dia / 2; this.sc = 1;
+    this.x = b.x; this.y = b.y; this.vx = this.vy = 0; this.lastT = null; this.score = 1; return true; }
+  edgeDia(d, b) { // exact size: the sticker edge is where the colour is half-way between the sticker and its surroundings
+    const W = this.W, H = this.H, c = this.c, r = b.dia / 2, dist = (x, y) => { const j = (y * W + x) * 4, R = d[j], G = d[j + 1], B = d[j + 2]; return Math.hypot(R - G - c.a, (R + G) / 2 - B - c.b, (0.299 * R + 0.587 * G + 0.114 * B - c.Y) * 0.35); };
+    const ring = []; for (let k = 0; k < 120; k++) { const a = k / 120 * 2 * Math.PI, x = Math.round(b.x + 1.6 * r * Math.cos(a)), y = Math.round(b.y + 1.6 * r * Math.sin(a)); if (x >= 0 && y >= 0 && x < W && y < H) ring.push(dist(x, y)); }
+    if (ring.length < 30) return 0; ring.sort((p, q) => p - q); const D = ring[ring.length >> 2]; if (!(D > 20)) return 0; const half = D / 2; let n = 0;
+    for (let y = Math.max(0, Math.floor(b.y - 1.4 * r)); y <= Math.min(H - 1, Math.ceil(b.y + 1.4 * r)); y++) for (let x = Math.max(0, Math.floor(b.x - 1.4 * r)); x <= Math.min(W - 1, Math.ceil(b.x + 1.4 * r)); x++) { if ((x - b.x) ** 2 + (y - b.y) ** 2 > 1.96 * r * r) continue; const v = dist(x, y); n += v <= half - 0.5 * D * 0.0 ? Math.min(1, Math.max(0, (half * 1.25 - v) / (half * 0.5))) : Math.max(0, Math.min(1, (half * 1.25 - v) / (half * 0.5))); }
+    const dd = 2 * Math.sqrt(n / Math.PI); return Math.abs(dd - b.dia) < 0.25 * b.dia ? dd : 0; }
+  update(g, t) { const d = this.getRGBA(); if (!d) return { ok: false, score: 0 }; const dt = this.lastT === null ? 1 / 30 : clamp(t - this.lastT, 1 / 240, 0.3);
+    const px = this.x + this.vx * dt, py = this.y + this.vy * dt, sp = Math.hypot(this.vx, this.vy) * dt, rad = Math.min(0.45 * Math.max(this.W, this.H), Math.max(4 * this.r0, 1.6 * sp + 3 * this.r0));
+    let b = this.blob(d, px, py, rad, [px, py]); if (b && b.edge) b = this.blob(d, px, py, Math.min(Math.max(this.W, this.H), 2 * rad + 2 * this.r0), [px, py]); if (!b) { this.lastT = t; this.score = 0; this.vx *= 0.7; this.vy *= 0.7; return { ok: false, score: 0 }; }
+    if (this.lastT !== null) { this.vx = 0.5 * this.vx + 0.5 * (b.x - this.x) / dt; this.vy = 0.5 * this.vy + 0.5 * (b.y - this.y) / dt; }
+    this.x = b.x; this.y = b.y; this.lastT = t; this.score = 0.9; return { ok: true, x: b.x, y: b.y, score: 0.9, sc: 1 }; }
+  reacquireNear(g, rad) { const d = this.getRGBA(); if (!d) return false; const b = this.blob(d, this.x, this.y, Math.max(rad, 6 * this.r0), [this.x, this.y]); if (!b) return false; this.x = b.x; this.y = b.y; this.vx = this.vy = 0; this.lastT = null; return true; }
+  reacquire(g) { const d = this.getRGBA(); if (!d) return false; const b = this.blob(d, this.W / 2, this.H / 2, Math.max(this.W, this.H), [this.x, this.y]); if (!b) return false; this.x = b.x; this.y = b.y; this.vx = this.vy = 0; this.lastT = null; return true; }
+}
+class MachTracker {
+  lock(g, W, H, cx, cy, r) { this.W = W; this.H = H; this.r0 = r; this.rr = r; this.sc = 1;
+    this.R = Math.max(10, Math.min(2.2 * r, 0.12 * Math.min(W, H))); this.N = 21; this.ang = 0; this.x = cx; this.y = cy; this.vx = 0; this.vy = 0; this.lastT = null; this.score = 1;
+    const o = []; const st = 2 * this.R / (this.N - 1); for (let j = 0; j < this.N; j++) for (let i = 0; i < this.N; i++) { const ox = -this.R + i * st, oy = -this.R + j * st; if (ox * ox + oy * oy <= this.R * this.R * 1.02) o.push([ox, oy]); }
+    this.off = o; const t = this.samp(g, cx, cy, 0); if (!t) return false; this.tpl = t; this.anchor = Float32Array.from(t); return true; }
+  samp(g, cx, cy, a) { const W = this.W, H = this.H, c = Math.cos(a), s = Math.sin(a), o = this.off, out = new Float32Array(o.length); let m = 0;
+    for (let k = 0; k < o.length; k++) { const x = cx + o[k][0] * c - o[k][1] * s, y = cy + o[k][0] * s + o[k][1] * c; if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) return null;
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * W + x0; const v = g[i] * (1 - fx) * (1 - fy) + g[i + 1] * fx * (1 - fy) + g[i + W] * (1 - fx) * fy + g[i + W + 1] * fx * fy; out[k] = v; m += v; }
+    m /= o.length; let ss = 0; for (let k = 0; k < out.length; k++) { out[k] -= m; ss += out[k] * out[k]; } if (ss < 1e-6 * out.length) return null; const inv = 1 / Math.sqrt(ss); for (let k = 0; k < out.length; k++) out[k] *= inv; return out; }
+  ncc(g, x, y, a, T) { const p = this.samp(g, x, y, a); if (!p) return -2; let s = 0; for (let k = 0; k < p.length; k++) s += p[k] * T[k]; return s; }
+  search(g, px, py, rad, angs, T) { let best = -3, bx = px, by = py, ba = this.ang; const st = Math.max(1, Math.round(rad / 8));
+    for (const a of angs) for (let dy = -rad; dy <= rad; dy += st) for (let dx = -rad; dx <= rad; dx += st) { const c = this.ncc(g, px + dx, py + dy, a, T); if (c > best) { best = c; bx = px + dx; by = py + dy; ba = a; } }
+    for (let it = 0; it < 2; it++) { const cx = bx, cy = by; for (let dy = -st; dy <= st; dy += Math.max(1, st >> 1)) for (let dx = -st; dx <= st; dx += Math.max(1, st >> 1)) { const c = this.ncc(g, cx + dx, cy + dy, ba, T); if (c > best) { best = c; bx = cx + dx; by = cy + dy; } } }
+    for (const da of [-0.06, 0.06]) { const c = this.ncc(g, bx, by, ba + da, T); if (c > best) { best = c; ba += da; } }
+    return { best, bx, by, ba }; }
+  update(g, t) { const dt = this.lastT === null ? 1 / 30 : clamp(t - this.lastT, 1 / 240, 0.25);
+    const px = this.x + this.vx * dt, py = this.y + this.vy * dt, sp = Math.hypot(this.vx, this.vy) * dt;
+    const rad = Math.round(Math.max(0.6 * this.R, Math.min(3 * this.R, 0.5 * sp + 0.8 * this.R))), A = this.ang, angs = [A - 0.24, A - 0.12, A, A + 0.12, A + 0.24];
+    let r = this.search(g, px, py, rad, angs, this.tpl); const r2 = this.search(g, r.bx, r.by, 2, [r.ba - 0.12, r.ba, r.ba + 0.12], this.anchor);
+    if (r2.best > r.best + 0.05) r = r2;
+    if (r.best < 0.35) { this.lastT = t; this.score = r.best; return { ok: false, score: r.best }; }
+    if (this.lastT !== null) { this.vx = 0.5 * this.vx + 0.5 * (r.bx - this.x) / dt; this.vy = 0.5 * this.vy + 0.5 * (r.by - this.y) / dt; }
+    this.x = r.bx; this.y = r.by; this.ang = r.ba; this.lastT = t; this.score = r.best;
+    if (r.best > 0.6) { const f = this.samp(g, r.bx, r.by, r.ba); if (f) { let s2 = 0; for (let k = 0; k < f.length; k++) { this.tpl[k] = 0.75 * this.tpl[k] + 0.25 * f[k]; s2 += this.tpl[k] ** 2; } const inv = 1 / Math.sqrt(s2); for (let k = 0; k < f.length; k++) this.tpl[k] *= inv; } }
+    return { ok: true, x: r.bx, y: r.by, score: r.best, sc: 1 }; }
+  reacquireNear(g, rad) { const r = this.search(g, this.x, this.y, Math.round(Math.min(rad, 4 * this.R)), [this.ang - 0.3, this.ang - 0.15, this.ang, this.ang + 0.15, this.ang + 0.3], this.anchor); if (r.best < 0.5) return false; this.x = r.bx; this.y = r.by; this.ang = r.ba; this.vx = this.vy = 0; this.lastT = null; return true; }
+  reacquire(g) { return this.reacquireNear(g, 4 * this.R); }
+}
 class Tracker {
   // NCC template tracker. The plate is sampled on a circular grid; the grid can be scaled, so a plate that grows or
   // shrinks on screen (bar moving towards / away from the camera, slight zoom) is still matched. Scale 1 = locked size.
@@ -2949,7 +3023,7 @@ function grabFrame() {
   const n = T.PW * T.PH;
   if (T.gray && T.gray.length === n) { if (!T.prevGray || T.prevGray.length !== n) T.prevGray = new Float32Array(n); T.prevGray.set(T.gray); }
   if (!T.gray || T.gray.length !== n) T.gray = new Float32Array(n);
-  toGray(pctx.getImageData(0, 0, T.PW, T.PH).data, n, T.gray);
+  T.rgba = pctx.getImageData(0, 0, T.PW, T.PH).data; toGray(T.rgba, n, T.gray);
 }
 // decaying per-pixel motion energy: where the bar and plates are moving
 function updateMotion(S) {
@@ -3091,6 +3165,7 @@ function trackStep(t) {
     if (T.acc == null) T.acc = { x: 0, y: 0, px: T.x0, py: T.y0 };
     T.acc.y += -(vy - T.acc.py) * T.mpp * T.kDepth; T.acc.x += (vx - T.acc.px) * (T.mppH || T.mpp) * T.kDepth; T.acc.px = vx; T.acc.py = vy; yM = T.acc.y; xM = T.acc.x;
   } else { yM = -(vy - T.y0) * T.mpp; xM = (vx - T.x0) * (T.mppH || T.mpp); }
+  if (T.pathArc) yM = arcStep(xM, yM);
   const b = T.buf; b.t.push(t); b.y.push(yM); b.x.push(xM);
   while (b.t.length > 2 && t - b.t[0] > 10) { b.t.shift(); b.y.shift(); b.x.shift(); }
   T.liveV = velCausal(b.t, b.y, b.t.length - 1, 0.1);
@@ -3228,16 +3303,16 @@ function lockPlate(auto) {
   const kind = tgtKind();
   if (kind !== 'plate') { if (auto) return false; if (!T.scale) { autoScale(false).then(ok => { if (ok) toast('⚡ Scale set – check the circle, then tap 🔒 Lock again'); else if ($('#objRow').style.display === 'none') scaleStart(); }); return false; }
     if (kind === 'joint') { if (!T.gray) return false; if (!POSE.lm) { toast(POSE.err ? 'Body tracking could not load: ' + POSE.err : 'Loading body tracking… try Lock again in a moment'); poseLoadV(); return false; } const r0 = 0.03 * Math.min(T.vw, T.vh); T.sel = T.sel || { x: T.vw / 2, y: T.vh / 2, r: r0, rv: r0, rh: r0, aspect: 1, contrast: null }; }
-    else if (!T.sel) { toast(kind === 'db' ? 'Tap the dumbbell head first' : 'Tap the end of the bar (sleeve / collar) first'); return false; } }
+    else if (!T.sel) { toast(kind === 'db' ? 'Tap the dumbbell head first' : kind === 'machine' ? 'Tap the point on the moving part of the machine first' : 'Tap the end of the bar (sleeve / collar) first'); return false; } }
   if (!T.sel || !T.gray) return false;
-  const tr = kind === 'joint' ? poseTracker(() => ({ src: video, crop: T.crop }), T.PW, T.PH) : new Tracker();
+  const tr = kind === 'joint' ? poseTracker(() => ({ src: video, crop: T.crop }), T.PW, T.PH) : kind === 'machine' ? (T.sel && T.sel.marker ? new MarkerTracker(() => T.rgba) : new MachTracker()) : new Tracker();
   if (kind === 'joint') { const r = tr.update(T.gray, 0); if (!r.ok) { toast('No ' + jointName() + ' found – make sure the whole body is in the picture'); return false; } T.sel.x = r.x / T.ps; T.sel.y = r.y / T.ps; tr.lastT = null; }
   else if (!tr.lock(T.gray, T.PW, T.PH, T.sel.x * T.ps, T.sel.y * T.ps, T.sel.r * T.ps)) { if (!auto) toast((kind === 'plate' ? 'Plate' : 'The marked point') + ' is too close to the frame edge – move the camera back'); return false; }
   T.tracker = tr; T.phase = 'locked'; T.cands = []; T.preview = null;
   T.mpp = (ST_().plateCm / 100) / (2 * T.sel.rv); T.mppH = (ST_().plateCm / 100) / (2 * T.sel.rh);
   if (kind !== 'plate') { T.mpp = T.mppH = (T.scale.cm / 100) / T.scale.px; }
   T.light = lightStats(T.gray, T.PW, T.PH, T.sel.x * T.ps, T.sel.y * T.ps, T.sel.r * T.ps);
-  T.x0 = T.sel.x; T.y0 = T.sel.y; T.pos = { x: T.sel.x, y: T.sel.y }; T.buf = { t: [], y: [], x: [] }; T.acc = null; T.kDepth = null;
+  T.x0 = T.sel.x; T.y0 = T.sel.y; T.pos = { x: T.sel.x, y: T.sel.y }; T.buf = { t: [], y: [], x: [] }; T.acc = null; T.kDepth = null; T.arcS = null; T.pathArc = tgtKind() === 'machine' || (tgtKind() !== 'plate' && exPath() === 'arc');
   if (T.set) { T.set.lockedLate = true; T.set.t0 = null; T.set.trace = { t: [], y: [], x: [], v: [] }; T.set.px = { x: [], y: [] }; T.det = new RepDetector(detParams()); T.set.reps = []; }
   $('#radSl').disabled = true; $('#lockBtn').disabled = true;
   if (kind !== 'plate') { $('#radSl').disabled = true; $('#lockBtn').disabled = true; $('#calStatus').textContent = `Locked on the ${tgtLabel()}. Scale ${fmt(T.scale.cm, 1)} cm = ${fmt(T.scale.px, 0)} px → 1 px = ${fmt(T.mpp * 1000, 2)} mm.`; beep('lock'); updatePlateInfo(); redraw(); updateCTA(); return true; }
@@ -3249,7 +3324,7 @@ function lockPlate(auto) {
 /* Plate: scale from the plate diameter (as before). Barbell / dumbbell: tap the point to follow, then set the scale by
    tapping two points a known distance apart. Body joint: MediaPipe Pose follows the chosen joint; same scale step.
    Velocity, ROM, power and reps use exactly the same maths for every target. */
-const TGT = { plate: { label: 'Plate', icon: '◎' }, bar: { label: 'Barbell end', icon: '▬' }, db: { label: 'Dumbbell', icon: '🏋' }, joint: { label: 'Body joint', icon: '🦴' } };
+const TGT = { plate: { label: 'Plate', icon: '◎' }, bar: { label: 'Barbell end', icon: '▬' }, db: { label: 'Dumbbell', icon: '🏋' }, joint: { label: 'Body joint', icon: '🦴' }, machine: { label: 'Machine', icon: '⚙️' } };
 const JOINTS = [['R_WRIST', 'Right wrist', 16], ['L_WRIST', 'Left wrist', 15], ['R_ELBOW', 'Right elbow', 14], ['L_ELBOW', 'Left elbow', 13], ['R_SHOULDER', 'Right shoulder', 12], ['L_SHOULDER', 'Left shoulder', 11], ['R_HIP', 'Right hip', 24], ['L_HIP', 'Left hip', 23], ['R_KNEE', 'Right knee', 26], ['L_KNEE', 'Left knee', 25], ['R_ANKLE', 'Right ankle', 28], ['L_ANKLE', 'Left ankle', 27], ['NOSE', 'Head (nose)', 0]];
 const tgtKind = () => (ST_().target in TGT ? ST_().target : 'plate');
 const jointName = j => ((JOINTS.find(x => x[0] === (j || ST_().joint)) || JOINTS[0])[1]);
@@ -3287,7 +3362,7 @@ function poseTracker(getSrc, W, H, joint) {
 function tgtRender() { const S = ST_(), k = tgtKind();
   seg($('#tgtSeg'), Object.entries(TGT).map(([v, t]) => [v, t.icon + ' ' + t.label]), k, v => tgtSet(v));
   const j = $('#tgtJoint'); j.style.display = k === 'joint' ? '' : 'none'; if (!j.options.length) j.innerHTML = JOINTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); j.value = S.joint || 'R_WRIST';
-  $('#scaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').textContent = k === 'db' ? '⚡ Auto scale (head Ø)' : k === 'bar' ? '⚡ Auto scale (sleeve Ø)' : '⚡ Auto scale (body)'; $('#detBtn').style.display = k === 'plate' ? '' : 'none';
+  $('#scaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').textContent = k === 'machine' ? '⚡ Auto scale (marker Ø)' : k === 'db' ? '⚡ Auto scale (head Ø)' : k === 'bar' ? '⚡ Auto scale (sleeve Ø)' : '⚡ Auto scale (body)'; $('#detBtn').style.display = k === 'plate' ? '' : 'none';
   seg($('#pnlTgt'), Object.entries(TGT).map(([v, t]) => [v, t.icon + ' ' + t.label]), k, v => tgtSet(v));
   { ['#pnlRec', '#pnlGuideTbl', '#exEdit'].forEach(q => { const o = $(q); if (o) o.remove(); }); { const a = $('#exAutoOn'); if (a) a.closest('.row').remove(); } $('#pnlTgt').insertAdjacentHTML('afterend', exGuideHtml() + exGuideTable()); exGuideBind(); exEditBind(); }
   const pj = $('#pnlJoint'); if (!pj.options.length) pj.innerHTML = JOINTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); pj.value = S.joint || 'R_WRIST'; $('#pnlJointRow').style.display = k === 'joint' ? 'flex' : 'none';
@@ -3295,15 +3370,17 @@ function tgtRender() { const S = ST_(), k = tgtKind();
   sc.innerHTML = `<div class="muted" style="margin-bottom:6px">${T.scale ? `Scale${T.scale.auto ? ' (⚡ auto, height ' + T.scale.auto.H + ' cm)' : ' (manual)'}: <b>${fmt(T.scale.cm, 1)} cm = ${fmt(T.scale.px, 0)} px</b> (1 px = ${fmt(T.scale.cm * 10 / T.scale.px, 2)} mm)` : 'No scale yet – ⚡ Auto scale uses the athlete\'s body and height; 📏 Manual: tap two points a known distance apart and enter the cm.'}</div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" id="pnlAutoBtn">⚡ Auto scale</button><button class="btn sm" id="pnlScaleBtn">📏 Manual scale</button><label class="row" style="gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" id="pnlAutoOn" ${S.autoScale === false ? '' : 'checked'} style="width:18px;height:18px"> Auto scale when the video / camera starts</label></div>`;
   $('#pnlAutoBtn').onclick = () => { closePanels(); if (T.tracker) { $('#resetBtn').onclick(); setTimeout(() => autoScale(false), 150); } else autoScale(false); };
   $('#pnlAutoOn').onchange = e => { ST_().autoScale = e.target.checked; save(); };
+  if (k === 'machine') { $('#pnlAutoOn').parentNode.style.display = 'none'; sc.insertAdjacentHTML('beforeend', `<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(200,16,46,.14);border:1px solid rgba(200,16,46,.45);font-size:12.5px;line-height:1.45"><b>📌 Note – for accurate machine velocity</b><br>1) Stick a <b>red or green round sticker</b> on the moving arm of the machine (near the handle, not covered by the hand).<br>2) Measure the sticker with a tape (edge to edge through the centre) and <b>type its size in cm</b> below (any size: 3, 5, 10, 20 cm…).<br>3) Record with a <b>high camera fps (60 fps or more)</b>, phone on a tripod, side-on, in <b>good light</b>.<br>Then the platform finds the sticker's centre by itself and shows the machine's ROM and velocity accurately.<br><span class="muted">लाल या हरा गोल sticker लगाएँ, उसका size (cm) डालें, ज़्यादा fps (60+) और अच्छी रोशनी में record करें – तब machine की velocity सही दिखेगी।</span></div><div class="muted" style="margin-top:6px;font-size:12px">Machine: tap a clear point on the MOVING part (bolt, handle end, or best a round sticker). 🎯 Sticker size: <b>${+ST_().machCm ? ST_().machCm + ' cm' : 'not set'}</b> · <a href="javascript:void 0" id="pnlMachEdit">set / change</a> (any size, tape-measured Ø). Without a sticker: 📏 Manual scale. Path: full arc.</div>`); $('#pnlMachEdit').onclick = () => { closePanels(); objAsk(); }; }
   if (k === 'db' || k === 'bar') { $('#pnlAutoOn').parentNode.style.display = 'none'; sc.insertAdjacentHTML('beforeend', `<div class="muted" style="margin-top:6px;font-size:12px">${k === 'db' ? `Dumbbell head sizes saved: ${Object.entries(S.dbHead || {}).filter(([x]) => x !== '_last').map(([x, v]) => x + ' kg = ' + v + ' cm').join(', ') || 'none yet'}` : `Sleeve Ø ${S.barCm || 5.0} cm`} · <a href="javascript:void 0" id="pnlObjEdit">change</a></div>`); $('#pnlObjEdit').onclick = () => { closePanels(); objAsk(); }; }
   $('#pnlScaleBtn').onclick = () => { closePanels(); if (T.tracker) { $('#resetBtn').onclick(); setTimeout(scaleStart, 150); } else scaleStart(); };
-  const tp = $('#tPlate'); if (tp) tp.textContent = k === 'plate' ? `${S.plateCm} cm` : k === 'joint' ? 'Joint' : k === 'db' ? 'Dumbbell' : 'Barbell';
+  const tp = $('#tPlate'); if (tp) tp.textContent = k === 'plate' ? `${S.plateCm} cm` : k === 'joint' ? 'Joint' : k === 'db' ? 'Dumbbell' : k === 'machine' ? 'Machine' : 'Barbell';
   const tb = document.querySelector('[data-tool=plate]'); if (tb && tb.firstChild && tb.firstChild.nodeType === 3) tb.firstChild.nodeValue = TGT[k].icon; }
 function tgtSet(v) { if (T.set) return toast('Finish the set first'); const S = ST_(); S.target = v; if (!S.joint) S.joint = 'R_WRIST'; save(); resetCalib(); T.scale = null; scaleHide();
   if (T.mode) { T.phase = v === 'plate' ? 'auto' : 'manT'; $('#calStatus').textContent = tgtHelp(); } if (v === 'joint') poseLoadV().then(() => { if (tgtKind() === 'joint') toast('Body tracking ready'); }).catch(() => toast('Body tracking could not load – check the internet connection'));
   tgtRender(); redraw(); updateCTA(); autoScaleSoon(800); }
 function tgtHelp() { const k = tgtKind(); if (k === 'plate') return 'The ring follows the plate – or tap the plate centre, then its edge.';
   const step2 = '2) Scale: ⚡ Auto scale (from the athlete\'s body and height – runs by itself when the athlete height is saved) or 📏 Manual scale (tap two points a known distance apart and enter the cm). 3) 🔒 Lock.';
+  if (k === 'machine') return '⚙️ Machine – BEST: a bright round colour sticker (red / green, 3–5 cm) on the moving arm. Tap the sticker → the circle snaps to it and the scale comes from its Ø (type it once) → 🔒 Lock. Without a sticker: 1) Pause on a clear frame and tap a point on the MOVING part (bolt, handle end – best a round sticker 3–5 cm). Adjust the green circle around it. 2) Scale: 📏 Manual (tap two points on the moving arm a known distance apart, type the cm) or the marker Ø. 3) 🔒 Lock. Path = full arc (lever machines) – a weight stack moving straight works too.';
   if (k === 'joint') return `Body joint: ${jointName()}. 1) Keep the whole body in the picture, side-on. ${step2}`;
   return k === 'db' ? '1) Tap the CENTRE of the dumbbell head (round end facing the camera) – the green circle snaps to its edge; drag / pinch so it touches the edge all round. 2) Scale is automatic from the head diameter through the centre (measure it once with a tape – saved per kg). 3) 🔒 Lock. The circle centre is the tracked point. Tip: camera side-on at dumbbell height, 1× lens (not 0.5× ultra-wide).'
     : '1) Tap the CENTRE of the bar end (sleeve end face) – the green circle snaps to its edge. 2) Scale is automatic from the sleeve diameter (Olympic 5.0 cm). 3) 🔒 Lock. With plates on the bar, ◎ Plate mode is more precise (bigger reference).'; }
@@ -3362,7 +3439,7 @@ async function asBody(quiet) {
   if (ok.length < 2 || !last) { toast('Auto scale: the athlete\'s body was not seen clearly (shoulders, elbows / hips, knees must be in view). Type the size yourself or use 📏 Manual scale.'); return null; }
   const ppc = asQ(ok, 0.5); return { ppc, H, seg: ok.length, frames, spread: (asQ(ok, 0.9) - asQ(ok, 0.1)) / ppc * 100, last }; }
 async function autoScale(quiet) {
-  if (AS.busy) return false; const k = tgtKind(); if (k === 'plate') return false; if (k === 'db' || k === 'bar') return await objAuto(quiet);
+  if (AS.busy) return false; const k = tgtKind(); if (k === 'plate') return false; if (k === 'db' || k === 'bar' || k === 'machine') return await objAuto(quiet);
   if (T.tracker) { if (!quiet) toast('Reset first to set a new scale'); return false; }
   if (quiet && !asH()) return false;
   const B = await asBody(quiet); if (!B) return false; const { ppc, H, last, spread } = B, st = $('#calStatus');
@@ -3383,7 +3460,7 @@ $('#autoScaleBtn').onclick = () => autoScale(false);
    ÷ the real diameter gives mm per pixel. The vertical diameter is used because bar / dumbbell movement is mainly vertical and a camera that is
    not perfectly side-on shrinks only the horizontal diameter (same rule as plate mode). Body joint keeps the body-segment auto scale. */
 const objKg = () => { const r = curSetRef(); const v = r ? +r.s.load : +(($('#qsKg') || {}).value || 0); return v > 0 ? +(+v).toFixed(2) : 0; };
-function objCm() { const S = ST_(), k = tgtKind(); if (k === 'bar') return +S.barCm || 5.0; if (k === 'db') { const M = S.dbHead || {}, kg = objKg(); return +(kg && M[kg] || 0); } return 0; }
+function objCm() { const S = ST_(), k = tgtKind(); if (k === 'machine') return +S.machCm || 0; if (k === 'bar') return +S.barCm || 5.0; if (k === 'db') { const M = S.dbHead || {}, kg = objKg(); return +(kg && M[kg] || 0); } return 0; }
 function objSync() { // keep the scale tied to the current circle (it follows drag / pinch / size slider until Lock)
   if (!T.scale || !T.scale.obj || !T.sel || T.tracker) return; const rv = T.sel.rv || T.sel.r; T.scale.px = 2 * rv; T.scale.a = { x: T.sel.x, y: T.sel.y - rv }; T.scale.b = { x: T.sel.x, y: T.sel.y + rv }; }
 function objSnap() { // find the round edge around the tapped point: rays → strongest edge → circle fit (outliers removed) → repeat from the fitted centre
@@ -3399,8 +3476,10 @@ function objSnap() { // find the round edge around the tapped point: rays → st
     if (!(fit.r > 4)) return false; cx = fit.x; cy = fit.y; lo = 0.7 * fit.r; hi = 1.3 * fit.r; }
   const ref = refineCircle(G, cx, cy, fit.r, 0.12); const c = ref && Math.abs(ref.r - fit.r) / fit.r < 0.12 ? ref : { x: fit.x, y: fit.y, r: fit.r, rv: fit.r, rh: fit.r, aspect: 1 };
   T.sel = { x: c.x / s, y: c.y / s, r: c.r / s, rv: (c.rv || c.r) / s, rh: (c.rh || c.r) / s, aspect: c.aspect || 1, contrast: c.contrast || null }; T.baseR = T.sel.r; T.baseRv = T.sel.rv; T.baseRh = T.sel.rh; $('#radSl').value = 100; return true; }
-async function objAuto(quiet) { const k = tgtKind(); if (k !== 'db' && k !== 'bar') return false;
-  if (!T.sel) { if (!quiet) toast(k === 'db' ? 'Tap the centre of the dumbbell head first' : 'Tap the centre of the bar end (sleeve) first'); return false; }
+async function objAuto(quiet) { const k = tgtKind(); if (k !== 'db' && k !== 'bar' && k !== 'machine') return false;
+  if (!T.sel) { if (!quiet) toast(k === 'db' ? 'Tap the centre of the dumbbell head first' : k === 'machine' ? 'Tap the point on the moving part of the machine first' : 'Tap the centre of the bar end (sleeve) first'); return false; }
+  if (k === 'machine' && T.sel && T.sel.marker && objCm()) { const cm = objCm(), r = T.sel.r; T.scale = { cm, px: 2 * r, a: { x: T.sel.x, y: T.sel.y - r }, b: { x: T.sel.x, y: T.sel.y + r }, obj: 'machine', marker: true }; objHide(); $('#lockBtn').disabled = false; $('#calStatus').textContent = `🎯 Sticker Ø ${fmt(cm, 1)} cm = ${fmt(2 * r, 0)} px → 1 px = ${fmt(cm * 10 / (2 * r), 2)} mm. Tap 🔒 Lock (or Analyse).`; redraw(); updateCTA(); return true; }
+  if (k === 'machine' && !objCm()) { if (quiet) { $('#calStatus').textContent = '⚙️ Point marked. Now set the scale: 📏 Manual scale (two points a known distance apart on the moving arm) – or, for a round marker, type its Ø.'; return false; } objAsk(); return false; }
   let cm = objCm(), est = false;
   // dumbbell / barbell: the scale comes ONLY from the object itself (tape-measured head Ø / sleeve Ø) – the athlete's height is not used
   if (!cm) { objAsk(); return false; }
@@ -3408,20 +3487,29 @@ async function objAuto(quiet) { const k = tgtKind(); if (k !== 'db' && k !== 'ba
   const S = ST_(), wasEst = k === 'db' && (S.dbHeadEst || {})[objKg()];
   if (wasEst) { objAsk(); $('#objCm').value = cm; } else objHide();
   const ov = T.sel.aspect && Math.abs(1 - T.sel.aspect) > 0.12;
-  $('#calStatus').textContent = `⚡ Scale from the ${k === 'db' ? 'dumbbell head' : 'sleeve end'}: Ø ${fmt(cm, 1)} cm${wasEst ? ' (estimated from the athlete\'s body ±5–10 % – type the tape-measured size above for best accuracy)' : ''} = ${fmt(2 * rv, 0)} px (vertical diameter through the centre) → 1 px = ${fmt(cm * 10 / (2 * rv), 2)} mm.${ov ? ' The end looks oval – the camera is not fully side-on; the vertical diameter is used.' : ''} Check the green circle touches the edge, then tap Analyse / 🔒 Lock.`;
+  $('#calStatus').textContent = `⚡ Scale from the ${k === 'db' ? 'dumbbell head' : k === 'machine' ? 'round marker' : 'sleeve end'}: Ø ${fmt(cm, 1)} cm${wasEst ? ' (estimated from the athlete\'s body ±5–10 % – type the tape-measured size above for best accuracy)' : ''} = ${fmt(2 * rv, 0)} px (vertical diameter through the centre) → 1 px = ${fmt(cm * 10 / (2 * rv), 2)} mm.${ov ? ' The end looks oval – the camera is not fully side-on; the vertical diameter is used.' : ''} Check the green circle touches the edge, then tap Analyse / 🔒 Lock.`;
   if (est) toast(`Dumbbell head ≈ ${cm} cm (estimated, saved for ${objKg()} kg)`); redraw(); updateCTA(); return true; }
+function machMarker(x, y) { // tap on a coloured sticker → circle snaps to it; scale from its Ø
+  try { if (!T.rgba || !T.PW) grabFrame(); const s = T.ps || (T.PW / T.vw); const mt = new MarkerTracker(() => T.rgba); const r0 = Math.max(4, (T.sel ? T.sel.r : 0.03 * Math.min(T.vw, T.vh)) * s);
+    if (!mt.lock(T.gray, T.PW, T.PH, x * s, y * s, r0)) { if (mt.weak) toast('No strong colour here – put a bright red / green sticker on the machine for the most accurate tracking'); return false; }
+    const r = mt.dia0 / 2 / s; T.sel = { x: mt.x / s, y: mt.y / s, r, rv: r, rh: r, aspect: 1, contrast: null, marker: { a: mt.c.a, b: mt.c.b, Y: mt.c.Y } }; T.baseR = T.baseRv = T.baseRh = r; $('#radSl').value = 100;
+    const cm = +ST_().machCm; if (cm > 0) { T.scale = { cm, px: 2 * r, a: { x: T.sel.x, y: T.sel.y - r }, b: { x: T.sel.x, y: T.sel.y + r }, obj: 'machine', marker: true }; $('#lockBtn').disabled = false;
+      $('#calStatus').textContent = `🎯 Colour sticker found: Ø ${fmt(cm, 1)} cm = ${fmt(2 * r, 0)} px → 1 px = ${fmt(cm * 10 / (2 * r), 2)} mm. Tap 🔒 Lock (or Analyse).`; }
+    else { T.scale = null; objAsk(); $('#calStatus').textContent = '🎯 Colour sticker found – type its diameter (tape, edge to edge) and tap ✓ Use, then 🔒 Lock.'; }
+    redraw(); updateCTA(); return true; } catch (e) { return false; } }
 function objHide() { const r = $('#objRow'); if (r) r.style.display = 'none'; }
 function objAsk() { const k = tgtKind(), S = ST_(), kg = objKg(); let chips = [];
-  if (k === 'bar') chips = [['5.0', 'Olympic sleeve 5.0 cm'], ['2.8', 'Gym fixed / EZ bar ≈ 2.8 cm'], ['2.5', 'Standard 1-inch bar 2.5 cm']];
+  if (k === 'machine') chips = [['3', '3 cm'], ['5', '5 cm'], ['7.5', '7.5 cm'], ['10', '10 cm'], ['15', '15 cm'], ['20', '20 cm']];
+  else if (k === 'bar') chips = [['5.0', 'Olympic sleeve 5.0 cm'], ['2.8', 'Gym fixed / EZ bar ≈ 2.8 cm'], ['2.5', 'Standard 1-inch bar 2.5 cm']];
   else { const M = S.dbHead || {}; chips = Object.keys(M).filter(x => x !== '_last').sort((a, b) => a - b).map(x => [String(M[x]), `${x} kg → ${M[x]} cm`]); }
-  $('#objLbl').innerHTML = k === 'db' ? `<b>Dumbbell head Ø${kg ? ' for ' + kg + ' kg' : ''}</b>${(S.dbHeadEst || {})[kg] ? ' <span class="pill">auto-estimated</span>' : ''} – filled automatically; for best accuracy measure once with a tape across the round end, edge to edge <b>through the centre</b>, type it and tap ✓ Use` : '<b>Bar sleeve Ø</b> – end face of the sleeve, edge to edge through the centre (not the collar)';
+  $('#objLbl').innerHTML = k === 'machine' ? '<b>🎯 Sticker size (Ø)</b> – any size works (2–30 cm): measure the round sticker with a tape, edge to edge through the centre, type it (e.g. 4.2) and tap ✓ Use. The platform finds its centre and edge by itself.' : k === 'db' ? `<b>Dumbbell head Ø${kg ? ' for ' + kg + ' kg' : ''}</b>${(S.dbHeadEst || {})[kg] ? ' <span class="pill">auto-estimated</span>' : ''} – filled automatically; for best accuracy measure once with a tape across the round end, edge to edge <b>through the centre</b>, type it and tap ✓ Use` : '<b>Bar sleeve Ø</b> – end face of the sleeve, edge to edge through the centre (not the collar)';
   $('#objChips').innerHTML = chips.map(([v, l]) => `<button class="btn sm" data-ocm="${v}">${l}</button>`).join('');
-  $('#objCm').value = k === 'bar' ? (S.barCm || 5.0) : ((S.dbHead || {})[kg] || ''); $('#objShape').style.display = k === 'db' ? '' : 'none'; $('#objShape').value = S.dbShape || 'round';
-  $('#objRow').style.display = 'flex'; scaleHide(); $('#calStatus').textContent = k === 'db' ? 'Enter the real diameter of the dumbbell head (saved for this weight – asked only once).' : 'Confirm the sleeve diameter (Olympic bar = 5.0 cm).'; }
+  $('#objCm').value = k === 'machine' ? (S.machCm || '') : k === 'bar' ? (S.barCm || 5.0) : ((S.dbHead || {})[kg] || ''); $('#objShape').style.display = k === 'db' ? '' : 'none'; $('#objShape').value = S.dbShape || 'round';
+  $('#objRow').style.display = 'flex'; scaleHide(); $('#calStatus').textContent = k === 'machine' ? 'Enter the marker diameter – or tap Cancel and use 📏 Manual scale.' : k === 'db' ? 'Enter the real diameter of the dumbbell head (saved for this weight – asked only once).' : 'Confirm the sleeve diameter (Olympic bar = 5.0 cm).'; }
 $('#objChips').onclick = e => { const b = e.target.closest('[data-ocm]'); if (b) $('#objCm').value = b.dataset.ocm; };
 $('#objShape').onchange = e => { ST_().dbShape = e.target.value; save(); };
-$('#objSave').onclick = () => { const cm = parseFloat($('#objCm').value), k = tgtKind(), S = ST_(); if (!(cm >= 1 && cm <= 60)) return toast('Enter the diameter in cm (1–60)');
-  if (k === 'bar') S.barCm = cm; else { const kg = objKg(); S.dbHead = S.dbHead || {}; if (kg) { S.dbHead[kg] = cm; if (S.dbHeadEst) delete S.dbHeadEst[kg]; } else return toast('Pick the set (kg) first – the head size is saved per dumbbell weight'); }
+$('#objSave').onclick = () => { const cm = parseFloat($('#objCm').value), k = tgtKind(), S = ST_(); if (!(cm >= 0.5 && cm <= 100)) return toast('Enter the diameter in cm (0.5–100)');
+  if (k === 'machine') S.machCm = cm; else if (k === 'bar') S.barCm = cm; else { const kg = objKg(); S.dbHead = S.dbHead || {}; if (kg) { S.dbHead[kg] = cm; if (S.dbHeadEst) delete S.dbHeadEst[kg]; } else return toast('Pick the set (kg) first – the head size is saved per dumbbell weight'); }
   save(); objHide(); objAuto(false); };
 $('#objCancel').onclick = () => { objHide(); $('#calStatus').textContent = tgtHelp(); };
 /* --- EXERCISE GUIDE: which target + scale fits each exercise, and a ROM check that catches a wrong scale ---
@@ -3638,18 +3726,45 @@ const EXDB = [
  ['Medicine ball','Overhead med-ball throw',/(med|medicine)[\s-]?ball.*(throw|toss)|overhead throw/i,'joint','WRIST',80,160],
  ['Kettlebell','Kettlebell thruster',/kettlebell thruster/i,'joint','WRIST',70,110],
  ['Kettlebell','Kettlebell deadlift',/kettlebell deadlift/i,'joint','WRIST',35,60],
+ ['Machines','Machine preacher curl',/machine.*preacher|preacher.*machine|preacher curl machine/i,'machine','',50,95,'arc'],
+ ['Machines','Machine biceps curl',/machine (biceps? )?curl|(biceps?|arm) curl machine/i,'machine','',50,95,'arc'],
+ ['Machines','Machine triceps extension',/machine triceps|triceps (extension )?machine/i,'machine','',40,85,'arc'],
+ ['Machines','Machine chest press',/chest press machine|machine chest press|seated chest press/i,'machine','',25,55,'arc'],
+ ['Machines','Machine shoulder press',/machine shoulder press|shoulder press machine/i,'machine','',35,65,'arc'],
+ ['Machines','Pec deck / machine fly',/pec deck|machine fl(y|ye)|butterfly machine/i,'machine','',30,70,'arc'],
+ ['Machines','Rear-delt machine',/rear[\s-]?delt machine|reverse pec deck/i,'machine','',30,70,'arc'],
+ ['Machines','Lat pulldown machine',/pulldown machine|machine pulldown|lever pulldown/i,'machine','',35,70,'arc'],
+ ['Machines','Seated row machine',/row machine|machine row|seated row machine/i,'machine','',25,55,'arc'],
+ ['Machines','Leg extension machine',/leg extension/i,'machine','',30,60,'arc'],
+ ['Machines','Lying / seated leg curl machine',/leg curl|hamstring curl/i,'machine','',25,55,'arc'],
+ ['Machines','Leg press machine',/leg press/i,'machine','',30,60,'arc'],
+ ['Machines','Hack squat machine',/hack squat/i,'machine','',30,60,'arc'],
+ ['Machines','Pendulum squat',/pendulum/i,'machine','',30,65,'arc'],
+ ['Machines','Belt squat',/belt squat/i,'machine','',30,60,'arc'],
+ ['Machines','Hip abduction / adduction',/abduct|adduct/i,'machine','',15,40,'arc'],
+ ['Machines','Glute kickback machine',/kickback machine|glute machine/i,'machine','',25,55,'arc'],
+ ['Machines','Seated calf raise machine',/seated calf/i,'machine','',6,15,'arc'],
+ ['Machines','Standing calf raise machine',/calf raise machine|standing calf machine/i,'machine','',6,15,'arc'],
+ ['Machines','Cable machine (weight stack)',/cable|weight stack|stack/i,'machine','',20,70,'arc'],
+ ['Machines','Smith machine',/smith/i,'machine','',25,70,'arc'],
+ ['Machines','Assisted pull-up / dip machine',/assisted/i,'machine','',25,60,'arc'],
+ ['Machines','Back extension machine',/back extension|hyperextension/i,'machine','',30,70,'arc'],
+ ['Machines','Ab crunch machine',/(ab|crunch) machine/i,'machine','',10,35,'arc'],
+ ['Machines','Lever / plate-loaded chest press',/lever.*press|plate[\s-]?loaded.*press|hammer strength/i,'plate','',25,55],
+ ['Machines','Plate-loaded row',/plate[\s-]?loaded row|lever row|machine row/i,'plate','',20,50],
  ['Kettlebell','Kettlebell goblet squat',/kettlebell.*(goblet|squat)/i,'joint','HIP',35,70],
  ['Kettlebell','Kettlebell clean',/kettlebell clean|\bkb clean/i,'joint','WRIST',50,90],
  ['Kettlebell','Kettlebell press',/kettlebell.*press|\bkb press/i,'joint','WRIST',35,65]];
-const EXMODE = { plate: '◎ Plate', bar: '▬ Barbell end', db: '🏋 Dumbbell', joint: '🦴 Body joint' };
+const EXMODE = { plate: '◎ Plate', bar: '▬ Barbell end', db: '🏋 Dumbbell', joint: '🦴 Body joint', machine: '⚙️ Machine' };
 const EXJN = { SHOULDER: 'shoulder', WRIST: 'wrist', HIP: 'hip', ANKLE: 'ankle', KNEE: 'knee', ELBOW: 'elbow' };
 function exdbFind(n) { n = String(n || '').trim(); if (!n) return null; const db = /dumbbell|\bdb\b/i.test(n), kb = /kettlebell|\bkb\b/i.test(n), bb = /barbell|\bbb\b|ez[\s-]?bar|smith|trap[\s-]?bar|hex[\s-]?bar/i.test(n);
   let best = null, bs = -1e9; EXDB.forEach(r => { const m = n.match(r[2]); if (!m) return; let sc = m[0].length + (r[1].toLowerCase() === n.toLowerCase() ? 100 : 0);
     if (db && r[3] !== 'db') sc -= 60; if (!db && r[3] === 'db' && !/goblet|lateral|front raise|rear|fly|hammer|arnold|kickback|concentration|spider|incline.*curl|single[\s-]?leg|overhead triceps|french/i.test(n)) sc -= 60;
-    if (kb && !/kettlebell/i.test(r[1])) sc -= 40; if (bb && r[3] === 'joint') sc -= 30; if (sc > bs) { bs = sc; best = r; } }); return best; }
+    if (kb && !/kettlebell/i.test(r[1])) sc -= 40; if (/machine|lever|pec deck|cable|stack|smith|pendulum|leg press|hack squat|leg extension|leg curl|hamstring curl|abduct|adduct|seated calf|assisted/i.test(n) && r[3] === 'machine') sc += 25; if (bb && r[3] === 'joint') sc -= 30; if (sc > bs) { bs = sc; best = r; } }); return best; }
 function exdbHow(r) { const t = r[3], j = r[4] ? EXJN[r[4]] : '';
   return t === 'plate' ? 'Plate → the ring follows the plate on the camera side (side-on, at plate height, whole plate in view). Scale: the plate itself – 45 cm bumper by default; with smaller plates set the real plate Ø.'
     : t === 'bar' ? 'Barbell end → tap the END FACE of the sleeve nearest the camera (side-on, at bar height). Scale: sleeve Ø – Olympic 5.0 cm; fixed / EZ bars ≈ 2.5–3 cm – measure once with a tape.'
+    : t === 'machine' ? 'Machine → pause on a clear frame, tap a point on the MOVING part (bolt / handle end / best a round sticker), fit the green circle, then 📏 Manual scale (two points on the moving arm a known distance apart) or the marker Ø, then 🔒 Lock. Path: full arc.'
     : t === 'db' ? 'Dumbbell → tap the round END of the dumbbell head nearest the camera (side-on, at dumbbell height, 1× lens). Scale: head Ø – tape once per kg.'
     : `Body joint → ${j} on the camera side. Side-on, the whole body in view. Scale: ⚡ Auto (athlete height in the profile).`; }
 /* --- user library: own exercises + own mode / ROM for any exercise (saved in settings) ---
@@ -3659,13 +3774,13 @@ const exU = () => { const S = ST_(); S.exUser = S.exUser || {}; return S.exUser;
 function exUserGet(n) { return exU()[String(n || '').trim().toLowerCase()] || null; }
 function exEditOpen(name) { const n = name || exName(), u = exUserGet(n), g = exGuide(n) || {}, box = $('#exEdit'); if (!box) return;
   $('#exeName').value = (u && u.name) || n || ''; $('#exeMode').value = (u && u.t) || g.t || 'bar'; $('#exeJoint').value = (u && u.j) || g.j || 'SHOULDER';
-  const r = u && u.rom; $('#exeRomMode').value = r ? 'manual' : 'auto'; $('#exeMin').value = r ? r[0] : ''; $('#exeMax').value = r ? r[1] : ''; exEditSync(); box.style.display = ''; $('#exeName').focus(); }
+  $('#exePath').value = (u && u.path) || g.path || 'vert'; const r = u && u.rom; $('#exeRomMode').value = r ? 'manual' : 'auto'; $('#exeMin').value = r ? r[0] : ''; $('#exeMax').value = r ? r[1] : ''; exEditSync(); box.style.display = ''; $('#exeName').focus(); }
 function exEditSync() { const t = $('#exeMode').value, rm = $('#exeRomMode').value, n = $('#exeName').value; $('#exeJointW').style.display = t === 'joint' ? '' : 'none'; $('#exeRomW').style.display = rm === 'manual' ? '' : 'none';
   const lib = exdbFind(n); $('#exeAutoRom').textContent = lib ? `Auto ROM (library: ${lib[1]}): ${lib[5]}–${lib[6]} cm` : 'Auto ROM: no library match – set Manual ROM for the ⚠ check'; }
 function exEditSave() { const name = $('#exeName').value.trim(); if (!name) return toast('Type the exercise name');
   const t = $('#exeMode').value, j = t === 'joint' ? $('#exeJoint').value : null; let rom = null;
   if ($('#exeRomMode').value === 'manual') { const a = parseFloat($('#exeMin').value), b = parseFloat($('#exeMax').value); if (!(a > 0 && b > a && b < 300)) return toast('Manual ROM: min and max in cm (max bigger than min)'); rom = [a, b]; }
-  exU()[name.toLowerCase()] = { name, t, j, rom }; save(); toast('Saved: ' + name + ' → ' + EXMODE[t]); $('#exEdit').style.display = 'none'; exLast = ''; tgtRender(); exAutoApply(true); }
+  exU()[name.toLowerCase()] = { name, t, j, rom, path: $('#exePath').value }; save(); toast('Saved: ' + name + ' → ' + EXMODE[t]); $('#exEdit').style.display = 'none'; exLast = ''; tgtRender(); exAutoApply(true); }
 function exEditDel() { const name = $('#exeName').value.trim().toLowerCase(); if (exU()[name]) { delete exU()[name]; save(); toast('Removed – library / auto values are used again'); } $('#exEdit').style.display = 'none'; exLast = ''; tgtRender(); }
 let exLast = '';
 function exAutoApply(force) { try { if (ST_().exAuto === false || T.set || T.tracker) return; const n = exName(); if (!n || (!force && n === exLast)) return; exLast = n; const g = exGuide(n); if (!g || !g.t) return;
@@ -3675,8 +3790,9 @@ function exEditHtml() { const jo = Object.entries(EXJN).map(([k, v]) => `<option
   return `<div id="exEdit" style="display:none;margin:6px 0;padding:8px;border:1px solid rgba(127,127,127,.35);border-radius:10px;font-size:12.5px">
   <b>My exercise / my setting</b><div class="muted" style="margin-bottom:6px">Add your own exercise or change the mode / ROM of any exercise. Saved on this device and used every time this name is selected.</div>
   <input id="exeName" placeholder="Exercise name (exactly as in the workout)" style="width:100%;margin-bottom:6px">
-  <div class="row" style="gap:6px;flex-wrap:wrap"><select id="exeMode" style="width:auto"><option value="plate">◎ Plate</option><option value="bar">▬ Barbell end</option><option value="db">🏋 Dumbbell</option><option value="joint">🦴 Body joint</option></select>
+  <div class="row" style="gap:6px;flex-wrap:wrap"><select id="exeMode" style="width:auto"><option value="plate">◎ Plate</option><option value="bar">▬ Barbell end</option><option value="db">🏋 Dumbbell</option><option value="joint">🦴 Body joint</option><option value="machine">⚙️ Machine</option></select>
   <span id="exeJointW"><select id="exeJoint" style="width:auto">${jo}</select></span>
+  <select id="exePath" style="width:auto"><option value="vert">Path: vertical (free weights)</option><option value="arc">Path: full arc (machine / pivot)</option></select>
   <select id="exeRomMode" style="width:auto"><option value="auto">Normal ROM: Auto</option><option value="manual">Normal ROM: Manual</option></select>
   <span id="exeRomW"><input id="exeMin" type="number" inputmode="decimal" placeholder="min cm" style="width:80px"> – <input id="exeMax" type="number" inputmode="decimal" placeholder="max cm" style="width:80px"></span></div>
   <div class="muted" id="exeAutoRom" style="margin:6px 0"></div>
@@ -3686,10 +3802,23 @@ function exEditBind() { if (!$('#exEdit')) return; ['exeMode', 'exeRomMode'].for
   document.querySelectorAll('#pnlGuideTbl tr[data-exn]').forEach(tr => tr.onclick = () => exEditOpen(tr.dataset.exname));
   const a = $('#exAddBtn'); if (a) a.onclick = () => exEditOpen(exName()); const n = $('#exNewBtn'); if (n) n.onclick = () => { exEditOpen(''); $('#exeName').value = ''; exEditSync(); };
   const au = $('#exAutoOn'); if (au) au.onchange = e => { ST_().exAuto = e.target.checked; save(); if (e.target.checked) exAutoApply(true); }; }
+/* --- PATH: 'vert' = vertical displacement (classic VBT, like a linear encoder on a free weight)
+   'arc' = distance along the real path (machines, curls on a pivot): every step's length is added with the sign of its vertical part */
+function exPath() { const g = exGuide(); return g && g.path === 'arc' ? 'arc' : 'vert'; }
+function arcSgn(A, dx, dy, d) { // direction of travel along the path: flips when the motion reverses; strongly vertical steps set it directly
+  if (Math.abs(dy) > 0.7 * d) A.sg = dy > 0 ? 1 : -1; else if (A.ux != null && (dx * A.ux + dy * A.uy) < -0.2 * d) A.sg = -A.sg; else if (A.ux == null) A.sg = dy >= 0 ? 1 : -1;
+  A.ux = dx / d; A.uy = dy / d; return A.sg; }
+function arcify(tr, al) { if (!tr || !tr.y || tr.y.length < 3) return tr; al = al || 0.5; const X = tr.x, Y = tr.y, n = Y.length; let fx = X[0], fy = Y[0];
+  const A = { s: 0, sg: 1, ax: fx, ay: fy, ux: null, uy: null }, out = [0];
+  for (let i = 1; i < n; i++) { fx = (1 - al) * fx + al * X[i]; fy = (1 - al) * fy + al * Y[i]; const dx = fx - A.ax, dy = fy - A.ay, d = Math.hypot(dx, dy);
+    if (d >= (al > 0.6 ? 0.001 : 0.002)) { A.s += arcSgn(A, dx, dy, d) * d; A.ax = fx; A.ay = fy; } out.push(+(A.s + (al > 0.6 ? arcSgn({ ...A }, fx - A.ax, fy - A.ay, Math.max(1e-9, Math.hypot(fx - A.ax, fy - A.ay))) * 0 : 0)).toFixed(5)); }
+  tr.yVert = Y; tr.y = out; tr.path = 'arc'; return tr; }
+function arcStep(xM, yM) { const A = T.arcS || (T.arcS = { s: 0, sg: 1, ax: xM, ay: yM, fx: xM, fy: yM, ux: null, uy: null }); A.fx = 0.5 * A.fx + 0.5 * xM; A.fy = 0.5 * A.fy + 0.5 * yM;
+  const dx = A.fx - A.ax, dy = A.fy - A.ay, d = Math.hypot(dx, dy); if (d >= 0.002) { A.s += arcSgn(A, dx, dy, d) * d; A.ax = A.fx; A.ay = A.fy; } return A.s; }
 function exName() { const r = curSetRef(); return r && r.e ? String(r.e.name || '') : ''; }
 function exGuide(n) { n = n || exName(); if (!n) return null; const u = exUserGet(n), r0 = exdbFind(n);
-  if (u) { const lr = r0 ? [r0[5], r0[6]] : null; return { t: u.t, j: u.j || null, rom: u.rom || lr, romManual: !!u.rom, how: exdbHow(['', '', null, u.t, u.j || '']), name: u.name, user: true }; }
-  const r = r0; if (r) return { t: r[3], j: r[4] || null, rom: [r[5], r[6]], how: exdbHow(r), name: r[1] };
+  if (u) { const lr = r0 ? [r0[5], r0[6]] : null; return { t: u.t, j: u.j || null, rom: u.rom || lr, romManual: !!u.rom, how: exdbHow(['', '', null, u.t, u.j || '']), name: u.name, user: true, path: u.path || (r0 && r0[7]) || 'vert' }; }
+  const r = r0; if (r) return { t: r[3], j: r[4] || null, rom: [r[5], r[6]], how: exdbHow(r) + (r[7] === 'arc' ? ' Path: full arc (the handle moves on a circle around the machine pivot).' : ''), name: r[1], path: r[7] || 'vert' };
   const g = EXP.find(([re]) => re.test(n)); const out = g ? Object.assign({}, g[1]) : null; const rx = ROMX.find(([re]) => re.test(n));
   if (out && !out.rom && rx) out.rom = rx[1]; if (!out && rx) return { t: null, rom: rx[1], how: '' }; return out; }
 function exJoint(g) { if (!g || !g.j) return null; const S = ST_(); const side = /^L_/.test(S.joint || '') ? 'L_' : 'R_'; return side + g.j; }
@@ -3699,7 +3828,7 @@ function exGuideHtml() { const n = exName(), g = exGuide(n); if (!g || !g.t) ret
     <b>${ok ? '✓' : '💡'} ${esc(n)}${g.name && g.name.toLowerCase() !== n.toLowerCase() ? ' <span class="muted">(' + esc(g.name) + ')</span>' : ''}:</b> ${esc(g.how)}${g.rom ? ` <span class="muted">Normal ROM ${g.rom[0]}–${g.rom[1]} cm (${g.romManual ? 'manual' : 'auto'}).</span>` : ''}${g.user ? ' <span class="pill">★ my setting</span>' : ''}
     ${ok ? '' : `<div style="margin-top:6px"><button class="btn sm pri" id="pnlRecUse">Use ${esc(TGT[want].label)}${jt ? ' · ' + esc((JOINTS.find(x => x[0] === jt) || [0, jt])[1]) : ''}</button></div>`}</div>`; }
 function exGuideTable() { const cats = [...new Set(EXDB.map(r => r[0]))];
-  const rows = cats.map(c => `<tr><td colspan="3" style="padding:8px 4px 3px;font-weight:800;color:var(--brand)">${esc(c)}</td></tr>` + EXDB.filter(r => r[0] === c).map(r => `<tr data-exn="${esc(r[1].toLowerCase())}" data-exname="${esc(r[1])}" style="cursor:pointer"><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2)">${esc(r[1])}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${EXMODE[r[3]]}${r[4] ? ' → ' + EXJN[r[4]] : ''}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${r[5]}–${r[6]}</td></tr>`).join('')).join('');
+  const rows = cats.map(c => `<tr><td colspan="3" style="padding:8px 4px 3px;font-weight:800;color:var(--brand)">${esc(c)}</td></tr>` + EXDB.filter(r => r[0] === c).map(r => `<tr data-exn="${esc(r[1].toLowerCase())}" data-exname="${esc(r[1])}" style="cursor:pointer"><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2)">${esc(r[1])}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${EXMODE[r[3]]}${r[4] ? ' → ' + EXJN[r[4]] : ''}${r[7] === 'arc' ? ' · arc' : ''}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${r[5]}–${r[6]}</td></tr>`).join('')).join('');
   const U = Object.values(exU()); const urows = U.length ? `<tr><td colspan="3" style="padding:8px 4px 3px;font-weight:800;color:var(--brand)">★ My exercises / my settings</td></tr>` + U.map(u => `<tr data-exn="${esc(u.name.toLowerCase())}" data-exname="${esc(u.name)}" style="cursor:pointer"><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2)">★ ${esc(u.name)}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${EXMODE[u.t]}${u.j ? ' → ' + EXJN[u.j] : ''}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${u.rom ? u.rom[0] + '–' + u.rom[1] + ' (manual)' : 'auto'}</td></tr>`).join('') : '';
   return `<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 6px;font-size:12.5px"><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="exAutoOn" ${ST_().exAuto === false ? '' : 'checked'} style="width:18px;height:18px"> Pick the mode automatically from the exercise</label><button class="btn sm" id="exAddBtn">✎ This exercise: mode / ROM</button><button class="btn sm" id="exNewBtn">➕ New exercise</button></div>` + exEditHtml() + `<details id="pnlGuideTbl" style="margin:0 0 8px;font-size:12px"><summary class="muted" style="cursor:pointer">📋 Gym exercise list – mode &amp; normal ROM (${EXDB.length + U.length} exercises) – tap a row to change it</summary>
   <input id="exdbQ" placeholder="Search exercise…" style="margin:6px 0;width:100%">
@@ -3729,7 +3858,7 @@ view.addEventListener('pointerdown', e => {
   T.sel = { x, y, r, rv: r, rh: r, aspect: 1, contrast: null }; T.baseR = r; T.baseRv = r; T.baseRh = r; $('#radSl').value = 100; $('#radSl').disabled = false;
   if (T.mode === 'file') { try { T.selT = video.currentTime; T.selGray = frameReader(video, 400).read(); } catch (er) { T.selGray = null; } }
   $('#lockBtn').disabled = !T.scale; $('#calStatus').textContent = T.scale ? `${tgtLabel()} marked – fit the green circle to it (drag / pinch), then 🔒 Lock.` : `${tgtLabel()} marked – finding its edge…`;
-  setTimeout(() => { if (T.scale && !T.scale.obj) { objSync(); } else { T.scale = null; objSnap(); objAuto(true); } updatePlateInfo(); redraw(); updateCTA(); }, 60);
+  setTimeout(() => { if (T.scale && !T.scale.obj) { objSync(); } else if (k === 'machine' && machMarker(x, y)) { /* colour sticker found */ } else if (k === 'machine') { if (+ST_().machCm) { T.scale = null; objSnap(); objAuto(true); } else { T.scale = null; $('#lockBtn').disabled = true; $('#calStatus').textContent = '⚙️ Point marked (green circle + red centre). Fit the circle around the point (drag / pinch / size slider), then 📏 Manual scale – or ⚡ Auto scale with a round marker Ø.'; } } else { T.scale = null; objSnap(); objAuto(true); } updatePlateInfo(); redraw(); updateCTA(); }, 60);
   updatePlateInfo(); redraw(); updateCTA();
 });
 // keep the plate flow untouched; non-plate targets start in manual mode
@@ -3888,9 +4017,10 @@ function redraw() {
     T.cands.forEach(c => { if (T.sel && Math.abs(T.sel.x - c.x) < 1 && Math.abs(T.sel.y - c.y) < 1) return; ring(c.x, c.y, c.r, 'rgba(0,220,255,0.8)', false, true); });
     if (T.preview && !T.sel) ring(T.preview.x, T.preview.y, T.preview.r, T.preview.moving ? '#ffd23f' : 'rgba(0,220,255,0.85)', true, true);
     if (T.sel) ring(T.sel.x, T.sel.y, T.sel.r, '#3ddc5a', true);
+    if (T.sel && tgtKind() === 'machine') { vctx.fillStyle = '#ff2d2d'; vctx.beginPath(); vctx.arc(T.sel.x * s, T.sel.y * s, Math.max(lw * 3, T.sel.r * s * 0.35), 0, 7); vctx.fill(); }
     if (T.manual && T.phase === 'manE' && !T.sel) { vctx.fillStyle = '#3ddc5a'; vctx.beginPath(); vctx.arc(T.manual.x * s, T.manual.y * s, lw * 3, 0, 7); vctx.fill(); }
   } else if (T.pos) {
-    ring(T.pos.x, T.pos.y, T.sel.r * ((T.tracker && T.tracker.sc) || 1), T.lost ? '#ff4040' : 'rgba(61,220,90,0.9)');
+    ring(T.pos.x, T.pos.y, T.sel.r * ((T.tracker && T.tracker.sc) || 1), T.lost ? '#ff4040' : 'rgba(61,220,90,0.9)'); if (tgtKind() === 'machine') { vctx.fillStyle = T.lost ? '#ff4040' : '#ff2d2d'; vctx.beginPath(); vctx.arc(T.pos.x * s, T.pos.y * s, Math.max(lw * 3, T.sel.r * s * 0.3), 0, 7); vctx.fill(); }
     const mk = bpEnd && !T.lost ? bpEnd : T.pos; BP.marker(vctx, mk.x * s, mk.y * s, lw, T.lost);
   }
   const ref = curSetRef();
@@ -4046,6 +4176,24 @@ function playFrames(v, rate, onF, until = Infinity) {
     v.play().catch(fin); setTimeout(fin, (v.duration / rate + 20) * 1000);
   });
 }
+// machine: track forward AND backward from the frame where the point was marked (the marked look is exact there)
+async function machAnalyze(v, plate, prog) {
+  const FR = frameReader(v, plate.marker ? 1280 : 720), n = FR.W * FR.H, g = new Float32Array(n), fps = 30;
+  await seekTo(plate.t || 0, v); FR.read(g); const s = FR.s;
+  const mk = () => { const k = plate.marker ? new MarkerTracker(() => FR.rgba) : new MachTracker(); return k.lock(g, FR.W, FR.H, plate.x * s, plate.y * s, plate.r * s) ? k : null; };
+  const fw = mk(); if (!fw) return { ok: false, reason: 'edge' }; const bw = mk(); const t0 = plate.t || 0;
+  const pts = new Map(); pts.set(t0.toFixed(4), [plate.x, plate.y]); const stats = { lost: 0, edge: 0, movedEv: 0, motionEv: 0 };
+  const step = (tk, t, tt) => { const r = tk.update(g, tt); if (!r.ok) { stats.lost++; if (!tk.reacquireNear(g, 3 * tk.R)) return; tk.lastT = tt; pts.set(t.toFixed(4), [tk.x / s, tk.y / s]); return; } pts.set(t.toFixed(4), [r.x / s, r.y / s]); };
+  // backward: seek frame by frame (time runs backwards, the tracker sees it as forward time)
+  if (t0 > 0.02) { const dtb = 1 / fps; let k = 1; for (let t = t0 - dtb; t >= 0; t -= dtb, k++) { await seekTo(t, v); FR.read(g); step(bw, t, k * dtb); prog(Math.min(30, 30 * k * dtb / t0)); } }
+  await seekTo(t0, v); fw.lastT = null;
+  await playFrames(v, plate.marker ? 0.5 : (Math.max(v.videoWidth, v.videoHeight) > 1920 ? 0.5 : 1), t => { if (t <= t0 + 1e-3) return; FR.read(g); step(fw, t, t); prog(30 + Math.min(69, (t - t0) / Math.max(0.1, v.duration - t0) * 69)); });
+  const T0 = [...pts.keys()].map(Number).sort((a, b) => a - b); const trace = { t: [], y: [], x: [], v: [] }, px = { x: [], y: [] };
+  const mpp = (plate.scale.cm / 100) / plate.scale.px; const [x0, y0] = pts.get(T0[0].toFixed(4));
+  T0.forEach(t => { const [x, y] = pts.get(t.toFixed(4)); trace.t.push(+t.toFixed(4)); trace.y.push(+(-(y - y0) * mpp).toFixed(5)); trace.x.push(+((x - x0) * mpp).toFixed(5)); px.x.push(Math.round(x * 10) / 10); px.y.push(Math.round(y * 10) / 10); });
+  arcify(trace, plate.marker ? 0.85 : 0.5);
+  let thumb = null; try { await seekTo(t0, v); const c = document.createElement('canvas'), sc = 220 / v.videoWidth; c.width = 220; c.height = Math.round(v.videoHeight * sc); const x = c.getContext('2d'); x.drawImage(v, 0, 0, c.width, c.height); x.strokeStyle = '#3ddc5a'; x.lineWidth = 2; x.beginPath(); x.arc(plate.x * sc, plate.y * sc, Math.max(3, plate.r * sc), 0, 7); x.stroke(); x.fillStyle = '#ff2d2d'; x.beginPath(); x.arc(plate.x * sc, plate.y * sc, 3, 0, 7); x.fill(); thumb = c.toDataURL('image/jpeg', 0.7); } catch (e) {}
+  prog(100); return { ok: true, trace, px, plate, light: null, stats, frame: { w: v.videoWidth, h: v.videoHeight }, thumb }; }
 async function analyzeVideo(blob, opts = {}) {
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = video.style.cssText; document.body.appendChild(v);
   const url = URL.createObjectURL(blob); v.src = url;
@@ -4079,13 +4227,15 @@ async function analyzeVideo(blob, opts = {}) {
     }
     // pass 2: track from the start of the video
     const isJoint = !!(plate && plate.kind === 'joint');
-    const tk = isJoint ? poseTracker(() => ({ src: v, crop: null }), FR.W, FR.H, plate.joint) : new Tracker(); if (!isJoint) tk.rim = true;
+    const isMach = !!(plate && plate.kind === 'machine');
+    if (isMach) return await machAnalyze(v, plate, prog);
+    const tk = isJoint ? poseTracker(() => ({ src: v, crop: null }), FR.W, FR.H, plate.joint) : new Tracker(); if (!isJoint && !isMach) tk.rim = true;
     if (!isJoint && !tk.lock(tplGray, FR.W, FR.H, plate.x * FR.s, plate.y * FR.s, plate.r * FR.s)) return { ok: false, reason: 'edge' };
     let mpp = ((opts.plateCm || ST_().plateCm) / 100) / (2 * (plate.rv || plate.r)), mppH = ((opts.plateCm || ST_().plateCm) / 100) / (2 * (plate.rh || plate.r));
     if (plate.scale) { mpp = mppH = (plate.scale.cm / 100) / plate.scale.px; }
     const light = lightStats(tplGray, FR.W, FR.H, plate.x * FR.s, plate.y * FR.s, plate.r * FR.s);
     let pc = null; const rgBuf = new Float32Array(n);
-    if (!isJoint) { try { await seekTo(tplT, v); FR.read(); pc = plateColour(FR.rgba, FR.W, FR.H, plate.x * FR.s, plate.y * FR.s, plate.r * FR.s);
+    if (!isJoint && !isMach) { try { await seekTo(tplT, v); FR.read(); pc = plateColour(FR.rgba, FR.W, FR.H, plate.x * FR.s, plate.y * FR.s, plate.r * FR.s);
       // use the colour image only if it really shows this object as one round patch of its colour with a clean rim
       if (pc) { const m = colourMap(FR.rgba, n, pc, rgBuf), cx = plate.x * FR.s, cy = plate.y * FR.s, r = plate.r * FR.s; let a = 0, an = 0, b = 0, bn = 0;
         for (let y = Math.max(0, Math.round(cy - 1.5 * r)); y <= Math.min(FR.H - 1, Math.round(cy + 1.5 * r)); y++) for (let x = Math.max(0, Math.round(cx - 1.5 * r)); x <= Math.min(FR.W - 1, Math.round(cx + 1.5 * r)); x++) {
@@ -4101,7 +4251,8 @@ async function analyzeVideo(blob, opts = {}) {
       if (first) { first = false;
         // start position: the tapped / detected plate if it was taken from this first frame; otherwise the round object in the
         // first frame that matches the plate's size and look (never the place where the plate was at a later time)
-        if (!isJoint && tplT > 0.05) {
+        if (isMach && tplT > 0.05) { if (!tk.reacquire(g, 0.6)) waitInit = true; }
+        else if (!isJoint && tplT > 0.05) {
           let bc = null, bs = -9;
           for (const c of detectPlates(g, FR.W, FR.H, 0.3)) { if (Math.abs(c.r - tk.rr) > 0.15 * tk.rr) continue; const f = tk.rimFit(tk.rg || g, c.x, c.y, tk.rr); if (!f || f.support < 0.6) continue; const sc = tk.ncc(g, Math.round(f.x), Math.round(f.y)) + 0.3 * f.support; if (sc > bs) { bs = sc; bc = f; } }
           if (bc && bs > 0.3) { tk.x = bc.x; tk.y = bc.y; tk.vx = tk.vy = 0; tk.lastT = null; }
@@ -4124,6 +4275,7 @@ async function analyzeVideo(blob, opts = {}) {
     // thumbnail from the reference frame with the ring drawn
     let thumb = null; try { await seekTo(tplT, v); const c = document.createElement('canvas'), sc = 220 / v.videoWidth; c.width = 220; c.height = Math.round(v.videoHeight * sc); const x = c.getContext('2d'); x.drawImage(v, 0, 0, c.width, c.height); x.strokeStyle = '#3ddc5a'; x.lineWidth = 2; x.beginPath(); x.arc(plate.x * sc, plate.y * sc, plate.r * sc, 0, 7); x.stroke(); thumb = c.toDataURL('image/jpeg', 0.7); } catch (e) {}
     prog(100);
+    if (plate && plate.kind && plate.kind !== 'plate' && (plate.kind === 'machine' || exPath() === 'arc')) arcify(trace);
     return { ok: true, trace, px, plate, light, stats, frame: { w: v.videoWidth, h: v.videoHeight }, thumb };
   } finally { v.pause(); v.remove(); URL.revokeObjectURL(url); }
 }
@@ -4209,7 +4361,7 @@ async function analyseFile() {
   if (kind !== 'plate') { if (!T.scale && !(await autoScale(false))) { if ($('#objRow').style.display !== 'none') return; toast(kind === 'joint' ? 'Set the scale: ⚡ Auto scale needs the athlete in view, or use 📏 Manual scale' : 'Tap the centre of the ' + tgtLabel().toLowerCase() + ' first, or use 📏 Manual scale'); return kind === 'joint' ? scaleStart() : undefined; } if (kind !== 'joint' && !T.sel) return toast(kind === 'db' ? 'Pause on a clear frame and tap the dumbbell head first' : 'Pause on a clear frame and tap the end of the bar first');
     if (kind === 'joint' && !POSE.lm) { try { await poseLoadV(); } catch (e) {} if (!POSE.lm) return toast('Body tracking could not load' + (POSE.err ? ': ' + POSE.err : '')); } }
   if (kind === 'joint') { const r0 = 0.03 * Math.min(video.videoWidth, video.videoHeight); plate = { kind, joint: ST_().joint, scale: T.scale, x: video.videoWidth / 2, y: video.videoHeight / 2, r: r0, t: video.currentTime }; }
-  else if (T.sel) { const r = T.sel; plate = { x: r.x, y: r.y, r: r.r, t: T.selT != null ? T.selT : video.currentTime, gray: T.selGray || null }; if (kind !== 'plate') Object.assign(plate, { kind, scale: T.scale });
+  else if (T.sel) { const r = T.sel; plate = { x: r.x, y: r.y, r: r.r, marker: r.marker || null, t: T.selT != null ? T.selT : video.currentTime, gray: T.selGray || null }; if (kind !== 'plate') Object.assign(plate, { kind, scale: T.scale });
     // the frame on screen may have moved on since the ring was set: go back to it before analysing
     if (!plate.gray && Math.abs(video.currentTime - plate.t) > 0.02) await seekTo(plate.t); if (!plate.gray) try { plate.gray = frameReader(video, 400).read(); } catch (e) {} }
   const rec = newRec(ref.s); rec.source = 'file'; rec.imported = true; rec.time = new Date(T.file.lastModified || Date.now()).toISOString(); rec.fileName = T.file.name;
