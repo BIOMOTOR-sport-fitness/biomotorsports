@@ -39,7 +39,9 @@ jobs:
       - name: Block screenshots and screen recording (FLAG_SECURE, like Google Pay)
         working-directory: apps/mobile
         run: |
+          set -e
           F=$(find android/app/src/main/java -name MainActivity.java | head -n 1)
+          if [ -z "$F" ]; then echo "MainActivity.java not found – screenshot block NOT added"; exit 1; fi
           echo "Patching $F"
           cat > "$F" <<'JAVA'
           package com.biomotor.sportsfitness;
@@ -58,6 +60,10 @@ jobs:
           JAVA
           sed -i 's/^          //' "$F"
           cat "$F"
+          grep -q "FLAG_SECURE" "$F" || { echo "FLAG_SECURE missing"; exit 1; }
+          grep -q "BIOMOTOR-App/2" capacitor.config.json android/app/src/main/assets/capacitor.config.json 2>/dev/null && echo "App marker OK" || echo "note: app marker not found in synced config"
+      - name: Keep devices connected in the background (foreground service) + screenshot block
+        run: node tools/android-native.js apps/mobile/android
       - name: Put the BIOMOTOR logo on the app icon
         working-directory: apps/mobile
         run: |
