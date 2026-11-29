@@ -1356,7 +1356,7 @@ function finalizeSet(rec, params) {
     r.power = rec.load * 9.81 * r.mcv;
     r.status = rStatus(r.mcv, rec.vMin, rec.vMax);
   });
-  rec.summary = summarize(rec);
+  rec.summary = summarize(rec); romCheck(rec);
   return rec;
 }
 function rStatus(v, a, b) { return v < a ? 'slow' : v > b ? 'fast' : 'good'; }
@@ -3281,6 +3281,7 @@ function tgtRender() { const S = ST_(), k = tgtKind();
   const j = $('#tgtJoint'); j.style.display = k === 'joint' ? '' : 'none'; if (!j.options.length) j.innerHTML = JOINTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); j.value = S.joint || 'R_WRIST';
   $('#scaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').style.display = k === 'plate' ? 'none' : ''; $('#autoScaleBtn').textContent = k === 'db' ? '⚡ Auto scale (head Ø)' : k === 'bar' ? '⚡ Auto scale (sleeve Ø)' : '⚡ Auto scale (body)'; $('#detBtn').style.display = k === 'plate' ? '' : 'none';
   seg($('#pnlTgt'), Object.entries(TGT).map(([v, t]) => [v, t.icon + ' ' + t.label]), k, v => tgtSet(v));
+  { const o = $('#pnlRec'), o2 = $('#pnlGuideTbl'); if (o) o.remove(); if (o2) o2.remove(); $('#pnlTgt').insertAdjacentHTML('afterend', exGuideHtml() + exGuideTable()); exGuideBind(); }
   const pj = $('#pnlJoint'); if (!pj.options.length) pj.innerHTML = JOINTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); pj.value = S.joint || 'R_WRIST'; $('#pnlJointRow').style.display = k === 'joint' ? 'flex' : 'none';
   $('#pnlPlateBox').style.display = k === 'plate' ? '' : 'none'; $('#plateInfo').style.display = k === 'plate' ? '' : 'none'; const sc = $('#pnlScale'); sc.style.display = k === 'plate' ? 'none' : 'block';
   sc.innerHTML = `<div class="muted" style="margin-bottom:6px">${T.scale ? `Scale${T.scale.auto ? ' (⚡ auto, height ' + T.scale.auto.H + ' cm)' : ' (manual)'}: <b>${fmt(T.scale.cm, 1)} cm = ${fmt(T.scale.px, 0)} px</b> (1 px = ${fmt(T.scale.cm * 10 / T.scale.px, 2)} mm)` : 'No scale yet – ⚡ Auto scale uses the athlete\'s body and height; 📏 Manual: tap two points a known distance apart and enter the cm.'}</div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" id="pnlAutoBtn">⚡ Auto scale</button><button class="btn sm" id="pnlScaleBtn">📏 Manual scale</button><label class="row" style="gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" id="pnlAutoOn" ${S.autoScale === false ? '' : 'checked'} style="width:18px;height:18px"> Auto scale when the video / camera starts</label></div>`;
@@ -3345,7 +3346,11 @@ async function asBody(quiet) {
     else for (let i = 0; i < 12; i++) { take(); await new Promise(r => setTimeout(r, 70)); }
   } catch (e) { console.warn(e); }
   AS.busy = false; st.textContent = prev;
-  const segV = per.map(A => A.length ? asQ(A, 0.8) : NaN); const ok = segV.filter(v => isFinite(v));
+  // side-on: use only the side nearer the camera (the far limb is further away and looks smaller → too-small scale)
+  const jSide = tgtKind() === 'joint' ? (/^L_/.test(ST_().joint || '') ? 'L' : /^R_/.test(ST_().joint || '') ? 'R' : '') : '';
+  const visS = sd => { const I = sd === 'L' ? [11, 13, 15, 23, 25] : [12, 14, 16, 24, 26]; return last ? I.reduce((t, i) => t + (last[i] ? last[i].v : 0), 0) : 0; };
+  const near = jSide || (visS('L') >= visS('R') ? 'L' : 'R'), nearIdx = n => { const i = AS_SEG[n][0]; return near === 'L' ? i % 2 === 1 : i % 2 === 0; };
+  let segV = per.map((A, n) => A.length && nearIdx(n) ? asQ(A, 0.8) : NaN); if (segV.filter(v => isFinite(v)).length < 2) segV = per.map(A => A.length ? asQ(A, 0.8) : NaN); const ok = segV.filter(v => isFinite(v));
   if (ok.length < 2 || !last) { toast('Auto scale: the athlete\'s body was not seen clearly (shoulders, elbows / hips, knees must be in view). Type the size yourself or use 📏 Manual scale.'); return null; }
   const ppc = asQ(ok, 0.5); return { ppc, H, seg: ok.length, frames, spread: (asQ(ok, 0.9) - asQ(ok, 0.1)) / ppc * 100, last }; }
 async function autoScale(quiet) {
@@ -3403,7 +3408,7 @@ async function objAuto(quiet) { const k = tgtKind(); if (k !== 'db' && k !== 'ba
   if (est) toast(`Dumbbell head ≈ ${cm} cm (estimated, saved for ${objKg()} kg)`); redraw(); updateCTA(); return true; }
 function objHide() { const r = $('#objRow'); if (r) r.style.display = 'none'; }
 function objAsk() { const k = tgtKind(), S = ST_(), kg = objKg(); let chips = [];
-  if (k === 'bar') chips = [['5.0', 'Olympic sleeve 5.0 cm'], ['2.5', 'Standard 1-inch bar 2.5 cm']];
+  if (k === 'bar') chips = [['5.0', 'Olympic sleeve 5.0 cm'], ['2.8', 'Gym fixed / EZ bar ≈ 2.8 cm'], ['2.5', 'Standard 1-inch bar 2.5 cm']];
   else { const M = S.dbHead || {}; chips = Object.keys(M).filter(x => x !== '_last').sort((a, b) => a - b).map(x => [String(M[x]), `${x} kg → ${M[x]} cm`]); }
   $('#objLbl').innerHTML = k === 'db' ? `<b>Dumbbell head Ø${kg ? ' for ' + kg + ' kg' : ''}</b>${(S.dbHeadEst || {})[kg] ? ' <span class="pill">auto-estimated</span>' : ''} – filled automatically; for best accuracy measure once with a tape across the round end, edge to edge <b>through the centre</b>, type it and tap ✓ Use` : '<b>Bar sleeve Ø</b> – end face of the sleeve, edge to edge through the centre (not the collar)';
   $('#objChips').innerHTML = chips.map(([v, l]) => `<button class="btn sm" data-ocm="${v}">${l}</button>`).join('');
@@ -3415,6 +3420,193 @@ $('#objSave').onclick = () => { const cm = parseFloat($('#objCm').value), k = tg
   if (k === 'bar') S.barCm = cm; else { const kg = objKg(); S.dbHead = S.dbHead || {}; if (kg) { S.dbHead[kg] = cm; if (S.dbHeadEst) delete S.dbHeadEst[kg]; } else return toast('Pick the set (kg) first – the head size is saved per dumbbell weight'); }
   save(); objHide(); objAuto(false); };
 $('#objCancel').onclick = () => { objHide(); $('#calStatus').textContent = tgtHelp(); };
+/* --- EXERCISE GUIDE: which target + scale fits each exercise, and a ROM check that catches a wrong scale ---
+   Typical concentric range of motion of the tracked point (cm), adults, full ROM:
+   curls 35–70, overhead / shoulder press 35–70, bench press 25–55, squat 35–75, deadlift 40–75, row 20–55,
+   crunch (shoulder) 8–40, sit-up 25–70, push-up (shoulder) 15–45, pull-up / chin-up 35–75, lunge / step-up 25–60. */
+const EXP = [ // first match wins – specific exercises before general words
+  // dumbbell (any)
+  [/dumbbell|\bdb\b/i, { t: 'db', how: 'Dumbbell → tap the round END of the dumbbell head nearest the camera (camera side-on, at dumbbell height, 1× lens). Scale: head Ø – measure ONCE with a tape, edge to edge through the centre (saved per kg).' }],
+  // light barbell / EZ-bar arm work → small plates, so track the sleeve end
+  [/(barbell|\bbb\b|ez[\s-]?bar|straight bar).*(curl|skull|triceps?|extension|upright row|wrist|preacher|french)|(curl|skull|preacher|upright row).*(barbell|ez|bar)/i, { t: 'bar', how: 'Barbell end → tap the END FACE of the sleeve nearest the camera (side-on, at bar height). Scale: sleeve Ø – Olympic 5.0 cm; gym fixed / EZ bars ≈ 2.5–3 cm – measure once with a tape.' }],
+  // big barbell lifts with full-size plates → Plate mode (largest reference = most accurate)
+  [/back squat|front squat|box squat|pause squat|zercher|\bsquat\b.*bar|bar.*\bsquat\b|bench|floor press|deadlift|\brdl\b|romanian|stiff[\s-]?leg|good morning|clean|snatch|jerk|push press|military|overhead press|\bohp\b|hip thrust|glute bridge|barbell row|bent[\s-]?over row|pendlay|yates|rack pull|barbell lunge|barbell split squat|step[\s-]?up.*barbell|trap bar|hex bar/i, { t: 'plate', how: 'Plate → the ring follows the plate on the camera side (side-on, at plate height, whole plate in view). Scale: the plate itself – 45 cm bumper / 20 kg plate by default; with smaller plates set the real plate Ø in ◎ settings.' }],
+  // body weight
+  [/crunch/i, { t: 'joint', j: 'SHOULDER', how: 'Body joint → shoulder on the camera side. Lie side-on to the camera, whole body in view. Scale: ⚡ Auto (athlete height saved in the profile).' }],
+  [/leg raise|knee raise|toes? to bar|flutter/i, { t: 'joint', j: 'ANKLE', how: 'Body joint → ankle on the camera side. Side-on, whole body in view. Scale: ⚡ Auto (athlete height).' }],
+  [/sit[\s-]?up|v[\s-]?up/i, { t: 'joint', j: 'SHOULDER', how: 'Body joint → shoulder on the camera side. Side-on, whole body in view. Scale: ⚡ Auto (athlete height).' }],
+  [/push[\s-]?up|press[\s-]?up|\bdips?\b|pike/i, { t: 'joint', j: 'SHOULDER', how: 'Body joint → shoulder on the camera side. Side-on, whole body in view. Scale: ⚡ Auto (athlete height).' }],
+  [/pull[\s-]?up|chin[\s-]?up|inverted row|muscle[\s-]?up/i, { t: 'joint', j: 'SHOULDER', how: 'Body joint → shoulder on the camera side. Side-on, whole body in view. Scale: ⚡ Auto (athlete height).' }],
+  [/air squat|body ?weight|bw squat|pistol|jump squat|squat jump|lunge|split squat|step[\s-]?up|burpee|box jump|cmj|counter ?movement/i, { t: 'joint', j: 'HIP', how: 'Body weight → Body joint → hip on the camera side. Side-on, whole body in view. Scale: ⚡ Auto (athlete height).' }],
+  // anything else with a barbell
+  [/barbell|\bbb\b|smith|landmine/i, { t: 'plate', how: 'Barbell with 45 cm plates → ◎ Plate (most accurate). With small plates or no plates → ▬ Barbell end (tap the sleeve end, sleeve Ø 5.0 cm Olympic / ≈ 2.5–3 cm fixed bar).' }]];
+const ROMX = [[/crunch/i, [8, 40]], [/leg raise|knee raise|toes? to bar/i, [30, 90]], [/sit[\s-]?up|v[\s-]?up/i, [25, 70]], [/push[\s-]?up|press[\s-]?up|\bdips?\b/i, [15, 45]], [/pull[\s-]?up|chin[\s-]?up|muscle[\s-]?up/i, [35, 75]], [/hip thrust|glute bridge/i, [15, 40]], [/jump|cmj|box jump/i, [25, 90]], [/curl/i, [35, 70]], [/shoulder press|overhead press|military|push press|\bohp\b|arnold/i, [35, 70]], [/bench|floor press/i, [25, 55]], [/squat/i, [35, 75]], [/deadlift|rdl|romanian|clean|snatch/i, [40, 75]], [/row/i, [20, 55]], [/lunge|step[\s-]?up/i, [25, 60]]];
+/* --- GYM EXERCISE LIBRARY: mode + joint + normal concentric ROM (cm) of the tracked point, adult, full ROM.
+   Values are typical ranges from coaching / VBT practice (bar or hand path in the vertical plane); body size and technique move them. */
+const EXDB = [
+ // [category, name, regex, mode, joint, romMin, romMax]
+ ['Squat & legs','Back squat',/back squat|high[\s-]?bar squat|low[\s-]?bar squat|^squat$|barbell squat/i,'plate','',35,75],
+ ['Squat & legs','Front squat',/front squat/i,'plate','',35,70],
+ ['Squat & legs','Box squat',/box squat/i,'plate','',30,60],
+ ['Squat & legs','Pause squat',/pause squat/i,'plate','',35,75],
+ ['Squat & legs','Zercher squat',/zercher/i,'plate','',35,70],
+ ['Squat & legs','Overhead squat',/overhead squat/i,'plate','',35,75],
+ ['Squat & legs','Safety-bar squat',/safety[\s-]?bar|ssb/i,'plate','',35,70],
+ ['Squat & legs','Smith machine squat',/smith.*squat/i,'plate','',35,70],
+ ['Squat & legs','Hack squat (plate-loaded)',/hack squat/i,'plate','',30,60],
+ ['Squat & legs','Leg press (plate-loaded)',/leg press/i,'plate','',30,60],
+ ['Squat & legs','Barbell lunge',/barbell (walking )?lunge|lunge.*barbell/i,'plate','',25,55],
+ ['Squat & legs','Barbell split squat',/barbell split squat|split squat.*barbell/i,'plate','',25,50],
+ ['Squat & legs','Barbell step-up',/barbell step[\s-]?up/i,'plate','',30,55],
+ ['Squat & legs','Goblet squat (dumbbell)',/goblet/i,'db','',35,70],
+ ['Squat & legs','Dumbbell squat',/(dumbbell|\bdb\b).*squat(?!.*split)/i,'db','',35,70],
+ ['Squat & legs','Dumbbell lunge',/(dumbbell|\bdb\b).*lunge|lunge.*(dumbbell|\bdb\b)/i,'db','',25,55],
+ ['Squat & legs','Bulgarian split squat (dumbbell)',/(dumbbell|\bdb\b).*(bulgarian|split squat)|bulgarian.*(dumbbell|\bdb\b)/i,'db','',25,50],
+ ['Squat & legs','Dumbbell step-up',/(dumbbell|\bdb\b).*step[\s-]?up/i,'db','',30,55],
+ ['Squat & legs','Leg extension (machine)',/leg extension/i,'joint','ANKLE',30,55],
+ ['Squat & legs','Leg curl (machine)',/leg curl|hamstring curl/i,'joint','ANKLE',25,50],
+ ['Squat & legs','Calf raise',/calf raise|heel raise/i,'joint','ANKLE',6,15],
+ ['Hinge & glutes','Deadlift (conventional)',/^deadlift$|conventional|barbell deadlift/i,'plate','',40,75],
+ ['Hinge & glutes','Sumo deadlift',/sumo/i,'plate','',35,65],
+ ['Hinge & glutes','Romanian deadlift (RDL)',/\brdl\b|romanian/i,'plate','',35,65],
+ ['Hinge & glutes','Stiff-leg deadlift',/stiff[\s-]?leg/i,'plate','',40,70],
+ ['Hinge & glutes','Deficit deadlift',/deficit/i,'plate','',45,80],
+ ['Hinge & glutes','Trap / hex bar deadlift',/trap[\s-]?bar|hex[\s-]?bar/i,'plate','',35,65],
+ ['Hinge & glutes','Rack pull',/rack pull|block pull/i,'plate','',15,40],
+ ['Hinge & glutes','Good morning',/good morning/i,'plate','',35,65],
+ ['Hinge & glutes','Hip thrust (barbell)',/hip thrust(?!.*single)/i,'plate','',15,40],
+ ['Hinge & glutes','Glute bridge (barbell)',/(barbell )?glute bridge(?!.*single)/i,'plate','',15,35],
+ ['Hinge & glutes','Dumbbell RDL',/(dumbbell|\bdb\b).*(rdl|romanian)|(rdl|romanian).*(dumbbell|\bdb\b)/i,'db','',35,65],
+ ['Hinge & glutes','Single-leg RDL (dumbbell)',/single[\s-]?leg (rdl|romanian|deadlift)/i,'db','',35,65],
+ ['Hinge & glutes','Kettlebell swing',/kettlebell swing|\bkb swing|^swing/i,'joint','WRIST',60,120],
+ ['Olympic lifts','Power clean',/power clean(?!.*hang)/i,'plate','',90,130],
+ ['Olympic lifts','Hang power clean',/hang.*clean|clean.*hang/i,'plate','',50,90],
+ ['Olympic lifts','Clean (squat clean)',/^clean$|squat clean|clean and jerk|clean & jerk/i,'plate','',80,120],
+ ['Olympic lifts','Power snatch',/power snatch(?!.*hang)/i,'plate','',110,150],
+ ['Olympic lifts','Hang snatch',/hang.*snatch|snatch.*hang/i,'plate','',60,100],
+ ['Olympic lifts','Snatch (squat snatch)',/^snatch$|squat snatch/i,'plate','',90,130],
+ ['Olympic lifts','Clean pull',/clean pull/i,'plate','',70,110],
+ ['Olympic lifts','Snatch pull',/snatch pull/i,'plate','',80,120],
+ ['Olympic lifts','High pull',/high pull/i,'plate','',80,120],
+ ['Olympic lifts','Push press',/push press/i,'plate','',40,65],
+ ['Olympic lifts','Push jerk / split jerk',/jerk/i,'plate','',40,65],
+ ['Olympic lifts','Kettlebell snatch',/kettlebell snatch|\bkb snatch/i,'joint','WRIST',100,160],
+ ['Olympic lifts','Dumbbell snatch',/(dumbbell|\bdb\b).*snatch/i,'db','',100,160],
+ ['Push – chest','Bench press',/^bench( press)?$|barbell bench|flat bench|bench press(?!.*(dumbbell|\bdb\b|close|incline|decline|floor))/i,'plate','',25,55],
+ ['Push – chest','Close-grip bench press',/close[\s-]?grip bench/i,'plate','',25,55],
+ ['Push – chest','Incline bench press',/incline (barbell )?bench|incline press(?!.*(dumbbell|\bdb\b))/i,'plate','',30,60],
+ ['Push – chest','Decline bench press',/decline (barbell )?bench/i,'plate','',20,45],
+ ['Push – chest','Floor press',/floor press(?!.*(dumbbell|\bdb\b))/i,'plate','',15,35],
+ ['Push – chest','Pin / board press',/pin press|board press/i,'plate','',10,30],
+ ['Push – chest','Smith bench press',/smith.*bench/i,'plate','',25,55],
+ ['Push – chest','Dumbbell bench press',/(dumbbell|\bdb\b).*bench(?!.*incline)/i,'db','',25,55],
+ ['Push – chest','Incline dumbbell press',/incline.*(dumbbell|\bdb\b)|(dumbbell|\bdb\b).*incline/i,'db','',30,60],
+ ['Push – chest','Dumbbell floor press',/(dumbbell|\bdb\b).*floor press/i,'db','',15,35],
+ ['Push – chest','Dumbbell fly',/(dumbbell|\bdb\b)?.*\bfl(y|ye|ies)\b(?!.*rear)/i,'db','',20,45],
+ ['Push – chest','Machine chest press',/chest press/i,'joint','WRIST',25,50],
+ ['Push – chest','Push-up',/push[\s-]?up|press[\s-]?up/i,'joint','SHOULDER',15,45],
+ ['Push – chest','Dips',/\bdips?\b(?!.*bench)/i,'joint','SHOULDER',20,45],
+ ['Push – shoulders','Overhead press (standing)',/overhead press|\bohp\b|military|strict press|standing press(?!.*(dumbbell|\bdb\b))/i,'plate','',35,65],
+ ['Push – shoulders','Seated barbell press',/seated (barbell |overhead )?press(?!.*(dumbbell|\bdb\b))/i,'plate','',35,65],
+ ['Push – shoulders','Behind-the-neck press',/behind[\s-]?the[\s-]?neck/i,'plate','',30,55],
+ ['Push – shoulders','Z press',/z[\s-]?press/i,'plate','',35,65],
+ ['Push – shoulders','Landmine press',/landmine/i,'bar','',35,65],
+ ['Push – shoulders','Dumbbell shoulder press',/(dumbbell|\bdb\b).*(shoulder|overhead) press|(shoulder|overhead) press.*(dumbbell|\bdb\b)/i,'db','',35,70],
+ ['Push – shoulders','Arnold press',/arnold/i,'db','',35,70],
+ ['Push – shoulders','Lateral raise',/lateral raise|side raise/i,'db','',30,60],
+ ['Push – shoulders','Front raise',/front raise/i,'db','',40,70],
+ ['Push – shoulders','Rear-delt fly',/rear[\s-]?delt|reverse fl(y|ye)/i,'db','',30,60],
+ ['Push – shoulders','Machine shoulder press',/machine shoulder press|shoulder press machine/i,'joint','WRIST',35,60],
+ ['Push – shoulders','Pike push-up / handstand push-up',/pike|handstand push/i,'joint','SHOULDER',20,50],
+ ['Pull – back','Barbell row (bent-over)',/barbell row|bent[\s-]?over row(?!.*(dumbbell|\bdb\b))/i,'plate','',20,55],
+ ['Pull – back','Pendlay row',/pendlay/i,'plate','',25,55],
+ ['Pull – back','Yates row',/yates/i,'plate','',20,45],
+ ['Pull – back','Seal row',/seal row/i,'plate','',25,55],
+ ['Pull – back','T-bar row',/t[\s-]?bar row/i,'bar','',25,50],
+ ['Pull – back','Dumbbell row',/(dumbbell|\bdb\b|one[\s-]?arm|single[\s-]?arm).*row|row.*(dumbbell|\bdb\b)/i,'db','',25,55],
+ ['Pull – back','Chest-supported dumbbell row',/chest[\s-]?supported/i,'db','',25,50],
+ ['Pull – back','Pull-up',/pull[\s-]?up/i,'joint','SHOULDER',35,75],
+ ['Pull – back','Chin-up',/chin[\s-]?up/i,'joint','SHOULDER',35,75],
+ ['Pull – back','Muscle-up',/muscle[\s-]?up/i,'joint','SHOULDER',60,110],
+ ['Pull – back','Inverted row',/inverted row|body ?weight row|australian/i,'joint','SHOULDER',20,45],
+ ['Pull – back','Lat pulldown',/pull[\s-]?down/i,'joint','WRIST',40,70],
+ ['Pull – back','Seated cable row',/cable row|seated row/i,'joint','WRIST',30,55],
+ ['Pull – back','Face pull',/face pull/i,'joint','WRIST',25,45],
+ ['Pull – back','Barbell shrug',/(barbell )?shrug(?!.*(dumbbell|\bdb\b))/i,'plate','',5,15],
+ ['Pull – back','Dumbbell shrug',/(dumbbell|\bdb\b).*shrug/i,'db','',5,15],
+ ['Pull – back','Upright row (barbell / EZ)',/upright row(?!.*(dumbbell|\bdb\b))/i,'bar','',30,55],
+ ['Pull – back','Dumbbell upright row',/(dumbbell|\bdb\b).*upright row/i,'db','',30,55],
+ ['Arms','Barbell curl',/(barbell|straight[\s-]?bar|\bbb\b).*curl/i,'bar','',35,65],
+ ['Arms','EZ-bar curl',/ez[\s-]?(bar)?.*curl/i,'bar','',35,65],
+ ['Arms','Preacher curl (EZ / barbell)',/preacher(?!.*(dumbbell|\bdb\b))/i,'bar','',30,55],
+ ['Arms','Dumbbell curl',/(dumbbell|\bdb\b).*curl(?!.*(hammer|preacher|incline|concentration|spider))|bicep curl/i,'db','',35,65],
+ ['Arms','Hammer curl',/hammer/i,'db','',35,65],
+ ['Arms','Incline dumbbell curl',/incline.*curl/i,'db','',35,65],
+ ['Arms','Concentration curl',/concentration/i,'db','',30,55],
+ ['Arms','Spider curl',/spider/i,'db','',30,55],
+ ['Arms','Dumbbell preacher curl',/(dumbbell|\bdb\b).*preacher|preacher.*(dumbbell|\bdb\b)/i,'db','',30,55],
+ ['Arms','Cable curl',/cable curl/i,'joint','WRIST',35,60],
+ ['Arms','Skull crusher (EZ / barbell)',/skull(?!.*(dumbbell|\bdb\b))|lying triceps extension/i,'bar','',25,45],
+ ['Arms','Dumbbell skull crusher',/(dumbbell|\bdb\b).*skull/i,'db','',25,45],
+ ['Arms','Overhead triceps extension',/overhead (triceps|tricep) extension|french press/i,'db','',25,50],
+ ['Arms','Triceps kickback',/kickback/i,'db','',20,40],
+ ['Arms','Triceps pushdown',/push[\s-]?down/i,'joint','WRIST',25,45],
+ ['Arms','Bench dips',/bench dips?/i,'joint','SHOULDER',20,40],
+ ['Arms','Wrist curl',/wrist curl/i,'bar','',3,10],
+ ['Core','Crunch',/crunch(?!.*cable)/i,'joint','SHOULDER',8,40],
+ ['Core','Cable crunch',/cable crunch/i,'joint','SHOULDER',15,35],
+ ['Core','Sit-up',/sit[\s-]?up/i,'joint','SHOULDER',25,70],
+ ['Core','V-up',/v[\s-]?up/i,'joint','SHOULDER',30,70],
+ ['Core','Hanging leg raise',/hanging (leg|knee) raise/i,'joint','ANKLE',40,100],
+ ['Core','Lying leg raise',/leg raise(?!.*hanging)/i,'joint','ANKLE',40,90],
+ ['Core','Toes-to-bar',/toes? to bar/i,'joint','ANKLE',70,130],
+ ['Core','Knee raise',/knee raise(?!.*hanging)/i,'joint','KNEE',25,60],
+ ['Body weight – legs','Air squat',/air squat|body ?weight squat|bw squat/i,'joint','HIP',35,70],
+ ['Body weight – legs','Pistol squat',/pistol/i,'joint','HIP',40,70],
+ ['Body weight – legs','Lunge (body weight)',/lunge/i,'joint','HIP',25,55],
+ ['Body weight – legs','Split squat (body weight)',/split squat|bulgarian/i,'joint','HIP',25,50],
+ ['Body weight – legs','Step-up (body weight)',/step[\s-]?up/i,'joint','HIP',30,55],
+ ['Body weight – legs','Jump squat',/jump squat|squat jump/i,'joint','HIP',30,80],
+ ['Body weight – legs','Counter-movement jump',/\bcmj\b|counter[\s-]?movement|vertical jump/i,'joint','HIP',25,70],
+ ['Body weight – legs','Box jump',/box jump/i,'joint','HIP',25,90],
+ ['Body weight – legs','Burpee',/burpee/i,'joint','HIP',40,110],
+ ['Body weight – legs','Glute bridge (body weight)',/glute bridge|single[\s-]?leg (hip thrust|bridge)/i,'joint','HIP',15,35],
+ ['Body weight – legs','Nordic curl',/nordic/i,'joint','SHOULDER',40,100],
+ ['Kettlebell','Kettlebell goblet squat',/kettlebell.*(goblet|squat)/i,'joint','HIP',35,70],
+ ['Kettlebell','Kettlebell clean',/kettlebell clean|\bkb clean/i,'joint','WRIST',50,90],
+ ['Kettlebell','Kettlebell press',/kettlebell.*press|\bkb press/i,'joint','WRIST',35,65]];
+const EXMODE = { plate: '◎ Plate', bar: '▬ Barbell end', db: '🏋 Dumbbell', joint: '🦴 Body joint' };
+const EXJN = { SHOULDER: 'shoulder', WRIST: 'wrist', HIP: 'hip', ANKLE: 'ankle', KNEE: 'knee', ELBOW: 'elbow' };
+function exdbFind(n) { n = String(n || '').trim(); if (!n) return null; const db = /dumbbell|\bdb\b/i.test(n), kb = /kettlebell|\bkb\b/i.test(n), bb = /barbell|\bbb\b|ez[\s-]?bar|smith|trap[\s-]?bar|hex[\s-]?bar/i.test(n);
+  let best = null, bs = -1e9; EXDB.forEach(r => { const m = n.match(r[2]); if (!m) return; let sc = m[0].length + (r[1].toLowerCase() === n.toLowerCase() ? 100 : 0);
+    if (db && r[3] !== 'db') sc -= 60; if (!db && r[3] === 'db' && !/goblet|lateral|front raise|rear|fly|hammer|arnold|kickback|concentration|spider|incline.*curl|single[\s-]?leg|overhead triceps|french/i.test(n)) sc -= 60;
+    if (kb && !/kettlebell/i.test(r[1])) sc -= 40; if (bb && r[3] === 'joint') sc -= 30; if (sc > bs) { bs = sc; best = r; } }); return best; }
+function exdbHow(r) { const t = r[3], j = r[4] ? EXJN[r[4]] : '';
+  return t === 'plate' ? 'Plate → the ring follows the plate on the camera side (side-on, at plate height, whole plate in view). Scale: the plate itself – 45 cm bumper by default; with smaller plates set the real plate Ø.'
+    : t === 'bar' ? 'Barbell end → tap the END FACE of the sleeve nearest the camera (side-on, at bar height). Scale: sleeve Ø – Olympic 5.0 cm; fixed / EZ bars ≈ 2.5–3 cm – measure once with a tape.'
+    : t === 'db' ? 'Dumbbell → tap the round END of the dumbbell head nearest the camera (side-on, at dumbbell height, 1× lens). Scale: head Ø – tape once per kg.'
+    : `Body joint → ${j} on the camera side. Side-on, the whole body in view. Scale: ⚡ Auto (athlete height in the profile).`; }
+function exName() { const r = curSetRef(); return r && r.e ? String(r.e.name || '') : ''; }
+function exGuide(n) { n = n || exName(); if (!n) return null; const r = exdbFind(n); if (r) return { t: r[3], j: r[4] || null, rom: [r[5], r[6]], how: exdbHow(r), name: r[1] };
+  const g = EXP.find(([re]) => re.test(n)); const out = g ? Object.assign({}, g[1]) : null; const rx = ROMX.find(([re]) => re.test(n));
+  if (out && !out.rom && rx) out.rom = rx[1]; if (!out && rx) return { t: null, rom: rx[1], how: '' }; return out; }
+function exJoint(g) { if (!g || !g.j) return null; const S = ST_(); const side = /^L_/.test(S.joint || '') ? 'L_' : 'R_'; return side + g.j; }
+function exGuideHtml() { const n = exName(), g = exGuide(n); if (!g || !g.t) return '';
+  const k = tgtKind(), want = g.t, jt = exJoint(g), ok = (want === k || (want === 'bar' && k === 'plate') || (want === 'plate' && k === 'bar' && /curl|skull|row|landmine/i.test(n))) && (!jt || (ST_().joint || '') === jt);
+  return `<div id="pnlRec" style="margin:6px 0 8px;padding:8px 10px;border-radius:10px;background:${ok ? 'rgba(34,197,94,.14)' : 'rgba(245,158,11,.16)'};font-size:12.5px;line-height:1.45">
+    <b>${ok ? '✓' : '💡'} ${esc(n)}${g.name && g.name.toLowerCase() !== n.toLowerCase() ? ' <span class="muted">(' + esc(g.name) + ')</span>' : ''}:</b> ${esc(g.how)}${g.rom ? ` <span class="muted">Normal ROM ${g.rom[0]}–${g.rom[1]} cm.</span>` : ''}
+    ${ok ? '' : `<div style="margin-top:6px"><button class="btn sm pri" id="pnlRecUse">Use ${esc(TGT[want].label)}${jt ? ' · ' + esc((JOINTS.find(x => x[0] === jt) || [0, jt])[1]) : ''}</button></div>`}</div>`; }
+function exGuideTable() { const cats = [...new Set(EXDB.map(r => r[0]))];
+  const rows = cats.map(c => `<tr><td colspan="3" style="padding:8px 4px 3px;font-weight:800;color:var(--brand)">${esc(c)}</td></tr>` + EXDB.filter(r => r[0] === c).map(r => `<tr data-exn="${esc(r[1].toLowerCase())}"><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2)">${esc(r[1])}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${EXMODE[r[3]]}${r[4] ? ' → ' + EXJN[r[4]] : ''}</td><td style="padding:4px;border-top:1px solid rgba(127,127,127,.2);white-space:nowrap">${r[5]}–${r[6]}</td></tr>`).join('')).join('');
+  return `<details id="pnlGuideTbl" style="margin:0 0 8px;font-size:12px"><summary class="muted" style="cursor:pointer">📋 Gym exercise list – mode &amp; normal ROM (${EXDB.length} exercises)</summary>
+  <input id="exdbQ" placeholder="Search exercise…" style="margin:6px 0;width:100%">
+  <div style="overflow:auto;max-height:320px"><table style="width:100%;border-collapse:collapse"><tr><th style="text-align:left;padding:4px">Exercise</th><th style="text-align:left;padding:4px">Mode</th><th style="text-align:left;padding:4px">ROM cm</th></tr>${rows}</table></div>
+  <div class="muted" style="margin-top:6px;line-height:1.4">Scale: ◎ Plate = plate Ø (45 cm bumper; set the real Ø for small plates) · ▬ Barbell end = sleeve Ø (Olympic 5.0 cm, fixed / EZ ≈ 2.5–3 cm, tape) · 🏋 Dumbbell = head Ø (tape once per kg) · 🦴 Body joint = ⚡ Auto from athlete height. ROM = normal concentric range of the tracked point for adults with full range; a set far outside it shows a ⚠ scale warning.<br>Accuracy with a good setup (tripod, side-on, 1× lens, 60 fps, good light): Plate ≈ ±3–5 %, Dumbbell / Barbell end ≈ ±4–6 %, Body joint ≈ ±6–10 %.</div></details>`; }
+function exGuideBind() { const q = $('#exdbQ'); if (q) q.oninput = () => { const v = q.value.trim().toLowerCase(); document.querySelectorAll('#pnlGuideTbl tr[data-exn]').forEach(tr => tr.style.display = !v || tr.dataset.exn.includes(v) ? '' : 'none'); }; const b = $('#pnlRecUse'); if (!b) return; b.onclick = () => { const g = exGuide(); if (!g) return; const jt = exJoint(g); if (jt) { ST_().joint = jt; save(); } if (tgtKind() !== g.t) tgtSet(g.t); else { tgtRender(); $('#tgtJoint').onchange({ target: { value: jt || ST_().joint } }); } }; }
+function romCheck(rec) { try { if (!T.mode || !rec || !rec.reps || rec.reps.length < 2) return; const g = exGuide(); if (!g || !g.rom) return;
+  const R = rec.reps.map(r => r.rom * 100).filter(v => v > 0).sort((a, b) => a - b); if (!R.length) return; const med = R[R.length >> 1], [a, b] = g.rom;
+  if (med < a * 0.75 || med > b * 1.3) { const msg = `⚠ ROM ${Math.round(med)} cm looks too ${med < a ? 'small' : 'large'} for ${exName()} (normal ${a}–${b} cm) – the scale is probably off by about ${Math.round(Math.abs(1 - (med < a ? a : b) / med) * 100)} %. Velocity and power are off by the same %. Check: side-on camera, ${tgtKind() === 'joint' ? 'athlete height saved and the whole body in view (⚡ Auto scale)' : tgtKind() === 'db' ? 'dumbbell head size measured with a tape' : tgtKind() === 'bar' ? 'sleeve Ø (5.0 Olympic / 2.5–3 cm fixed bar)' : 'plate size'} – or use 📏 Manual scale.`;
+    rec.romWarn = msg; toast(msg); const st = $('#calStatus'); if (st) st.textContent = msg; } else delete rec.romWarn; } catch (e) {} }
 { const _rd2 = redraw; redraw = function () { objSync(); return _rd2.apply(this, arguments); }; }
 
 
