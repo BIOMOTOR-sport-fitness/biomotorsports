@@ -5818,6 +5818,8 @@ var CDIAG=null;
 async function cloudPullRaw(){const D={o:location.host||location.origin,app:bmInApp()?1:0,v:String(BM_APP_VER).replace('biomotor-','')};
  try{const {data:s}=await SB.auth.getSession();const ss=s&&s.session,tok=ss&&ss.access_token;D.uid=ss?String(ss.user.id).slice(0,8):'none';D.me=String(CME&&CME.id||'').slice(0,8);D.st=CME&&CME.status;
   try{const {count,error}=await SB.from('org_data').select('id',{count:'exact',head:true});D.rows=error?('err:'+error.message):count}catch(e){D.rows='x:'+(e.message||e)}
+  try{const {data:rd,error:re}=await SB.rpc('get_org_data');D.rpc=re?('err:'+String(re.message||re.code).slice(0,40)):(rd?'ok':'empty');
+   let x=rd;if(typeof x==='string')try{x=Shubham.parse(x)}catch(e){}if(x&&typeof x==='object'){D.ok=1;return {data:x,diag:D}}}catch(e){D.rpc='x'}
   const r=await fetch(CLOUD_CFG.url+'/rest/v1/org_data?id=eq.main&select=data',{headers:{apikey:CLOUD_CFG.key,Authorization:'Bearer '+(tok||CLOUD_CFG.key),Accept:'application/json'},cache:'no-store'});
   D.http=r.status;const t=await r.text();D.kb=Math.round(t.length/1024);let j=null;try{j=JSON.parse(t)}catch(e){D.parse='bad'}
   const row=Array.isArray(j)?j[0]:null;let d=row&&row.data;if(typeof d==='string')try{d=Shubham.parse(d)}catch(e){}
@@ -8108,7 +8110,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v81-2026-11-29';
+const BM_APP_VER='biomotor-v82-2026-11-29';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
