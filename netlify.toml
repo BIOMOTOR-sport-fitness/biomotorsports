@@ -19,3 +19,9 @@
   from = "/download"
   to = "/download.html"
   status = 200
+
+# 3D Motion Lab was called "Monocular Lab": old links to the lab folder keep working
+[[redirects]]
+  from = "/monocular/*"
+  to = "/motion-lab/:splat"
+  status = 301

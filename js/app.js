@@ -5380,6 +5380,7 @@ P['my-reports']=()=>{const me=authUser();const {a}=axCur(me);if(!a)return axHead
  `<div class="card"><h3 style="margin-top:0">Testing results</h3>${tests?`<div class="tbl" style="overflow:auto"><table><tr><th>Test</th><th>Latest</th><th>Best</th><th>Change</th><th></th></tr>${tests}</table></div>`:'<p class="muted">No testing results yet.</p>'}</div>
  <h3 style="margin:18px 0 8px">Sports Specific Test results</h3>${st.length?st.map(r=>stPortalHtml(r)).join(''):'<div class="card"><p class="muted" style="margin:0">No sports-specific test reports yet.</p></div>'}
  ${(db.vbtLog||[]).some(r=>r.aid===a.id)?`<div class="card"><h3 style="margin-top:0">Live VBT sessions (bar velocity)</h3>${vbTable((db.vbtLog||[]).filter(r=>r.aid===a.id).slice(0,60),false)}</div>`:''}
+ ${(db.motionLog||[]).some(r=>r.aid===a.id)?`<div class="card"><h3 style="margin-top:0">3D Motion Lab (single-video biomechanics)</h3>${motionTable((db.motionLog||[]).filter(r=>r.aid===a.id).slice(0,60),false)}</div>`:''}
  <div class="card"><h3 style="margin-top:0">Fitness Consultation reports</h3>${fc.length?fc.map(r=>row('Fitness consultation',`${fmtDate(r.date)} · ${esc(r.staffName||'')}`,`<button class="btn sm pri" onclick="fcPdf('${r.id}')">⬇ PDF</button>`)).join(''):'<p class="muted">No consultation reports yet.</p>'}</div>`};
 P['my-program']=()=>{const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'My Program','')+axNone(me);
  const pd=(db.pdPrograms||[]).filter(r=>axFor(a,r,['client'])).sort((x,y)=>String(y.date).localeCompare(String(x.date)));
@@ -5488,6 +5489,364 @@ function vbRestore(){const k=document.getElementById('vbtKept'),f=document.getEl
  try{f.parentNode.moveBefore(k,f);f.remove();k.id='vbtFrame';const l=document.getElementById('vbtLoad');if(l)l.remove();try{const w=k.contentWindow;if(typeof w.wakeLock==='function')w.wakeLock()}catch(e){}return true}catch(e){k.remove();return false}}
 {const _r=render;render=function(){document.body.classList.toggle('vbt-on',location.hash==='#live-vbt');if(VB.force){VB.force=0;vbKeep();_r();vbLoad();return}if(location.hash==='#live-vbt'&&document.getElementById('vbtFrame')&&authUser()){try{drawNav('live-vbt')}catch(e){}return}vbKeep();_r();vbLoad()}}
 
+/* ============ 3D MOTION LAB (single-video 3D kinematics + kinetics, embedded from motion-lab/) ============ */
+var MOTION={tab:'lab',aid:'',force:0};
+/* own sidebar section: 3D MOTION LAB -> BIOMOTOR 3D Motion Lab, Results */
+{const i=NAV.findIndex(g=>g[0]==='TEST');NAV.splice(i>=0?i+1:NAV.length-1,0,['3D MOTION LAB',[['motion-lab','3D Motion Lab']]]);TITLES['motion-lab']='BIOMOTOR 3D Motion Lab';TITLES['motion-results']='3D Motion Results'}
+function motionTabs(t){const me=authUser()||{},staff=!(typeof portalUser==='function'&&portalUser(me));const T=[['lab','🦴 Lab'],['res','📊 Results']].concat(staff?[['acc','⚙️ Processing & Access']]:[]).concat(me.owner?[['gpu','💳 GPU & Billing']]:[]).concat(staff?[['guide','📘 Setup Guide']]:[]);
+  return `<div class="row" style="gap:6px;flex-wrap:wrap" data-ro-ok>${T.map(([k,l])=>`<button class="btn ${t===k?'pri':''}" onclick="motionTab('${k}')">${l}</button>`).join('')}</div>`}
+function motionTab(t){const h={res:'#motion-results',acc:'#motion-access',gpu:'#motion-billing',guide:'#motion-guide'}[t]||'#motion-lab';MOTION.tab=t;MOTION.force=1;if(location.hash===h)render();else location.hash=h}
+function motionList(){return (db.motionLog||[]).filter(r=>byId('athletes',r.aid))}
+const motionN=(v,d=1)=>v==null||!isFinite(+v)?'—':String(+(+v).toFixed(d));
+const motionAs=(l,r)=>{if(l==null||r==null)return '—';const m=Math.max(Math.abs(l),Math.abs(r));if(!m)return '0%';const v=Math.abs(l-r)/m*100;return `<span style="${v>10?'color:var(--accent);font-weight:700':''}">${v.toFixed(0)}%</span>`};
+const motionAct=a=>({walking:'Walking',squat:'Squat',sts:'Sit-to-stand',jump:'Jump',other:'Other'})[a]||a||'';
+function motionTable(L,showAth){const me=authUser();const ro=!(me&&(me.owner||['Owner','Organization Admin'].includes(me.role)))||(typeof roUser==='function'&&roUser(me)); /* delete: owner + organisation admin only */
+ return `<div class="tbl" style="overflow:auto"><table><tr><th>Date</th>${showAth?'<th>Athlete</th>':''}<th>Activity</th><th>Reps</th><th>Knee flexion L / R</th><th>Peak vGRF L / R</th><th>Knee ext. moment L / R</th><th>Knee moment asym.</th><th>Trunk lean</th><th></th></tr>${L.map(r=>`<tr><td>${fmtDate(r.date)}</td>${showAth?`<td><b>${esc(nameOf(byId('athletes',r.aid)))}</b></td>`:''}<td>${esc(motionAct(r.act))}${r.store==='online'?' <span title="Stored online">☁</span>':r.store==='device'?' <span title="Stored on the device that saved it">📱</span>':''}${r.synthetic?' <span class="pill p-warn" style="font-size:11px">sample</span>':''}</td><td>${r.reps??'—'}</td><td>${motionN(r.kneeL,0)}° / ${motionN(r.kneeR,0)}°</td><td>${motionN(r.grfL,2)} / ${motionN(r.grfR,2)} BW</td><td>${motionN(r.kmL,2)} / ${motionN(r.kmR,2)} Nm/kg</td><td>${motionAs(r.kmL,r.kmR)}</td><td>${motionN(r.trunk,0)}°</td><td style="white-space:nowrap">${r.store&&!(typeof portalUser==='function'&&portalUser(me))?`<button class="btn sm" onclick="motionOpen('${esc(r.id)}')">Open</button> `:''}<button class="btn sm" data-ro-ok onclick="motionPdf('${esc(r.id)}')">PDF</button>${ro?'':` <button class="btn sm" onclick="motionDel('${esc(r.id)}')">Delete</button>`}</td></tr>`).join('')}</table></div>`}
+function motionOpen(id){MOTION.open=id;MOTION.tab='lab';MOTION.force=1;if(location.hash==='#motion-lab')render();else location.hash='#motion-lab'}
+function motionDel(id){confirmBox('Delete this 3D Motion Lab result?',()=>{db.motionLog=(db.motionLog||[]).filter(r=>r.id!==id);save();MOTION.force=1;render();toast('Deleted')})}
+function motionResults(){const L=motionList();
+ if(!L.length)return `<div class="card"><h3 style="margin-top:0">No 3D Motion Lab results yet</h3><p class="muted">Open the <b>Lab</b>, choose the athlete, upload a 5–15 s video (phone on a tripod at 45°, whole body in view), then press <b>Save to athlete</b>. Results appear here and in the athlete's profile.</p></div>`;
+ const ath=[...new Set(L.map(r=>r.aid))].map(id=>byId('athletes',id)).sort((a,b)=>a.name.localeCompare(b.name));const F=L.filter(r=>!MOTION.aid||r.aid===MOTION.aid);
+ return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><select style="width:auto" onchange="MOTION.aid=this.value;motionTab('res')"><option value="">All athletes</option>${ath.map(a=>`<option value="${a.id}" ${a.id===MOTION.aid?'selected':''}>${esc(a.name)}</option>`).join('')}</select><span class="muted">${F.length} results</span></div></div><div class="card">${motionTable(F.slice(0,300),!MOTION.aid)}</div>`}
+P['motion-results']=()=>{MOTION.tab='res';return P['motion-lab']()};
+P['motion-lab']=()=>{const t=location.hash==='#motion-results'?'res':'lab';MOTION.tab=t;
+  const acts=motionTabs(t);
+  const h=head('3D Motion Lab',t==='res'?'3D Motion Results':'BIOMOTOR 3D Motion Lab','3D movement analysis from one smartphone video: joint angles, ground reaction force and joint moments. Choose the athlete inside the lab so height and body mass come from the profile and the latest weigh-in.',acts);
+ if(t==='res')return h+motionResults();
+ return h+`<iframe id="motionFrame" src="motion-lab/" class="vbt-frame" allow="camera *; fullscreen *; screen-wake-lock *; autoplay *; web-share *" allowfullscreen title="3D Motion Lab"></iframe><p class="muted" style="font-size:12px">Videos are processed on this device and are not uploaded; only the saved summary goes to the platform. Results are single-camera estimates — use them for screening and monitoring, not diagnosis.</p>`};
+
+/* ---------- 3D Motion Lab athlete PDF (pdf-lib, same look as the other BIOMOTOR reports) ---------- */
+var MOTION_BUSY=false;
+async function motionPdf(id){const r=(db.motionLog||[]).find(x=>x.id===id);if(!r||MOTION_BUSY)return;const a=byId('athletes',r.aid);if(!a)return toast('Athlete not found');MOTION_BUSY=true;toast('Preparing PDF…');
+ try{const Lb=await fcLib();const {PDFDocument,StandardFonts,rgb}=Lb;const doc=await PDFDocument.create();const F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);const logo=await fcImg(doc);
+  const W=595.28,H=841.89,M=42;let pg=doc.addPage([W,H]),y=800;const red=rgb(.71,.07,.11),grey=rgb(.38,.38,.38),blk=rgb(.07,.07,.07),line=rgb(.86,.86,.88),blue=rgb(.15,.39,.92),soft=rgb(.97,.95,.95);
+  const np=()=>{pg=doc.addPage([W,H]);y=800};const need=h=>{if(y-h<60)np()};
+  const wrap=(t,f,sz,w)=>{const out=[];String(fcTx(t)).split('\n').forEach(par=>{let ln='';par.split(/\s+/).forEach(wd=>{const tr=ln?ln+' '+wd:wd;if(f.widthOfTextAtSize(tr,sz)>w&&ln){out.push(ln);ln=wd}else ln=tr});out.push(ln)});return out};
+  const tx=(t,x=M,sz=10,f=F,col=blk,w=W-M-x)=>{wrap(t,f,sz,w).forEach(l=>{need(sz+4);pg.drawText(l,{x,y,size:sz,font:f,color:col});y-=sz+4})};
+  const n=(v,d=1)=>v==null||!isFinite(+v)?'-':String(+(+v).toFixed(d));
+  const as=(l,rr)=>{if(l==null||rr==null)return null;const m=Math.max(Math.abs(l),Math.abs(rr));return m?Math.abs(l-rr)/m*100:0};
+  // header
+  if(logo){const d=logo.scale(Math.min(110/logo.width,46/logo.height));pg.drawImage(logo,{x:M,y:y-30,width:d.width,height:d.height})}
+  pg.drawText(fcTx(db.org&&db.org.name||'BIOMOTOR'),{x:M+125,y:y-6,size:13,font:B,color:blk});pg.drawText('Movement analysis report - 3D Motion Lab',{x:M+125,y:y-22,size:9,font:F,color:grey});
+  y-=44;pg.drawRectangle({x:M,y,width:W-2*M,height:2.5,color:red});y-=26;
+  tx('MOVEMENT ANALYSIS REPORT',M,16,B,red);
+  tx([a.name,a.sport,isFinite(lmAge(a))?lmAge(a)+' y':'',a.gender].filter(Boolean).join('  |  '),M,11,B);
+  tx(`${motionAct(r.act)}  |  ${fmtDate(r.date)}  |  Height ${n(r.heightCm,0)} cm  |  Body mass ${n(r.massKg,1)} kg${r.fps?'  |  '+r.fps+' fps':''}`,M,9.5,F,grey);
+  tx(`Data quality: ${r.quality!=null?r.quality+'/100 ('+r.qualityLabel+')':'-'}${r.synthetic?'  |  SAMPLE DATA (not a real athlete video)':''}`,M,9.5,F,r.synthetic?red:grey);y-=6;
+  // key numbers
+  const jb=(r.jumps||[]).length?Math.max(...r.jumps.map(j=>+j.heightCOM||0)):null;
+  const kp=[[n(Math.max(r.kneeL||0,r.kneeR||0),0)+' deg','Deepest knee bend'],[jb!=null?n(jb,1)+' cm':String(r.reps??'-'),jb!=null?'Best jump height':'Reps'],[n(Math.max(+r.grfL||0,+r.grfR||0),2)+' BW','Peak force per leg'],[n(Math.max(+r.kmL||0,+r.kmR||0),2)+' Nm/kg','Peak knee moment']];
+  need(64);const bw=(W-2*M-30)/4;kp.forEach(([v,l],i)=>{const x=M+i*(bw+10);pg.drawRectangle({x,y:y-48,width:bw,height:52,color:soft,borderColor:line,borderWidth:.8});pg.drawText(fcTx(v),{x:x+10,y:y-20,size:15,font:B,color:blk});pg.drawText(fcTx(l),{x:x+10,y:y-38,size:8.5,font:F,color:grey})});y-=66;
+  // table
+  const rows=[['Knee flexion (deg)',r.kneeL,r.kneeR,0],['Hip flexion (deg)',r.hipL,r.hipR,0],['Ankle dorsiflexion (deg)',r.ankL,r.ankR,0],['Peak vertical force (x BW)',r.grfL,r.grfR,2],['Knee extension moment (Nm/kg)',r.kmL,r.kmR,2],['Hip extension moment (Nm/kg)',r.hmL,r.hmR,2],['Ankle plantarflexion moment (Nm/kg)',r.amL,r.amR,2],
+   ['Quadriceps / patellar tendon force, est. (x BW)',r.quadL,r.quadR,2],['Achilles tendon force, est. (x BW)',r.achL,r.achR,2],['Hip extensor force, est. (x BW)',r.hxL,r.hxR,2],['Knee adduction moment, experimental (%BW.ht)',r.kamL,r.kamR,2]].filter(x=>x[1]!=null||x[2]!=null);
+  const cx=[M,M+285,M+365,M+445];const hdr=()=>{need(22);pg.drawRectangle({x:M,y:y-6,width:W-2*M,height:18,color:red});['Measure (peak)','Left','Right','Difference'].forEach((t,i)=>pg.drawText(t,{x:cx[i]+6,y:y,size:9,font:B,color:rgb(1,1,1)}));y-=20};
+  tx('RESULTS',M,11,B,red);hdr();const flags=[];
+  rows.forEach(([nm,l,rr,d],i)=>{need(18);if(i%2)pg.drawRectangle({x:M,y:y-5,width:W-2*M,height:16,color:soft});const df=as(l,rr);
+   pg.drawText(fcTx(nm),{x:cx[0]+6,y,size:8.8,font:F,color:blk});pg.drawText(n(l,d),{x:cx[1]+6,y,size:8.8,font:F,color:blk});pg.drawText(n(rr,d),{x:cx[2]+6,y,size:8.8,font:F,color:blk});
+   pg.drawText(df==null?'-':df.toFixed(0)+'%',{x:cx[3]+6,y,size:8.8,font:df>10?B:F,color:df>10?red:blk});if(df>10&&!/adduction/.test(nm))flags.push(nm.replace(/ \(.*\)$/,'').replace(/, est\.$/,''));y-=16});
+  if(r.trunk!=null){need(16);pg.drawText('Max forward trunk lean: '+n(r.trunk,0)+' deg',{x:M+6,y,size:8.8,font:F,color:blk});y-=16}
+  y-=8;
+  // jumps
+  if((r.jumps||[]).length){tx('JUMPS',M,11,B,red);need(20);const jx=[M,M+40,M+120,M+215,M+320,M+400];pg.drawRectangle({x:M,y:y-6,width:W-2*M,height:18,color:red});['#','Flight time','Height (COM)','Height (flight time)','Contact / RSI','Landing force'].forEach((t,i)=>pg.drawText(t,{x:jx[i]+6,y,size:9,font:B,color:rgb(1,1,1)}));y-=20;
+   r.jumps.forEach((j,i)=>{need(16);pg.drawText(String(i+1),{x:jx[0]+6,y,size:8.8,font:F,color:blk});pg.drawText(n(j.flight*1000,0)+' ms',{x:jx[1]+6,y,size:8.8,font:F,color:blk});pg.drawText(n(j.heightCOM,1)+' cm',{x:jx[2]+6,y,size:8.8,font:F,color:blk});pg.drawText(n(j.heightFT,1)+' cm',{x:jx[3]+6,y,size:8.8,font:F,color:blk});
+    pg.drawText(j.contact!=null?n(j.contact*1000,0)+' ms / '+n(j.rsi,2):'-',{x:jx[4]+6,y,size:8.8,font:F,color:blk});pg.drawText(j.landingGRF!=null?n(j.landingGRF,2)+' BW':'-',{x:jx[5]+6,y,size:8.8,font:F,color:blk});y-=16});y-=8}
+  // curves
+  const S=r.series;const chart=(title,keys,unit)=>{if(!S||!S.t||S.t.length<3)return;const vals=keys.flatMap(k=>(S[k]||[]).filter(v=>v!=null));if(!vals.length)return;need(150);
+   tx(title,M,10,B,blk);const x0=M+30,x1=W-M,y0=y-110,y1=y-6;let lo=Math.min(0,...vals),hi=Math.max(...vals);if(hi-lo<1e-6)hi=lo+1;const t0=S.t[0],t1=S.t[S.t.length-1]||1;
+   pg.drawRectangle({x:x0,y:y0,width:x1-x0,height:y1-y0,borderColor:line,borderWidth:.8});
+   for(let k=0;k<=2;k++){const v=lo+(hi-lo)*k/2,yy=y0+(y1-y0)*k/2;pg.drawText(fcTx(String(+v.toFixed(Math.abs(hi-lo)<5?1:0))),{x:M,y:yy-3,size:7,font:F,color:grey});if(k)pg.drawLine({start:{x:x0,y:yy},end:{x:x1,y:yy},thickness:.3,color:line})}
+   keys.forEach((k,ki)=>{const col=ki?red:blue;const arr=S[k]||[];let prev=null;arr.forEach((v,i)=>{if(v==null){prev=null;return}const p={x:x0+(x1-x0)*(S.t[i]-t0)/((t1-t0)||1),y:y0+(y1-y0)*(v-lo)/(hi-lo)};if(prev)pg.drawLine({start:prev,end:p,thickness:1.2,color:col});prev=p})});
+   pg.drawText(fcTx(`${unit}   |   blue = left, red = right   |   0 - ${n(t1,1)} s`),{x:x0,y:y0-11,size:7.5,font:F,color:grey});y=y0-34};
+  chart('Knee flexion over time',['knee_L','knee_R'],'degrees');chart('Vertical ground reaction force',['grf_L','grf_R'],'x bodyweight');
+  // notes
+  tx('NOTES FOR THE ATHLETE AND COACH',M,11,B,red);
+  tx(flags.length?`Left-right difference above 10%: ${flags.join(', ')}. Recheck with a new video; if it repeats, the coach can add side-specific work.`:'No left-right difference above 10% in the main measures.',M,9.5);
+  if(r.qualityLabel&&r.qualityLabel!=='Good')tx('Data quality was '+r.qualityLabel.toLowerCase()+': record again with the phone on a tripod at 45 degrees, whole body in view, good light, 60 fps if possible.',M,9.5);
+  y-=4;tx('How these numbers were made and their limits',M,9.5,B,blk);
+  ['Single-camera 3D pose (MediaPipe) with fixed segment lengths. Joint angles can be off by about 5-10 degrees.','Depth from one camera is noisy; the knee adduction moment is experimental.','Total ground reaction force follows from the centre-of-mass acceleration; the left/right split and centre of pressure are estimates.','Muscle forces are single-muscle estimates (joint moment / tendon moment arm), not a muscle-driven simulation.','Jump height from video: about +/-1-2 cm at 60 fps, +/-3-4 cm at 30 fps.','For screening and monitoring only - not a medical diagnosis.']
+   .forEach(t=>tx('- '+t,M+6,8.5,F,grey));
+  doc.getPages().forEach((p2,i,all)=>p2.drawText(fcTx(`${db.org&&db.org.name||'BIOMOTOR'}  |  3D Motion Lab  |  generated ${fmtDate(today())}  |  page ${i+1}/${all.length}`),{x:M,y:28,size:7.5,font:F,color:grey}));
+  const bytes=await doc.save();await fcDownload(bytes,('Movement-Analysis_'+a.name+'_'+r.date).replace(/[^\w.-]+/g,'_')+'.pdf');toast('PDF ready')}
+ catch(e){console.error(e);toast('PDF failed: '+(e.message||e))}finally{MOTION_BUSY=false}}
+/* athlete / parent portal: own results only (db is already scoped to the athlete), read-only, plain language */
+P['my-motion']=()=>{const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'My Movement Analysis','')+axNone(me);
+ const L=(db.motionLog||[]).filter(r=>r.aid===a.id).sort((x,y)=>String(y.date).localeCompare(String(x.date)));
+ const h=axHead(me,'My Movement Analysis','Results from your coach’s single-video movement analysis (3D Motion Lab).');
+ if(!L.length)return h+`<div class="card"><h3 style="margin-top:0">No movement analysis yet</h3><p class="muted">Your coach will record a short video of a movement (for example a squat) and the results will appear here.</p></div>`;
+ const r=L[0],kpi=(v,l)=>`<div class="card" style="flex:1;min-width:150px;margin:0"><div style="font-size:26px;font-weight:700">${v}</div><div class="muted" style="font-size:13px">${l}</div></div>`;
+ return h+`<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Latest: ${esc(motionAct(r.act))} · ${fmtDate(r.date)}</h3><button class="btn pri" data-ro-ok onclick="motionPdf('${esc(r.id)}')">⬇ Download PDF</button></div><div style="height:12px"></div><div class="row" style="gap:10px;flex-wrap:wrap">${kpi(motionN(Math.max(r.kneeL||0,r.kneeR||0),0)+'°','Deepest knee bend')}${kpi(r.reps??'—','Reps')}${kpi(motionAs(r.kmL,r.kmR),'Left–right difference (knee load)')}${kpi(motionN(r.trunk,0)+'°','Max forward trunk lean')}</div><p class="muted" style="font-size:13px;margin-bottom:0">Left–right difference above 10% is highlighted — talk to your coach about it.</p></div><div class="card"><h3 style="margin-top:0">All sessions</h3>${motionTable(L,false)}</div>`};
+try{TITLES['my-motion']='My Movement Analysis';const g=ATH_NAV.find(x=>x[0]==='MY PROGRESS');if(g&&!g[1].some(x=>x[0]==='my-motion'))g[1].push(['my-motion','My Movement Analysis']);if(!PORTAL_PAGES.includes('my-motion'))PORTAL_PAGES.push('my-motion')}catch(e){}
+
+/* ============ 3D MOTION LAB · GPU / CPU compute switch + live ₹ billing + access & deposits ============ */
+try{window.BMP.token=async()=>{try{const {data}=await SB.auth.getSession();return data&&data.session&&data.session.access_token||''}catch(e){return ''}}}catch(e){}
+/* live cameras: realtime channel between the main screen and the phones (Supabase broadcast, no database writes) */
+try{Object.assign(window.BMP,{channel:n=>{try{return (typeof SB!=='undefined'&&SB)?SB.channel(n,{config:{broadcast:{self:false,ack:false}}}):null}catch(e){return null}},orgId:()=>{try{return orgId()}catch(e){return 'org'}},
+  /* live cameras: each phone uploads its recorded clip to Supabase Storage (bucket "motion-lab"); the main screen downloads it and deletes it */
+  uploadClip:async(code,cam,blob)=>{if(typeof SB==='undefined'||!SB)throw Error('not connected to the BIOMOTOR cloud');const ext=/mp4/.test(blob.type)?'mp4':'webm';let o='org';try{o=orgId()}catch(e){}
+    const path=`${o}/live/${code}/cam${cam}-${Date.now()}.${ext}`,r=await SB.storage.from('motion-lab').upload(path,blob,{contentType:blob.type||'video/webm',upsert:true});if(r.error)throw r.error;return path},
+  clipBlob:async path=>{const r=await SB.storage.from('motion-lab').download(path);if(r.error)throw r.error;try{SB.storage.from('motion-lab').remove([path])}catch(e){}return r.data}})}catch(e){}
+var DV=(()=>{let gpu='',gl2=false;try{const cv=document.createElement('canvas'),g=cv.getContext('webgl2');gl2=!!g;const x=g||cv.getContext('webgl');if(x){const e=x.getExtension('WEBGL_debug_renderer_info');gpu=String(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):x.getParameter(x.RENDERER)||'')}}catch(e){}
+ gpu=gpu.replace(/^ANGLE \((.*)\)$/,'$1').split(',').slice(0,2).join(' ').replace(/\s+/g,' ').replace(/Direct3D.*|OpenGL.*|vs_.*$/i,'').trim().replace(/\s*\([^)]*$/,'').slice(0,42);if(/llvmpipe|swiftshader|software|basic render|microsoft basic/i.test(gpu)){gl2=false;gpu=''}return{gpuOk:gl2,gpu:gpu||(gl2?'WebGL2 graphics':''),cores:navigator.hardwareConcurrency||0,mem:navigator.deviceMemory||0}})();
+var MC={month:'',hours:{gpu:'1',cpu:'1'},health:{},dep:{amt:'',ref:''}};
+function mcCfg(){/* fills missing defaults in place — never replaces objects, so references held by callers stay valid */
+ const fill=(o,d)=>{for(const k in d)if(!(k in o))o[k]=(d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))?Object.assign({},d[k]):Array.isArray(d[k])?d[k].slice():d[k];return o};
+ const d={on:false,since:null,until:null,rate:0,label:'',url:'',sched:{on:false,days:[1,2,3,4,5,6],start:'09:00',end:'18:00'}};
+ db.motionCompute=db.motionCompute||{};const c=db.motionCompute;c.gpu=fill(c.gpu||{label:'NVIDIA GPU',rate:84},d);c.cpu=fill(c.cpu||{label:'Cloud CPU'},d);fill(c.gpu.sched,d.sched);fill(c.cpu.sched,d.sched);
+ ['markup','fee','gst'].forEach(k=>{if(!isFinite(+c[k]))c[k]=0});c.hook=c.hook||'';c.sessions=c.sessions||[];
+ c.acc=fill(c.acc||{},{deposit:0,maxHours:2,storageRate:0});c.service=fill(c.service||{},{on:true,until:null,at:null,by:''});c.budget=fill(c.budget||{},{owner:2000,ownerStop:true,coach:500,org:1000,stop:true,users:{},ext:{}});return c}
+/* owner master switch for the whole online (NVIDIA) service — pause it in months it is not needed */
+function mcServiceOn(){const sv=mcCfg().service;if(!sv.on&&sv.until&&Date.now()>=sv.until){sv.on=true;sv.until=null;sv.at=Date.now();sv.by='auto-resume';save()}return !!sv.on}
+function mcPausedWhy(){const sv=mcCfg().service;return 'Online processing is paused by the owner'+(sv.until?' until '+new Date(sv.until).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'')+'. Use Offline (this device) — it is free.'}
+function mcPause(){const c=mcCfg(),me=authUser()||{};if(!me.owner)return;const k=(document.getElementById('mcPauseMode')||{}).value||'manual';let until=null;
+  if(k==='month'){const d=new Date();until=new Date(d.getFullYear(),d.getMonth()+1,1).getTime()}
+  else if(k==='date'){const v=(document.getElementById('mcPauseDate')||{}).value;if(!v)return toast('Choose the date to switch back on');until=new Date(v+'T00:00:00').getTime();if(!(until>Date.now()))return toast('Choose a date in the future')}
+  ['gpu','cpu'].forEach(m=>{if(c[m].on)mcStop(m,'service paused')});Object.assign(c.service,{on:false,until,at:Date.now(),by:me.name||'Owner'});save();render();toast('Online service paused')}
+function mcResume(){const c=mcCfg(),me=authUser()||{};if(!me.owner)return;Object.assign(c.service,{on:true,until:null,at:Date.now(),by:me.name||'Owner'});save();render();toast('Online service is on again')}
+function mcServiceCard(){const sv=mcCfg().service,on=mcServiceOn(),d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+1,1).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+  return `<div class="card" style="border-left:4px solid ${on?'var(--ok,#18a957)':'var(--warn,#e6a817)'}"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+  <div><h3 style="margin:0">Online service (NVIDIA): ${on?'<span style="color:var(--ok,#18a957)">ON</span>':'<span style="color:var(--warn,#c98a00)">PAUSED</span>'}</h3>
+  <div class="muted" style="font-size:13px;margin-top:4px">${on?'Coaches with access and the owner can switch the NVIDIA server on. Pause it in months you do not need it: nobody can switch it on, schedules do not run, and a running server is switched off.':esc(mcPausedWhy())+(sv.at?' Paused on '+new Date(sv.at).toLocaleDateString('en-IN')+'.':'')} Offline (this device) processing always works and is free.</div></div>
+  ${on?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="mcPauseMode" style="width:auto" onchange="document.getElementById('mcPauseDate').style.display=this.value==='date'?'':'none'"><option value="manual">Until I switch it back on</option><option value="month">For the rest of this month (back on ${next})</option><option value="date">Until a date…</option></select><input id="mcPauseDate" type="date" style="width:auto;display:none"><button class="btn" style="background:var(--warn,#e6a817);color:#111;border-color:var(--warn,#e6a817)" onclick="mcPause()">⏸ Pause online service</button></div>`
+     :`<button class="btn pri" onclick="mcResume()">▶ Switch online service ON</button>`}</div>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">While paused there is no GPU charge. Google Cloud still charges the server's disk (about ₹500–900 a month); to stop that too, delete the server's disk in Google Cloud and create it again when you restart.</p></div>`}
+/* ---- monthly budgets: the owner's own NVIDIA budget, and warning limits for coaches / organisation accounts (+ extensions per month) ---- */
+function mcCurMonth(){return mcMonthKey(Date.now())}
+function mcInfraSpend(mk){mk=mk||mcCurMonth();return mcCfg().sessions.filter(s=>mcMonthKey(s.start)===mk).reduce((a,s)=>a+mcSessCost(s),0)}
+function mcUserSpend(uid,mk){mk=mk||mcCurMonth();const c=mcCfg();const use=(db.motionUsage||[]).filter(u=>u.uid===uid&&mcMonthKey(u.ts)===mk).reduce((s,u)=>s+(+u.amount||0),0);
+  return use+c.sessions.filter(s=>s.byUid===uid&&!s.byOwner&&mcMonthKey(s.start)===mk).reduce((a,s)=>a+mcSessCost(s)*(1+(+c.markup||0)/100),0)}
+function mcExt(key,mk){const e=mcCfg().budget.ext[mk||mcCurMonth()]||{};return +e[key]||0}
+const mcIsOrgRole=r=>/owner|organi[sz]ation admin/i.test(r||'');
+function mcOwnerLimit(){return (+mcCfg().budget.owner||0)+(+mcCfg().budget.owner>0?mcExt('owner'):0)}
+function mcUserBase(uid,role){const b=mcCfg().budget,v=b.users[uid];return v!=null&&v!==''?+v:(mcIsOrgRole(role)?+b.org:+b.coach)||0}
+function mcUserLimit(uid,role){const base=mcUserBase(uid,role);return base>0?base+mcExt(uid):0}
+function mcOwnerState(){const spent=mcInfraSpend(),lim=mcOwnerLimit();return {spent,lim,pct:lim>0?spent/lim:0}}
+function mcUserState(uid,role){const spent=mcUserSpend(uid),lim=mcUserLimit(uid,role);return {spent,lim,pct:lim>0?spent/lim:0}}
+function mcBudgetBlock(u){const b=mcCfg().budget,o=mcOwnerState();if(b.ownerStop&&o.lim>0&&o.spent>=o.lim)return `This month's NVIDIA budget (${mcINR(o.lim)}) is used up${u&&u.owner?' — extend it in GPU & Billing':' — the owner can extend it'}. Use Offline (this device) — it is free.`;
+  if(u&&!u.owner){const s=mcUserState(mcUid(u),u.role);if(b.stop&&s.lim>0&&s.spent>=s.lim)return `Your monthly limit of ${mcINR(s.lim)} is reached — ask the owner to extend it. Use Offline (this device) — it is free.`}return ''}
+function mcBar(st){if(!(st.lim>0))return `<div class="muted" style="font-size:12px">${mcINR(st.spent)} used · no limit set</div>`;const p=Math.min(1,st.pct),col=st.pct>=1?'var(--bad,#e5322d)':st.pct>=.8?'var(--warn,#e6a817)':'var(--ok,#18a957)';
+  return `<div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 4px"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:12px"><b>${mcINR(st.spent)}</b> of ${mcINR(st.lim)} · ${Math.round(st.pct*100)}%${st.pct>=1?' · <b style="color:var(--bad,#e5322d)">limit reached</b>':st.pct>=.8?' · <b style="color:var(--warn,#c98a00)">80% warning</b>':''}</div>`}
+function mcBud(k,v){const b=mcCfg().budget;b[k]=v;save();render()}
+function mcUserLim(uid,v){const b=mcCfg().budget;if(v===''||v==null)delete b.users[uid];else b.users[uid]=Math.max(0,+v||0);save();render()}
+function mcExtend(key,inputId){const el=document.getElementById(inputId),v=+(el&&el.value);if(!(v>0))return toast('Enter the extra amount in ₹');const b=mcCfg().budget,mk=mcCurMonth();b.ext[mk]=b.ext[mk]||{};b.ext[mk][key]=(+b.ext[mk][key]||0)+v;save();render();toast('Extended by '+mcINR(v)+' for this month')}
+function mcBudgetCard(){const c=mcCfg(),b=c.budget,o=mcOwnerState(),mk=mcCurMonth(),ACC=Object.values(db.motionAccess||{}).filter(a=>a.status&&a.status!=='none');
+  const quick=k=>[500,1000,2000].map(v=>`<button class="btn sm ${+b[k]===v?'pri':''}" onclick="mcBud('${k}',${v})">₹${v}</button>`).join(' ');
+  return `<div class="card"><h3 style="margin-top:0">Monthly budgets & warnings</h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+  <div><b>My NVIDIA budget</b> <span class="muted" style="font-size:12px">(server running cost, ${new Date().toLocaleDateString('en-IN',{month:'long'})})</span>
+   <div class="row" style="gap:6px;margin-top:6px;align-items:center"><input type="number" min="0" step="100" value="${+b.owner||''}" placeholder="0 = no budget" style="width:120px" onchange="mcBud('owner',+this.value||0)"><span class="muted" style="font-size:12px">₹ / month${mcExt('owner')?' + '+mcINR(mcExt('owner'))+' extended':''}</span></div>
+   ${mcBar(o)}
+   <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" ${b.ownerStop?'checked':''} onchange="mcBud('ownerStop',this.checked)" style="width:auto"> Switch the server off when the budget is used up</label>
+   <div class="row" style="gap:6px;margin-top:6px"><input id="mcExtOwner" type="number" min="0" step="100" placeholder="₹ extra" style="width:110px"><button class="btn sm" onclick="mcExtend('owner','mcExtOwner')">+ Extend this month</button></div></div>
+  <div><b>Coaches & staff</b> <span class="muted" style="font-size:12px">warning limit per person</span>
+   <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${quick('coach')}<input type="number" min="0" step="100" value="${+b.coach||''}" placeholder="custom" style="width:100px" onchange="mcBud('coach',+this.value||0)"><span class="muted" style="font-size:12px">₹ / month</span></div>
+   <div style="margin-top:12px"><b>Organisation accounts</b> <span class="muted" style="font-size:12px">warning limit per account</span></div>
+   <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${quick('org')}<input type="number" min="0" step="100" value="${+b.org||''}" placeholder="custom" style="width:100px" onchange="mcBud('org',+this.value||0)"><span class="muted" style="font-size:12px">₹ / month</span></div>
+   <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" ${b.stop?'checked':''} onchange="mcBud('stop',this.checked)" style="width:auto"> Stop a person's online use at their limit (off = warning only)</label></div></div>
+  <p class="muted" style="font-size:12px;margin:10px 0">Warnings appear at 80% (bell + banner) and at 100%. Limits restart on the 1st of every month; extensions count only for the current month. 0 = no limit.</p>
+  ${ACC.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Person</th><th>Role</th><th>This month</th><th>Own limit (₹)</th><th>Extend this month</th></tr>${ACC.map(a=>{const id=esc(a.uid),st=mcUserState(a.uid,a.role),own=b.users[a.uid];
+    return `<tr><td><b>${esc(a.name||'—')}</b></td><td>${esc(a.role||'')}</td><td style="min-width:190px">${mcBar(st)}</td><td><input type="number" min="0" step="100" value="${own!=null?own:''}" placeholder="default ${mcUserBase(a.uid,a.role)||'—'}" style="width:120px" onchange="mcUserLim('${id}',this.value)"></td>
+    <td><div class="row" style="gap:6px"><input id="mcExt_${id}" type="number" min="0" step="100" placeholder="₹ extra" style="width:100px"><button class="btn sm" onclick="mcExtend('${id}','mcExt_${id}')">+ Extend</button></div>${mcExt(a.uid)?`<div class="muted" style="font-size:12px">+${mcINR(mcExt(a.uid))} this month</div>`:''}</td></tr>`}).join('')}</table></div>`:'<p class="muted" style="margin:0">No coach or organisation account has online access yet.</p>'}</div>`}
+function mcMyBudgetCard(me){if(!me||me.owner)return '';const a=(db.motionAccess||{})[mcUid(me)];if(!a||a.status!=='granted')return '';const st=mcUserState(mcUid(me),me.role);
+  return `<div class="card"><h3 style="margin-top:0">My monthly limit</h3>${mcBar(st)}<p class="muted" style="font-size:12px;margin:6px 0 0">${st.lim>0?(st.pct>=1?(mcCfg().budget.stop?'Online use is stopped for this month — ask the owner to extend your limit.':'You are over your limit — the owner has been notified.'):'You get a warning at 80%. The limit restarts on the 1st of each month.'):'The owner has not set a limit for you.'}</p></div>`}
+
+const mcINR=v=>((+v||0)<0?'−':'')+'₹'+Math.abs(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const mcDur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3),s=Math.floor(ms%60e3/1e3);return `${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`};
+const mcName=m=>m==='gpu'?'GPU':'CPU';
+function mcSessCost(s){return Math.max(0,((s.end||Date.now())-s.start)/3600e3)*(+s.rate||0)}
+/* ---- access, deposits, balance (everyone except the owner pays an advance deposit and needs the owner's approval) ---- */
+function mcUid(u){return u&&(u.id||u.email||u.name)||''}
+function mcAcc(uid,u){db.motionAccess=db.motionAccess||{};let a=db.motionAccess[uid];if(!a&&u){a=db.motionAccess[uid]={uid,name:u.name||'',role:u.role||'',email:u.email||'',status:'none',deposits:[]}}
+ if(a&&u){a.name=u.name||a.name;a.role=u.role||a.role;a.email=u.email||a.email}return a}
+function mcDeposited(uid){const a=(db.motionAccess||{})[uid];return a?a.deposits.filter(d=>d.status==='verified').reduce((s,d)=>s+(+d.amount||0),0):0}
+function mcCharges(uid){const c=mcCfg();const use=(db.motionUsage||[]).filter(u=>u.uid===uid).reduce((s,u)=>s+(+u.amount||0),0);
+ const ses=c.sessions.filter(s=>s.byUid===uid&&!s.byOwner).reduce((s2,s)=>s2+mcSessCost(s)*(1+(+c.markup||0)/100),0);return use+ses}
+function mcBalance(uid){return mcDeposited(uid)-mcCharges(uid)}
+function mcAllowed(u){if(!u)return {ok:false,why:'Not signed in'};if(!mcServiceOn())return {ok:false,why:mcPausedWhy(),paused:true};{const bw=mcBudgetBlock(u&&u.owner?u:null);if(bw)return {ok:false,why:bw,budget:true}}if(u.owner)return {ok:true,owner:true};
+ if(typeof portalUser==='function'&&portalUser(u))return {ok:false,why:'Not available for athlete accounts'};
+ const a=(db.motionAccess||{})[mcUid(u)];const bal=mcBalance(mcUid(u));
+ if(!a||a.status==='none')return {ok:false,why:'Pay the advance deposit and ask the owner for access',bal};
+ if(a.status==='pending')return {ok:false,why:'Waiting for the owner to verify your deposit and grant access',bal};
+ if(a.status==='revoked')return {ok:false,why:'Online access was revoked by the owner',bal};
+ if(a.status==='rejected')return {ok:false,why:'The owner rejected the request — contact the owner',bal};
+ if(bal<=0)return {ok:false,why:'Your deposit balance is used up — add a deposit',bal};
+ {const bw=mcBudgetBlock(u);if(bw)return {ok:false,why:bw,bal,budget:true}}return {ok:true,bal}}
+/* per-user processing choice: own device (GPU/CPU, device storage) or online (owner's server) */
+function mcPref(u){db.motionPrefs=db.motionPrefs||{};const p=Object.assign({compute:'device-auto',storage:'device'},db.motionPrefs[mcUid(u)]||{});const ok=mcAllowed(u).ok;p.compute=String(p.compute).startsWith('online')?'online-gpu':'device-auto';p.storage=p.compute==='online-gpu'?'online':'device';
+ if(!ok&&p.compute.startsWith('online'))p.compute='device-auto';if(!ok&&p.storage==='online')p.storage='device';return p}
+function mcSetMode(online){const v=online?'online-gpu':'device-auto',me=authUser();if(online&&!mcAllowed(me).ok)return toast(mcAllowed(me).why);db.motionPrefs=db.motionPrefs||{};const id=mcUid(me);db.motionPrefs[id]=Object.assign({},db.motionPrefs[id]||{},{compute:v,storage:online?'online':'device'});save();render()}
+function mcSetPref(k,v){const me=authUser();const al=mcAllowed(me);if(((k==='compute'&&v.startsWith('online'))||(k==='storage'&&v==='online'))&&!al.ok)return toast(al.why);
+ db.motionPrefs=db.motionPrefs||{};const id=mcUid(me);db.motionPrefs[id]=Object.assign({compute:'device-auto',storage:'device'},db.motionPrefs[id]||{},{[k]:v});save();render()}
+try{Object.assign(window.BMP,{motionAllowed:()=>mcAllowed(authUser()),motionPref:()=>mcPref(authUser()),setMotionPref:(k,v)=>{db.motionPrefs=db.motionPrefs||{};const id=mcUid(authUser());db.motionPrefs[id]=Object.assign({compute:'device-auto',storage:'device'},db.motionPrefs[id]||{},{[k]:v});save()},motionUid:()=>mcUid(authUser()),motionMode:o=>mcSetMode(!!o),nvOn:h=>{mcStart('gpu',+h||0);try{render()}catch(e){}},nvOff:()=>{if(mcCanStop('gpu')){mcStop('gpu');try{render()}catch(e){}}},nvCanStop:()=>mcCanStop('gpu'),nvMaxH:()=>{const me=authUser()||{};return me.owner?0:(+mcCfg().acc.maxHours||2)}})}catch(e){}
+/* ---- server switch ---- */
+async function mcHook(action,mode){const c=mcCfg();if(!c.hook)return;let tok='';try{tok=await window.BMP.token()}catch(e){}
+ try{await fetch(c.hook,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},tok?{Authorization:'Bearer '+tok}:{}),body:JSON.stringify({action,mode,label:c[mode].label,by:(authUser()||{}).name||'',at:new Date().toISOString(),org:db.org&&db.org.name||''})})}catch(e){toast('Server control call failed: '+(e.message||e))}}
+function mcStart(mode,hours,why){const c=mcCfg(),m=c[mode],now=Date.now(),me=authUser()||{};if(m.on)return;if(!mcServiceOn()){if(why!=='schedule')toast(mcPausedWhy());return}
+ if(why!=='schedule'&&!me.owner){const al=mcAllowed(me);if(!al.ok)return toast(al.why);const mx=+c.acc.maxHours||2;if(!(hours>0)||hours>mx)hours=mx}
+ m.on=true;m.since=now;m.until=hours>0?now+hours*3600e3:null;m.by=why||'manual';m.byUid=mcUid(me);
+ c.sessions.unshift({id:'ms'+now.toString(36),mode,label:m.label,start:now,end:null,rate:+m.rate||0,by:me.name||'',byUid:why==='schedule'?'':mcUid(me),byOwner:why==='schedule'||!!me.owner,how:why||'manual'});save();mcHook('start',mode)}
+function mcStop(mode,why){const c=mcCfg(),m=c[mode];if(!m.on)return;const now=Date.now();const s=c.sessions.find(x=>x.mode===mode&&!x.end);if(s){s.end=m.until&&m.until<now?m.until:now;s.stop=why||'manual'}
+ m.on=false;m.since=null;m.until=null;save();mcHook('stop',mode)}
+function mcCanStop(mode){const me=authUser()||{},s=mcCfg().sessions.find(x=>x.mode===mode&&!x.end);return !!me.owner||(s&&s.byUid===mcUid(me))}
+function mcInWindow(sc,d=new Date()){if(!sc||!sc.on)return false;const day=d.getDay()||7;if(!(sc.days||[]).includes(day))return false;const t=d.toTimeString().slice(0,5);return sc.start<=sc.end?t>=sc.start&&t<sc.end:(t>=sc.start||t<sc.end)}
+function mcWindowEnd(sc){const d=new Date(),[h,mi]=String(sc.end||'18:00').split(':').map(Number);const e=new Date(d);e.setHours(h,mi,0,0);if(e<=d)e.setDate(e.getDate()+1);return e.getTime()}
+/* runs on every staff device: auto-off, schedule, balance stop, live numbers */
+function mcTick(){let me=null;try{me=authUser()}catch(e){}if(!me||(typeof portalUser==='function'&&portalUser(me))||!db)return;const c=mcCfg();
+ const svOn=mcServiceOn(),ob=c.budget,os=mcOwnerState(),ownerOut=ob.ownerStop&&os.lim>0&&os.spent>=os.lim;MC.warned=MC.warned||{};
+  if(me.owner&&os.lim>0&&os.pct>=.8){const wk=mcCurMonth()+':owner'+(os.pct>=1?':100':':80');if(!MC.warned[wk]){MC.warned[wk]=1;toast(os.pct>=1?'NVIDIA budget used up for this month':'NVIDIA budget: 80% used this month')}}
+  if(!me.owner){const st=mcUserState(mcUid(me),me.role),a0=(db.motionAccess||{})[mcUid(me)];if(a0&&a0.status==='granted'&&st.lim>0&&st.pct>=.8){const wk=mcCurMonth()+':me'+(st.pct>=1?':100':':80');if(!MC.warned[wk]){MC.warned[wk]=1;toast(st.pct>=1?'Your monthly 3D Motion Lab limit is reached':'You have used 80% of your monthly 3D Motion Lab limit')}}}
+  for(const mode of ['gpu','cpu']){const m=c[mode];if(m.on&&!svOn){mcStop(mode,'service paused');continue}if(m.on&&ownerOut){mcStop(mode,'monthly budget used');continue}
+   {const s0=c.sessions.find(x=>x.mode===mode&&!x.end);if(m.on&&ob.stop&&s0&&!s0.byOwner&&s0.byUid){const a1=(db.motionAccess||{})[s0.byUid]||{},us=mcUserState(s0.byUid,a1.role);if(us.lim>0&&us.spent>=us.lim){mcStop(mode,'monthly limit reached');continue}}}if(m.on&&m.until&&Date.now()>=m.until)mcStop(mode,'auto-off');
+  const s=c.sessions.find(x=>x.mode===mode&&!x.end);if(m.on&&s&&!s.byOwner&&s.byUid&&mcBalance(s.byUid)<=0)mcStop(mode,'deposit used up');
+  const inW=mcInWindow(m.sched);if(inW&&!m.on&&m.lastSchedDay!==today()){m.lastSchedDay=today();mcStart(mode,(mcWindowEnd(m.sched)-Date.now())/3600e3,'schedule')}
+  else if(!inW&&m.on&&m.by==='schedule')mcStop(mode,'schedule')}
+ document.querySelectorAll('[data-mclive]').forEach(el=>{const [mode,kind]=el.dataset.mclive.split(':');const m=c[mode];const s=c.sessions.find(x=>x.mode===mode&&!x.end);
+  if(kind==='t')el.textContent=m.on&&s?mcDur(Date.now()-s.start):'—';if(kind==='c')el.textContent=mcINR(s?mcSessCost(s)*(s.byOwner?1:1+(+c.markup||0)/100):0);if(kind==='left')el.textContent=m.on&&m.until?mcDur(m.until-Date.now()):(m.on?'until switched off':'—')});
+ document.querySelectorAll('[data-mcbal]').forEach(el=>{el.textContent=mcINR(mcBalance(el.dataset.mcbal))});
+ const tot=document.getElementById('mcInfraLive');if(tot)tot.textContent=mcINR(mcMonth().infra)}
+setInterval(()=>{try{mcTick()}catch(e){}},1000);
+function mcMonthKey(ts){const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function mcMonth(){const c=mcCfg(),mk=MC.month||mcMonthKey(Date.now());const S=c.sessions.filter(s=>mcMonthKey(s.start)===mk);const U=(db.motionUsage||[]).filter(u=>mcMonthKey(u.ts)===mk);
+ const infra=S.reduce((a,s)=>a+mcSessCost(s),0),sesCharged=S.filter(s=>!s.byOwner&&s.byUid).reduce((a,s)=>a+mcSessCost(s)*(1+(+c.markup||0)/100),0),charged=U.reduce((a,u)=>a+(+u.amount||0),0)+sesCharged;
+ return {mk,S,U,infra,charged,sesCharged,gst:charged*(+c.gst||0)/100}}
+function mcSet(mode,k,v){const c=mcCfg();if(mode==='acc')c.acc[k]=v;else if(mode)c[mode][k]=v;else c[k]=v;save()}
+function mcSchedDay(mode,d){const sc=mcCfg()[mode].sched;sc.days=sc.days.includes(d)?sc.days.filter(x=>x!==d):[...sc.days,d].sort();save();render()}
+async function mcHealth(mode){const m=mcCfg()[mode];if(!m.url)return toast('Enter the server URL first');MC.health[mode]='checking…';render();
+ try{const r=await fetch(m.url.replace(/\/+$/,'')+'/health',{cache:'no-store'});const j=await r.json();MC.health[mode]=r.ok?('✓ online'+(j.gpu?' · '+j.gpu:'')+(j.model?' · '+j.model:'')):'✗ '+r.status}catch(e){MC.health[mode]='✗ not reachable'}render()}
+function mcOnClick(mode){const me=authUser()||{},m=mcCfg()[mode];const go=()=>{mcStart(mode,+MC.hours[mode]);render()};
+ if(me.owner&&!(+m.rate>0))confirmBox('The rate is ₹0, so the bill will show zero. Switch on anyway?',go);else go()}
+/* switch card: full settings for the owner, ON/OFF only for staff with access */
+function mcCard(mode,owner){const c=mcCfg(),m=c[mode],sc=m.sched,D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],me=authUser()||{},al=mcAllowed(me),mx=+c.acc.maxHours||2,s=c.sessions.find(x=>x.mode===mode&&!x.end);
+ const durs=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>owner||+v<=mx).concat(owner?[['0','Until I switch it off']]:[]);
+ if(!durs.some(([v])=>v===MC.hours[mode]))MC.hours[mode]=durs[0][0];
+ const ctrl=m.on?(mcCanStop(mode)?`<button class="btn" style="background:var(--bad);color:#fff;border-color:var(--bad)" onclick="mcStop('${mode}');render()">⏹ Switch OFF</button>`:`<span class="muted">Switched on by ${esc(s&&s.by||'another user')} — only they or the owner can switch it off.</span>`)
+  :(!m.url?`<span class="muted">The owner has not connected this server yet.</span>`:!al.ok?`<span class="muted">🔒 ${esc(al.why)}</span>`:`<div class="row" style="gap:8px;flex-wrap:wrap"><select style="width:auto" onchange="MC.hours['${mode}']=this.value">${durs.map(([v,l])=>`<option value="${v}" ${MC.hours[mode]===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn pri" onclick="mcOnClick('${mode}')">▶ Switch ON</button></div>`);
+ return `<div class="card" style="margin:0;flex:1;min-width:300px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${mode==='gpu'?'🟩 '+esc(m.label||'NVIDIA GPU')+' server':'⬜ '+esc(m.label||'CPU')+' server'}</h3><span class="pill ${m.on?'p-ok':''}" style="font-weight:700">${m.on?'ON':'OFF'}</span></div>
+ <div class="row" style="gap:18px;flex-wrap:wrap;margin:12px 0"><div><div class="muted" style="font-size:12px">Running for</div><b data-mclive="${mode}:t" style="font-size:20px">—</b></div><div><div class="muted" style="font-size:12px">This run (live)</div><b data-mclive="${mode}:c" style="font-size:20px">₹0.00</b></div><div><div class="muted" style="font-size:12px">Auto-off in</div><b data-mclive="${mode}:left" style="font-size:20px">—</b></div></div>
+ ${ctrl}${!owner&&!m.on&&al.ok&&m.url?`<p class="muted" style="font-size:12px;margin-bottom:0">Rate ${mcINR((+m.rate||0)*(1+(+c.markup||0)/100))} per hour while it runs, taken from your deposit. Maximum ${mx} h per start.</p>`:''}
+ ${owner?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
+ <div><label>Machine name</label><input value="${esc(m.label)}" placeholder="e.g. NVIDIA L4" onchange="mcSet('${mode}','label',this.value)"></div>
+ <div><label>Rate (₹ per hour, from your cloud bill)</label><input type="number" min="0" step="0.01" value="${+m.rate||''}" placeholder="0.00" onchange="mcSet('${mode}','rate',+this.value||0);render()"></div>
+ <div style="grid-column:1/-1"><label>Server URL</label><div class="row" style="gap:8px"><input value="${esc(m.url)}" placeholder="https://gpu.biomotorsports.com" onchange="mcSet('${mode}','url',this.value.trim())"><button class="btn sm" onclick="mcHealth('${mode}')">Check</button></div><div class="muted" style="font-size:12px;margin-top:4px">${esc(MC.health[mode]||'')}</div></div></div>
+ <details style="margin-top:12px"><summary><b>Schedule</b> <span class="muted">${sc.on?`${esc(sc.start)}–${esc(sc.end)} · ${sc.days.map(d=>D[d-1]).join(' ')}`:'off'}</span></summary>
+ <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" ${sc.on?'checked':''} onchange="mcCfg()['${mode}'].sched.on=this.checked;save();render()"> Switch on and off by schedule</label>
+ <input type="time" style="width:auto" value="${esc(sc.start)}" onchange="mcCfg()['${mode}'].sched.start=this.value;save()"> to <input type="time" style="width:auto" value="${esc(sc.end)}" onchange="mcCfg()['${mode}'].sched.end=this.value;save()"></div>
+ <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${D.map((n,i)=>`<button class="btn sm ${sc.days.includes(i+1)?'pri':''}" onclick="mcSchedDay('${mode}',${i+1})">${n}</button>`).join('')}</div>
+ <p class="muted" style="font-size:12px">The schedule runs while a staff device has the platform open. As a safety net, also add an instance schedule in your cloud provider (server/README.md).</p></details>`:''}</div>`}
+function mcUserRows(U,S){const c=mcCfg(),by={};const row=(k,u)=>by[k]=by[k]||{uid:u.uid,name:u.uname||u.by||'—',role:u.role||'',email:u.email||'',n:0,device:0,gpu:0,cpu:0,vid:0,store:0,ses:0,amt:0};
+ U.forEach(u=>{const r=row(u.uid||u.uname,u);if(u.mode==='storage'){r.store+=+u.mb||0}else{r.n++;r[u.mode]=(r[u.mode]||0)+(+u.procSec||0)/60;r.vid+=(+u.videoSec||0)/60}r.amt+=+u.amount||0});
+ (S||[]).filter(s=>!s.byOwner&&s.byUid).forEach(s=>{const a=(db.motionAccess||{})[s.byUid]||{};const r=row(s.byUid,{uid:s.byUid,uname:a.name||s.by,role:a.role,email:a.email});const v=mcSessCost(s)*(1+(+c.markup||0)/100);r.ses+=v;r.amt+=v});
+ return Object.values(by).sort((a,b)=>b.amt-a.amt||b.n-a.n)}
+/* ---- owner: verify deposits, grant / revoke ---- */
+function mcDepAct(uid,id,act){const a=(db.motionAccess||{})[uid];if(!a)return;const d=a.deposits.find(x=>x.id===id);if(!d)return;const me=authUser()||{};
+ if(act==='verify'){d.status='verified';d.verifiedAt=Date.now();d.verifiedBy=me.name||''}else{d.status='rejected';d.verifiedAt=Date.now()}
+ if(act==='verify'&&a.status!=='granted'&&a.status!=='revoked'){a.status='granted';a.grantedAt=Date.now();a.grantedBy=me.name||''}
+ if(act==='reject'&&a.status==='pending'&&!a.deposits.some(x=>x.status==='pending'||x.status==='verified'))a.status='rejected';save();render();toast(act==='verify'?'Deposit verified — access granted':'Deposit rejected')}
+function mcAccSet(uid,st){const a=(db.motionAccess||{})[uid];if(!a)return;const me=authUser()||{};
+ a.status=st;if(st==='granted'){a.grantedAt=Date.now();a.grantedBy=me.name||''}else a.revokedAt=Date.now();
+ if(st!=='granted'){const c=mcCfg();['gpu','cpu'].forEach(m=>{const s=c.sessions.find(x=>x.mode===m&&!x.end);if(s&&s.byUid===uid)mcStop(m,'access revoked')})}save();render();toast(st==='granted'?'Access granted':'Access revoked')}
+function mcCash(uid){const el=document.getElementById('mcCash_'+uid);const v=+(el&&el.value);if(!(v>0))return toast('Enter an amount');const a=(db.motionAccess||{})[uid];if(!a)return;const me=authUser()||{};
+ a.deposits.unshift({id:'md'+Date.now().toString(36),amount:v,ref:'Added by owner',at:Date.now(),status:'verified',verifiedAt:Date.now(),verifiedBy:me.name||''});save();render();toast('Deposit added')}
+/* ---- staff: request access with an advance deposit ---- */
+function mcDepSubmit(){const me=authUser();if(!me||me.owner)return;const c=mcCfg();const amt=+MC.dep.amt||0,ref=String(MC.dep.ref||'').trim();
+ if(!(amt>0))return toast('Enter the amount you paid');if(ref.length<6)return toast('Enter the UPI reference (UTR) number from your payment app');
+ const a=mcAcc(mcUid(me),me);a.deposits.unshift({id:'md'+Date.now().toString(36),amount:amt,ref,at:Date.now(),status:'pending'});if(a.status!=='granted')a.status='pending';
+ MC.dep={amt:'',ref:''};save();render();toast('Sent to the owner for approval')}
+P['motion-access']=()=>{const me=authUser();if(!me)return '';const c=mcCfg(),owner=!!me.owner,al=mcAllowed(me),pr=mcPref(me),uid=mcUid(me),a=mcAcc(uid,owner?null:me)||{status:'none',deposits:[]};
+ const opt=(k,v,l,sub,online)=>{const on=pr[k]===v,lock=online&&!al.ok;return `<button class="btn ${on?'pri':''}" style="flex:1;min-width:180px;text-align:left;display:block;padding:12px 14px;height:auto${lock?';opacity:.55':''}" onclick="mcSetPref('${k}','${v}')"><b>${lock?'🔒 ':''}${l}</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">${sub}</div></button>`};
+ const need=+c.acc.deposit||0,st={none:['Not requested',''],pending:['Waiting for owner','p-warn'],granted:['Access granted','p-ok'],revoked:['Revoked','p-bad'],rejected:['Rejected','p-bad']}[a.status||'none']||['—',''];
+ const myU=(db.motionUsage||[]).filter(u=>u.uid===uid).slice(0,30),myS=c.sessions.filter(s=>s.byUid===uid&&!s.byOwner).slice(0,20);
+ return head('3D Motion Lab','Processing & Access','Choose where your videos are processed and stored: Offline on your own device (free) or Online on the BIOMOTOR NVIDIA server (paid).'+(owner?'':' Online use needs an advance deposit and the owner’s approval.'),motionTabs('acc'))+
+ `<div class="card"><h3 style="margin-top:0">My processing</h3>
+ <div class="row" style="gap:10px;flex-wrap:wrap">
+ <button class="btn ${pr.compute!=='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto" onclick="mcSetMode(false)"><b>📱 Offline · this device (free)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">${esc(DV.gpuOk?'GPU '+DV.gpu+' and CPU'+(DV.cores?' ('+DV.cores+' cores)':'')+' work together automatically':'CPU'+(DV.cores?' ('+DV.cores+' cores)':'')+' of this device')} · videos saved on this device</div></button>
+ <button class="btn ${pr.compute==='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto${al.ok?'':';opacity:.55'}" onclick="mcSetMode(true)"><b>${al.ok?'':'🔒 '}☁️ Online · ${esc(c.gpu.label||'NVIDIA GPU')} (paid)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">NVIDIA is ${c.gpu.on?'ON':'OFF'} · ${+c.gpu.rate?mcINR((+c.gpu.rate||0)*(1+(+c.markup||0)/100)/60)+' per processing-minute':'rate not set'} · videos saved online${+c.acc.storageRate?' ('+mcINR(c.acc.storageRate)+' per GB)':''}</div></button></div>
+ <p class="muted" style="font-size:13px;margin:10px 0 0">When Online is chosen but NVIDIA is switched off, the lab automatically uses this device (free).</p>
+ ${!al.ok?`<p class="muted" style="font-size:13px;margin-bottom:0">🔒 Online options: ${esc(al.why)}.</p>`:''}</div>
+ ${owner?'':`<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Online access</h3><span class="pill ${st[1]}" style="font-weight:700">${st[0]}</span></div>
+ <div class="row" style="gap:18px;flex-wrap:wrap;margin:12px 0"><div><div class="muted" style="font-size:12px">Deposit paid (verified)</div><b style="font-size:20px">${mcINR(mcDeposited(uid))}</b></div><div><div class="muted" style="font-size:12px">Used</div><b style="font-size:20px">${mcINR(mcCharges(uid))}</b></div><div><div class="muted" style="font-size:12px">Balance (live)</div><b data-mcbal="${esc(uid)}" style="font-size:20px">${mcINR(mcBalance(uid))}</b></div></div>
+ ${need>0?`<div style="border-top:1px solid var(--line);padding-top:12px"><b>Pay the advance deposit${a.status==='granted'?' / top up':''}</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Required advance deposit: <b>${mcINR(need)}</b>. Pay by UPI, then enter the UPI reference (UTR). The owner checks the payment and grants access.</p>
+ <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><img src="${UPI_QR}" alt="UPI QR code" style="width:150px;height:150px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">
+ <div style="flex:1;min-width:240px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:monospace;background:var(--card2);padding:8px 12px;border-radius:8px">${UPI_ID}</span><button class="btn sm" onclick="copyText('${UPI_ID}')">Copy UPI ID</button></div>
+ <a class="btn" style="margin-top:10px;display:inline-block" href="${upiLink(need,'3D Motion Lab deposit - '+(me.name||''))}">Open UPI app (on phone)</a>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label>Amount paid (₹)</label><input type="number" min="1" value="${esc(MC.dep.amt||need)}" oninput="MC.dep.amt=this.value"></div><div><label>UPI reference (UTR)</label><input value="${esc(MC.dep.ref)}" placeholder="12-digit UTR" oninput="MC.dep.ref=this.value"></div></div>
+ <button class="btn pri" style="margin-top:10px" onclick="MC.dep.amt=MC.dep.amt||'${need}';mcDepSubmit()">Send to owner for approval</button></div></div></div>`:`<p class="muted">The owner has not set the advance deposit amount yet, so online access cannot be requested.</p>`}
+ ${a.deposits&&a.deposits.length?`<div class="tbl" style="overflow:auto;margin-top:12px"><table><tr><th>Date</th><th>Amount</th><th>UPI reference</th><th>Status</th></tr>${a.deposits.map(d=>`<tr><td>${new Date(d.at).toLocaleDateString('en-IN')}</td><td>${mcINR(d.amount)}</td><td>${esc(d.ref)}</td><td>${d.status==='verified'?'✓ Verified':d.status==='rejected'?'✗ Rejected':'Waiting for owner'}</td></tr>`).join('')}</table></div>`:''}</div>`}
+ ${owner?'':mcMyBudgetCard(me)}${owner?mcServiceCard():(!mcServiceOn()?`<div class="card" style="border-left:4px solid var(--warn,#e6a817)"><b>⏸ Online service paused.</b> <span class="muted">${esc(mcPausedWhy())}</span></div>`:'')} <h3 style="margin:18px 0 10px">NVIDIA server</h3><div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',false)}</div>
+ ${owner?`<p class="muted" style="margin-top:12px">Rates, access requests and bills: <a href="#motion-billing">GPU & Billing</a>.</p>`:(myU.length||myS.length)?`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">My online charges</h3><div class="tbl" style="overflow:auto"><table><tr><th>Date</th><th>What</th><th>Amount</th></tr>
+ ${myS.map(s=>`<tr><td>${new Date(s.start).toLocaleDateString('en-IN')}</td><td>${esc(s.label||mcName(s.mode))} server switched on · ${mcDur((s.end||Date.now())-s.start)}</td><td>${mcINR(mcSessCost(s)*(1+(+c.markup||0)/100))}</td></tr>`).join('')}
+ ${myU.filter(u=>+u.amount>0).map(u=>`<tr><td>${fmtDate(u.date)}</td><td>${u.mode==='storage'?'Online storage · '+(+u.mb||0).toFixed(1)+' MB':'Online '+mcName(u.mode)+' processing · '+(u.procSec/60).toFixed(1)+' min'}</td><td>${mcINR(u.amount)}</td></tr>`).join('')}</table></div></div>`:''}`};
+P['motion-billing']=()=>{const me=authUser();if(!(me&&me.owner))return head('3D Motion Lab','GPU & Billing','')+`<div class="card">This page is for the owner only.</div>`;
+ const c=mcCfg(),M=mcMonth(),gstP=+c.gst||0;const months=[...new Set([mcMonthKey(Date.now()),...c.sessions.map(s=>mcMonthKey(s.start)),...(db.motionUsage||[]).map(u=>mcMonthKey(u.ts))])].sort().reverse();
+ const mlabel=k=>{const [y,m]=k.split('-');return new Date(+y,+m-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})};
+ const R=mcUserRows(M.U,M.S),orgName=db.org&&db.org.name||'Organisation';
+ const roleGroup=r=>/owner|organization admin/i.test(r||'')?'Organisation (admin accounts)':'Coaches & staff';const G={};R.forEach(r=>{const g=G[roleGroup(r.role)]=G[roleGroup(r.role)]||{n:0,amt:0,gpu:0,cpu:0,users:0};g.n+=r.n;g.amt+=r.amt;g.gpu+=r.gpu||0;g.cpu+=r.cpu||0;g.users++});
+ const ACC=Object.values(db.motionAccess||{}).sort((a,b)=>(b.deposits.some(d=>d.status==='pending')?1:0)-(a.deposits.some(d=>d.status==='pending')?1:0)||String(a.name).localeCompare(String(b.name)));
+ const pend=ACC.reduce((s,a)=>s+a.deposits.filter(d=>d.status==='pending').length,0);
+ const kpi=(v,l,id)=>`<div class="card" style="margin:0;flex:1;min-width:170px"><div class="muted" style="font-size:12px">${l}</div><div ${id?`id="${id}"`:''} style="font-size:24px;font-weight:700;margin-top:4px">${v}</div></div>`;
+ const acts=`<select style="width:auto" onchange="MC.month=this.value;render()">${months.map(k=>`<option value="${k}" ${k===M.mk?'selected':''}>${mlabel(k)}</option>`).join('')}</select>`;
+ const stl={none:'Not requested',pending:'Waiting',granted:'Granted',revoked:'Revoked',rejected:'Rejected'};
+ return head('3D Motion Lab','GPU & Billing','Owner only. Switch the NVIDIA server on and off, set how long they run, see the live ₹ bill, approve online access and see what each coach and the organisation used.',motionTabs('gpu')+acts)+mcServiceCard()+mcBudgetCard()+
+ `<div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',true)}</div>
+ <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:14px">${kpi(mcINR(M.infra),'Server running cost · '+mlabel(M.mk)+' (live)','mcInfraLive')}${kpi(mcINR(M.charged),'Charged to coaches / organisation (excl. GST)')}${kpi(mcINR(M.charged-M.infra),'Margin')}${kpi(pend,'Deposits waiting for approval')}</div>
+ <div class="card"><h3 style="margin-top:0">Access & deposits</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+ <div><label>Required advance deposit (₹)</label><input type="number" min="0" step="100" value="${+c.acc.deposit||''}" placeholder="e.g. 2000" onchange="mcSet('acc','deposit',+this.value||0);render()"></div>
+ <div><label>Max ON time per start for others (hours)</label><input type="number" min="0.5" max="24" step="0.5" value="${+c.acc.maxHours||2}" onchange="mcSet('acc','maxHours',+this.value||2)"></div>
+ <div><label>Online storage (₹ per GB)</label><input type="number" min="0" step="1" value="${+c.acc.storageRate||0}" onchange="mcSet('acc','storageRate',+this.value||0)"></div></div>
+ <p class="muted" style="font-size:12px">Everyone except the owner pays the advance deposit by UPI (${UPI_ID}) and sends the UPI reference. Verifying a deposit grants access. Online use is taken from the deposit balance and stops when it reaches ₹0.</p>
+ ${ACC.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Status</th><th>Verified deposits</th><th>Used</th><th>Balance</th><th>Waiting deposits</th><th>Actions</th></tr>${ACC.map(a=>{const P2=a.deposits.filter(d=>d.status==='pending');const id=esc(a.uid);
+ return `<tr><td><b>${esc(a.name)}</b><div class="muted" style="font-size:12px">${esc(a.email||'')}</div></td><td>${esc(a.role||'')}</td><td>${stl[a.status]||a.status}</td><td>${mcINR(mcDeposited(a.uid))}</td><td>${mcINR(mcCharges(a.uid))}</td><td><b data-mcbal="${id}">${mcINR(mcBalance(a.uid))}</b></td>
+ <td>${P2.length?P2.map(d=>`<div style="margin-bottom:6px">${mcINR(d.amount)} · UTR ${esc(d.ref)} <button class="btn sm pri" onclick="mcDepAct('${id}','${d.id}','verify')">Verify</button> <button class="btn sm" onclick="mcDepAct('${id}','${d.id}','reject')">Reject</button></div>`).join(''):'—'}</td>
+ <td style="white-space:nowrap">${a.status==='granted'?`<button class="btn sm" onclick="mcAccSet('${id}','revoked')">Revoke</button>`:`<button class="btn sm pri" onclick="mcAccSet('${id}','granted')">Grant access</button>`}<div class="row" style="gap:4px;margin-top:6px"><input id="mcCash_${id}" type="number" min="1" placeholder="₹" style="width:80px"><button class="btn sm" onclick="mcCash('${id}')">Add deposit</button></div></td></tr>`}).join('')}</table></div>`:'<p class="muted">No access requests yet. Coaches request access from 3D Motion Lab → Processing & Access.</p>'}</div>
+ <div class="card"><h3 style="margin-top:0">Billing settings</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+ <div><label>Markup on server cost (%)</label><input type="number" min="0" step="1" value="${+c.markup||0}" onchange="mcSet(null,'markup',+this.value||0);render()"></div>
+ <div><label>Fee per server analysis (₹)</label><input type="number" min="0" step="1" value="${+c.fee||0}" onchange="mcSet(null,'fee',+this.value||0);render()"></div>
+ <div><label>GST on bills (%)</label><input type="number" min="0" step="0.5" value="${gstP}" onchange="mcSet(null,'gst',+this.value||0);render()"></div>
+ <div><label>Server ON/OFF control URL (optional)</label><input value="${esc(c.hook)}" placeholder="https://…/gpu-control" onchange="mcSet(null,'hook',this.value.trim())"></div></div>
+ <p class="muted" style="font-size:12px;margin-bottom:0">Charges: a user who switches a server on pays its running time × rate × (1 + markup). Others who use a running server pay processing time × rate × (1 + markup) + the fee. Processing on their own device is free but counted. The control URL starts and stops the machine (server/README.md).</p></div>
+ <div class="card"><h3 style="margin-top:0">Usage by coach / staff · ${mlabel(M.mk)}</h3>${R.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Analyses</th><th>Video min</th><th>GPU min</th><th>CPU min</th><th>Device min</th><th>Server time</th><th>Storage MB</th><th>Amount</th><th>With GST</th><th></th></tr>${R.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.role||'')}</td><td>${r.n}</td><td>${(+r.vid).toFixed(1)}</td><td>${(+r.gpu||0).toFixed(1)}</td><td>${(+r.cpu||0).toFixed(1)}</td><td>${(+r.device||0).toFixed(1)}</td><td>${mcINR(r.ses)}</td><td>${(+r.store).toFixed(1)}</td><td><b>${mcINR(r.amt)}</b></td><td>${mcINR(r.amt*(1+gstP/100))}</td><td><button class="btn sm" onclick="mcBill('${esc(r.uid||r.name)}')">Bill PDF</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No usage this month yet.</p>'}</div>
+ <div class="card"><h3 style="margin-top:0">By organisation · ${esc(orgName)}</h3><div class="tbl" style="overflow:auto"><table><tr><th>Group</th><th>Accounts</th><th>Analyses</th><th>GPU min</th><th>CPU min</th><th>Amount</th><th>With GST</th></tr>${Object.entries(G).map(([g,x])=>`<tr><td><b>${g}</b></td><td>${x.users}</td><td>${x.n}</td><td>${x.gpu.toFixed(1)}</td><td>${x.cpu.toFixed(1)}</td><td>${mcINR(x.amt)}</td><td>${mcINR(x.amt*(1+gstP/100))}</td></tr>`).join('')}<tr><td><b>${esc(orgName)} — total</b></td><td>${R.length}</td><td>${M.U.filter(u=>u.mode!=='storage').length}</td><td>${R.reduce((a,r)=>a+(r.gpu||0),0).toFixed(1)}</td><td>${R.reduce((a,r)=>a+(r.cpu||0),0).toFixed(1)}</td><td><b>${mcINR(M.charged)}</b></td><td><b>${mcINR(M.charged*(1+gstP/100))}</b></td></tr></table></div>
+ <div class="row" style="margin-top:10px"><button class="btn" onclick="mcBill('__org__')">Organisation bill PDF</button></div></div>
+ <div class="card"><h3 style="margin-top:0">Server sessions · ${mlabel(M.mk)}</h3>${M.S.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Server</th><th>Started</th><th>Stopped</th><th>Duration</th><th>Rate</th><th>Cost</th><th>Switched on by</th></tr>${M.S.map(s=>`<tr><td>${esc(s.label||mcName(s.mode))}</td><td>${new Date(s.start).toLocaleString('en-IN')}</td><td>${s.end?new Date(s.end).toLocaleString('en-IN')+(s.stop&&s.stop!=='manual'?' ('+esc(s.stop)+')':''):'<b>running</b>'}</td><td>${mcDur((s.end||Date.now())-s.start)}</td><td>${mcINR(s.rate)}/h</td><td><b>${mcINR(mcSessCost(s))}</b></td><td>${esc(s.by||'')} · ${esc(s.how||'')}${s.byOwner?'':' · charged'}</td></tr>`).join('')}</table></div>`:'<p class="muted">No server sessions this month.</p>'}</div>`};
+async function mcBill(key){const c=mcCfg(),M=mcMonth(),gstP=+c.gst||0;const isOrg=key==='__org__';const U=isOrg?M.U:M.U.filter(u=>(u.uid||u.uname)===key);
+ const S=M.S.filter(s=>!s.byOwner&&s.byUid&&(isOrg||s.byUid===key));if(!U.length&&!S.length)return toast('No usage this month');
+ const acc=(db.motionAccess||{})[key]||{};const who=isOrg?{name:db.org&&db.org.name||'Organisation',role:'Organisation',email:''}:{name:U[0]?U[0].uname:acc.name,role:U[0]?U[0].role:acc.role,email:U[0]?U[0].email:acc.email};toast('Preparing bill…');
+ try{const Lb=await fcLib();const {PDFDocument,StandardFonts,rgb}=Lb;const doc=await PDFDocument.create();const F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);const logo=await fcImg(doc);
+  const W=595.28,H=841.89,Mg=42;let pg=doc.addPage([W,H]),y=800;const red=rgb(.71,.07,.11),grey=rgb(.38,.38,.38),blk=rgb(.07,.07,.07),soft=rgb(.97,.95,.95);const np=()=>{pg=doc.addPage([W,H]);y=800};
+  const T=(t,x,sz=9,f=F,col=blk)=>pg.drawText(fcTx(t),{x,y,size:sz,font:f,color:col});const rs=v=>'Rs. '+(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  if(logo){const d=logo.scale(Math.min(110/logo.width,46/logo.height));pg.drawImage(logo,{x:Mg,y:y-30,width:d.width,height:d.height})}
+  pg.drawText(fcTx(db.org&&db.org.name||'BIOMOTOR'),{x:Mg+125,y:y-6,size:13,font:B,color:blk});pg.drawText('3D Motion Lab - usage bill',{x:Mg+125,y:y-22,size:9,font:F,color:grey});y-=44;pg.drawRectangle({x:Mg,y,width:W-2*Mg,height:2.5,color:red});y-=26;
+  T('USAGE BILL',Mg,16,B,red);y-=20;const [yy,mm]=M.mk.split('-');T('Bill to: '+who.name+(who.role?'  |  '+who.role:'')+(who.email?'  |  '+who.email:''),Mg,10,B);y-=15;
+  T('Period: '+new Date(+yy,+mm-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})+'   |   Bill no. MB-'+M.mk.replace('-','')+'-'+String(Math.abs([...key].reduce((a,ch)=>a*31+ch.charCodeAt(0)|0,7))%10000).padStart(4,'0')+'   |   Date '+fmtDate(today()),Mg,9,F,grey);y-=24;
+  const cx=[Mg,Mg+70,Mg+200,Mg+265,Mg+330,Mg+400,Mg+455];const hdr=()=>{pg.drawRectangle({x:Mg,y:y-6,width:W-2*Mg,height:18,color:red});['Date','User / athlete','Item','Video min','Time min','Rate/h','Amount'].forEach((t,i)=>pg.drawText(t,{x:cx[i]+5,y,size:8.5,font:B,color:rgb(1,1,1)}));y-=20};hdr();
+  const lines=[...U.map(u=>{const a=byId('athletes',u.aid);return [u.ts,fmtDate(u.date),(isOrg?u.uname+' / ':'')+(a?a.name:'-'),u.mode==='storage'?'Storage '+(+u.mb||0).toFixed(1)+' MB':u.mode==='device'?'Device':'Online '+u.mode.toUpperCase(),u.mode==='storage'?'-':(u.videoSec/60).toFixed(1),u.mode==='storage'?'-':(u.procSec/60).toFixed(1),['device','storage'].includes(u.mode)?'-':rs(u.rate),rs(u.amount)]}),
+   ...S.map(s=>[s.start,fmtDate(new Date(s.start).toISOString().slice(0,10)),(isOrg?s.by+' / ':'')+'-',(s.label||mcName(s.mode))+' ON','-',(((s.end||Date.now())-s.start)/60000).toFixed(1),rs(s.rate),rs(mcSessCost(s)*(1+(+c.markup||0)/100))])].sort((a,b)=>a[0]-b[0]);
+  lines.forEach((ln,i)=>{if(y<90){np();hdr()}if(i%2)pg.drawRectangle({x:Mg,y:y-5,width:W-2*Mg,height:15,color:soft});ln.slice(1).forEach((t,k)=>pg.drawText(fcTx(String(t)).slice(0,k===1?26:22),{x:cx[k]+5,y,size:8.3,font:F,color:blk}));y-=15});
+  const sub=U.reduce((a,u)=>a+(+u.amount||0),0)+S.reduce((a,s)=>a+mcSessCost(s)*(1+(+c.markup||0)/100),0),g=sub*gstP/100;y-=10;if(y<140)np();
+  [['Subtotal',rs(sub)],['GST '+gstP+'%',rs(g)],['TOTAL',rs(sub+g)]].forEach(([l,v],i)=>{T(l,Mg+330,i===2?11:9.5,i===2?B:F,i===2?red:blk);T(v,Mg+455,i===2?11:9.5,i===2?B:F,i===2?red:blk);y-=16});
+  if(!isOrg&&acc.uid){y-=4;T('Advance deposit (verified): '+rs(mcDeposited(acc.uid))+'   |   Balance after all charges: '+rs(mcBalance(acc.uid)),Mg,9,B,blk);y-=14}y-=6;
+  T(`Charges = time x server rate x (1 + ${+c.markup||0}% markup)${+c.fee?' + Rs. '+(+c.fee)+' per server analysis':''}. Processing on your own device is free.`,Mg,8,F,grey);y-=12;
+  doc.getPages().forEach((p2,i,all)=>p2.drawText(fcTx(`${db.org&&db.org.name||'BIOMOTOR'}  |  3D Motion Lab usage bill  |  page ${i+1}/${all.length}`),{x:Mg,y:28,size:7.5,font:F,color:grey}));
+  const bytes=await doc.save();await fcDownload(bytes,('3D-Motion-Bill_'+who.name+'_'+M.mk).replace(/[^\w.-]+/g,'_')+'.pdf');toast('Bill ready')}catch(e){console.error(e);toast('Bill failed: '+(e.message||e))}}
+try{const g=NAV.find(x=>x[0]==='3D MOTION LAB');/* Results, Processing & Access and GPU & Billing are tabs inside 3D Motion Lab, not sidebar entries */
+ TITLES['motion-billing']='GPU & Billing';TITLES['motion-access']='Processing & Access';if(!OWNER_PAGES.includes('motion-billing'))OWNER_PAGES.push('motion-billing')}catch(e){}
+/* owner bell: deposits waiting */
+try{const _ne=notifExtra;notifExtra=function(){const it=_ne.apply(this,arguments)||[];try{const me=authUser();if(me&&me.owner){const n=Object.values(db.motionAccess||{}).reduce((s,a)=>s+a.deposits.filter(d=>d.status==='pending').length,0);if(n)it.push({u:1,txt:`💳 ${n} 3D Motion Lab deposit(s) waiting for your approval`,go:'motion-billing'})}
+   if(me&&me.owner){const o=mcOwnerState();if(o.lim>0&&o.pct>=.8)it.push({u:1,txt:o.pct>=1?`⛔ NVIDIA budget used up this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`:`⚠️ NVIDIA budget ${Math.round(o.pct*100)}% used this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`,go:'motion-billing'});
+     Object.values(db.motionAccess||{}).forEach(a=>{const st=mcUserState(a.uid,a.role);if(st.lim>0&&st.pct>=.8)it.push({u:1,txt:`${st.pct>=1?'⛔':'⚠️'} ${a.name||'A coach'} used ${Math.round(st.pct*100)}% of the monthly 3D Motion Lab limit (${mcINR(st.spent)} of ${mcINR(st.lim)})`,go:'motion-billing'})})}
+   else if(me){const st=mcUserState(mcUid(me),me.role),a=(db.motionAccess||{})[mcUid(me)];if(a&&a.status==='granted'&&st.lim>0&&st.pct>=.8)it.push({u:1,txt:st.pct>=1?`⛔ Your monthly 3D Motion Lab limit is reached (${mcINR(st.lim)})`:`⚠️ You used ${Math.round(st.pct*100)}% of your monthly 3D Motion Lab limit`,go:'motion-access'})}}catch(e){}return it}}catch(e){}
+/* keep the lab (and a video being processed) alive when the platform re-renders for sync or timers */
+/* phone join links (?motioncam=CODE): after sign-in, open the lab once so the phone lands on "Join as camera" */
+try{const qs=new URLSearchParams(location.search),q=qs.get('motioncam')||qs.get('monocam');if(q)MOTION.join=q.toUpperCase().slice(0,6)}catch(e){}
+/* renamed from "Monocular Lab": old saved-data keys and old page links move to the new names */
+var MOTION_OLD_HASH={'#monocular-lab':'#motion-lab','#monocular-results':'#motion-results','#monocular-access':'#motion-access','#monocular-compute':'#motion-billing','#monocular-guide':'#motion-guide','#my-monocular':'#my-motion'};
+function motionMigrate(){try{let ch=false;for(const k of ['Log','Usage','Access','Compute','Prefs']){const o='mono'+k,n='motion'+k;if(db&&db[o]!==undefined){if(db[n]===undefined||(Array.isArray(db[n])&&!db[n].length)||(!Array.isArray(db[n])&&typeof db[n]==='object'&&db[n]&&!Object.keys(db[n]).length))db[n]=db[o];delete db[o];ch=true}}
+  const nh=MOTION_OLD_HASH[location.hash];if(nh)history.replaceState(null,'',location.pathname+location.search+nh);if(ch)save()}catch(e){}}
+motionMigrate();
+{const _r=render;render=function(){motionMigrate();return _r.apply(this,arguments)}}
+{const _r=render;render=function(){if(MOTION.join&&!MOTION.joined){let me=null;try{me=authUser()}catch(e){}if(me&&!(typeof portalUser==='function'&&portalUser(me))){MOTION.joined=true;if(location.hash!=='#motion-lab'){location.hash='#motion-lab';return}}}
+ if(!MOTION.force&&location.hash==='#motion-lab'&&document.getElementById('motionFrame')&&authUser()){try{drawNav('motion-lab')}catch(e){}return}MOTION.force=0;_r()}}
+
 /* ============ BIOMOTOR PULSE DESIGN (own icon set, sidebar, labels) ============ */
 var SKI={
  home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -5530,6 +5889,7 @@ var SKI={
  program:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>'};
 var SKMAP={dashboard:'home',communication:'chat',athletes:'users',weighins:'scale',teams:'team',programs:'clip',periodisation:'wave','workout-review':'check','live-lift':'bar','live-vbt':'gauge','speed-log':'bolt',calendar:'cal',testing:'flask','video-jump':'video','testing-library':'book','athlete-goals':'target','fitness-consultation':'steth','sports-tests':'medal','import-data':'upload','team-analytics':'chart','weekly-summary':'doc',recruiting:'star',events:'ticket',organization:'build','coaches-users':'ucog',onboarding:'rocket',facility:'pin',branding:'brush','app-settings':'gear',subscription:'card',payments:'rupee',beta:'beta','my-profile':'user',help:'help','my-portal':'home','my-reports':'reports','my-program':'program','my-team':'medal'};
 var SKGRP={TODAY:'Home',ATHLETES:'Roster',TRAIN:'Training',TEST:'Testing & assessment',INSIGHTS:'Analytics',ADMIN:'Organisation','MY BIOMOTOR':'My BIOMOTOR',HOME:'Home','MY TRAINING':'My training','MY PROGRESS':'My progress',ACCOUNT:'Account'};
+SKI.skel='<circle cx="12" cy="4.5" r="2"/><path d="M12 7v6M8 9.5l4 1.5 4-1.5M12 13l-3 7.5M12 13l3 7.5"/><circle cx="9.6" cy="16.6" r=".9"/><circle cx="14.4" cy="16.6" r=".9"/>';SKMAP['motion-lab']='skel';SKMAP['motion-results']='reports';SKMAP['my-motion']='skel';SKMAP['motion-billing']='card';SKMAP['motion-access']='gear';SKGRP['3D MOTION LAB']='3D Motion Lab';TITLES['motion-lab']='3D Motion Lab';
 const skIco=k=>`<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${SKI[SKMAP[k]||k]||SKI.doc}</svg></span>`;
 drawNav=function(cur){const me=authUser();const el=document.getElementById('nav');
  el.innerHTML=axNav(me).map(([g,items])=>`<div class="grp">${esc(SKGRP[g]||g)}</div>`+items.map(([k,l])=>`<a href="#${k}" class="${k===cur?'on':''}" title="${esc(l)}">${skIco(k)}<span>${esc(l)}</span></a>`).join('')).join('');
@@ -9346,3 +9706,174 @@ function xpPdfCase(cid) { const c = xpCase(cid), f = xpF(c.fid), T = { c: cid },
   try { SKMAP.expx = 'clin'; SKGRP['EX.PX CLINICAL'] = 'EX.PX Clinical'; } catch (e) {} })();
 
 skBoot();
+
+/* ---- 3D Motion Lab: Setup Guide tab (camera count, placement, settings, recording, quality check) ---- */
+function motionGuideSvg(){const ink='var(--text)',q='var(--muted)',g='var(--line)',c1='var(--blue,#4fb3e8)',c2='var(--accent,#e2342f)',c3='#18a957';
+  const ph=(x,y,c)=>`<rect x="${x-11}" y="${y-17}" width="22" height="34" rx="5" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="2"/>`;
+  const sl=(x,y)=>`<line x1="${x+(380-x)*.12}" y1="${y+(264-y)*.12}" x2="${x+(380-x)*.82}" y2="${y+(264-y)*.82}" stroke="${g}"/>`;
+  const P=[[260,144,c1],[500,144,c1],[550,264,c2],[500,384,c3],[260,384,c3]];
+  return `<svg viewBox="0 0 760 560" role="img" aria-label="Phone positions, top view" style="width:100%;max-width:760px;height:auto;font-family:inherit" font-size="13">
+<defs><marker id="mg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${q}"/></marker></defs>
+<text x="24" y="30" font-size="15" font-weight="600" fill="${ink}">Three phones around the athlete give full 3D: two front corners plus one side</text>
+<text x="24" y="50" font-size="11.5" fill="${q}">Top view · the athlete faces up · every phone the same distance, lens at hip height</text>
+<circle cx="380" cy="264" r="170" fill="none" stroke="${g}" stroke-width="1.25" stroke-dasharray="6 6"/>
+<text x="380" y="456" text-anchor="middle" font-size="11.5" fill="${q}">3–4 m from the athlete (4–5 m for running and cutting)</text>
+${P.map(([x,y])=>sl(x,y)).join('')}
+<path d="M362 264H260V162" fill="none" stroke="${q}" stroke-dasharray="3 4"/>
+<text x="318" y="254" text-anchor="middle" font-size="11.5" fill="${q}">2.5 m to the side</text>
+<text x="252" y="214" text-anchor="end" font-size="11.5" fill="${q}">then 2.5 m forward = 45°</text>
+<circle cx="380" cy="264" r="16" fill="${ink}" fill-opacity=".12" stroke="${ink}" stroke-width="1.25"/>
+<path d="M380 244V200" stroke="${q}" stroke-width="1.25" marker-end="url(#mg-arrow)"/>
+<text x="380" y="300" text-anchor="middle" font-weight="600" fill="${ink}">Athlete</text>
+<text x="372" y="222" text-anchor="end" font-size="11.5" fill="${q}">faces this way</text>
+${P.map(([x,y,c])=>ph(x,y,c)).join('')}
+<text x="236" y="140" text-anchor="end" font-weight="600" fill="${ink}">Camera 1</text><text x="236" y="156" text-anchor="end" font-size="11.5" fill="${q}">front-left 45° · 2–4 phones</text>
+<text x="524" y="140" font-weight="600" fill="${ink}">Camera 2</text><text x="524" y="156" font-size="11.5" fill="${q}">front-right 45° · 1–4 phones</text>
+<text x="574" y="260" font-weight="600" fill="${ink}">Camera 3 (3 phones)</text><text x="574" y="276" font-size="11.5" fill="${q}">side 90°, test-leg side</text>
+<text x="524" y="380" font-weight="600" fill="${ink}">Camera 4 (4 phones)</text><text x="524" y="396" font-size="11.5" fill="${q}">back-right 135°</text>
+<text x="236" y="380" text-anchor="end" font-weight="600" fill="${ink}">Camera 3 (4 phones)</text><text x="236" y="396" text-anchor="end" font-size="11.5" fill="${q}">back-left 135°</text>
+<rect x="24" y="486" width="14" height="14" rx="3" fill="${c1}" fill-opacity=".18" stroke="${c1}" stroke-width="2"/><text x="46" y="497" font-size="11.5" fill="${ink}">Front corners: used in every setup (1 phone = the Camera 2 spot only)</text>
+<rect x="24" y="510" width="14" height="14" rx="3" fill="${c2}" fill-opacity=".18" stroke="${c2}" stroke-width="2"/><text x="46" y="521" font-size="11.5" fill="${ink}">3 phones: add the side camera on the leg you test most</text>
+<rect x="24" y="534" width="14" height="14" rx="3" fill="${c3}" fill-opacity=".18" stroke="${c3}" stroke-width="2"/><text x="46" y="545" font-size="11.5" fill="${ink}">4 phones: two back corners instead of the side camera</text></svg>`}
+/* ---- Setup Guide illustrations (drawn in code, BIOMOTOR colours; no photos, no copyright issues) ---- */
+var GI=(()=>{const A='var(--accent,#e2342f)',B='var(--blue,#2f7fd1)',K='var(--text,#10223a)',M='var(--muted,#6b7c93)',L='var(--line,#d5dee8)',G='#18a957',R='#e5322d',Y='#f2b705',S='#0f1b2d';
+  const sv=(b,vb='0 0 220 150')=>`<svg viewBox="${vb}" class="gimg" role="img" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" font-family="Inter,Arial,sans-serif">${b}</svg>`;
+  const t=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.s||10}" font-weight="${o.w||600}" fill="${o.c||M}" stroke="none">${s}</text>`;
+  const ground=(y,x0=10,x1=210)=>`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${L}" stroke-width="2"/>`;
+  /* stick person, feet at (x,y), height h; side squat or front standing */
+  const person=(x,y,h,o={})=>{const c=o.c||K,w=o.w||3,hr=h*.075;
+    if(o.pose==='squat'){const hip=[x-h*.16,y-h*.34],kn=[x+h*.1,y-h*.25],sh=[x-h*.02,y-h*.7],hd=[x+h*.04,y-h*.8];
+      return `<g stroke="${c}" stroke-width="${w}"><circle cx="${hd[0]}" cy="${hd[1]}" r="${hr}" fill="${o.fill||'none'}"/><path d="M${sh[0]} ${sh[1]}L${hip[0]} ${hip[1]}L${kn[0]} ${kn[1]}L${x} ${y}"/><path d="M${sh[0]} ${sh[1]+3}L${x+h*.28} ${sh[1]+6}"/></g>`}
+    const hy=y-h+hr,sh=y-h*.8,hip=y-h*.47,dx=h*.17,lx=h*.08;
+    return `<g stroke="${c}" stroke-width="${w}"><circle cx="${x}" cy="${hy}" r="${hr}" fill="${o.fill||'none'}"/><path d="M${x} ${hy+hr}L${x} ${hip}"/><path d="M${x} ${sh}L${x-dx} ${y-h*.5}M${x} ${sh}L${x+dx} ${y-h*.5}"/><path d="M${x} ${hip}L${x-lx} ${y}M${x} ${hip}L${x+lx} ${y}"/>${o.loose?`<path d="M${x-h*.12} ${sh}L${x-h*.2} ${y-h*.22}L${x+h*.2} ${y-h*.22}L${x+h*.12} ${sh}Z" fill="${M}" fill-opacity=".35" stroke="${M}" stroke-width="1.5"/>`:''}</g>`};
+  const phone=(x,y,w,h,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w,h)*.14}" fill="${o.fill||S}" stroke="${o.c||K}" stroke-width="2"/>${o.lens!==false?`<circle cx="${x+w*.22}" cy="${y+h*.1}" r="${Math.max(1.6,w*.05)}" fill="${M}" stroke="none"/>`:''}`;
+  const tripod=(x,y,h,o={})=>{const top=y-h;return `<g stroke="${o.c||M}" stroke-width="2.4"><path d="M${x} ${top+10}L${x-h*.32} ${y}M${x} ${top+10}L${x+h*.32} ${y}M${x} ${top+10}L${x} ${y}"/><path d="M${x-5} ${top+6}H${x+5}"/></g>`};
+  const ok=(x,y,good)=>`<circle cx="${x}" cy="${y}" r="10" fill="${good?G:R}" stroke="none"/>${good?`<path d="M${x-4.5} ${y}l3.2 3.4l6-7" stroke="#fff" stroke-width="2.4"/>`:`<path d="M${x-4} ${y-4}l8 8M${x+4} ${y-4}l-8 8" stroke="#fff" stroke-width="2.4"/>`}`;
+  const arrow=(x1,y1,x2,y2,c=M)=>{const a=Math.atan2(y2-y1,x2-x1),hx=x2-7*Math.cos(a-.45),hy=y2-7*Math.sin(a-.45),gx=x2-7*Math.cos(a+.45),gy=y2-7*Math.sin(a+.45);return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${c}" stroke-width="1.8"/><path d="M${hx} ${hy}L${x2} ${y2}L${gx} ${gy}" stroke="${c}" stroke-width="1.8"/>`};
+  const dim=(x1,y1,x2,y2,s,c=M,off=-6)=>`${arrow((x1+x2)/2,(y1+y2)/2,x1,y1,c)}${arrow((x1+x2)/2,(y1+y2)/2,x2,y2,c)}${t((x1+x2)/2+(y1===y2?0:off*2),(y1+y2)/2+(y1===y2?off:3),s,{c,s:10,w:700})}`;
+  const floorX=(cx,cy,c=A)=>`<path d="M${cx-60} ${cy+22}L${cx-30} ${cy-22}H${cx+60}L${cx+30} ${cy+22}Z" fill="${L}" fill-opacity=".35" stroke="${L}"/><path d="M${cx-16} ${cy-10}L${cx+16} ${cy+10}M${cx+16} ${cy-10}L${cx-16} ${cy+10}" stroke="${c}" stroke-width="7"/>`;
+  const two=(a,b,ga=true,gb=false)=>sv(`<g>${a}</g>${ok(20,18,ga)}<line x1="110" y1="14" x2="110" y2="138" stroke="${L}" stroke-width="1.5" stroke-dasharray="4 4"/><g>${b}</g>${ok(130,18,gb)}`);
+  const art={
+   phones:()=>sv(`${phone(52,22,48,92)}${phone(118,32,44,84)}${t(110,132,'2–4 phones · 60 fps',{c:K,s:11})}<circle cx="64" cy="31" r="3" fill="${A}" stroke="none"/>`),
+   tripod:()=>sv(`${tripod(110,132,110)}${phone(98,8,24,40)}<rect x="94" y="22" width="32" height="8" rx="3" fill="${M}" stroke="none"/>${dim(160,22,160,132,'≥ 1.5 m',M,10)}${t(110,145,'tripod + phone clamp',{s:9})}`),
+   tape:()=>sv(`<rect x="30" y="52" width="58" height="58" rx="14" fill="${Y}" stroke="${K}" stroke-width="2"/><circle cx="59" cy="81" r="12" fill="${S}" stroke="none"/><rect x="88" y="96" width="112" height="12" fill="${Y}" fill-opacity=".55" stroke="${K}" stroke-width="1.5"/>${[0,1,2,3,4,5,6,7,8,9,10].map(i=>`<line x1="${92+i*10}" y1="96" x2="${92+i*10}" y2="${i%5?101:104}" stroke="${K}" stroke-width="1.2"/>`).join('')}${t(146,126,'tape measure · 5 m or more',{s:10})}`),
+   floortape:()=>sv(`${floorX(110,78)}${arrow(110,64,110,34,A)}${t(124,42,'faces this way',{a:'start',s:9,c:A})}<circle cx="178" cy="114" r="18" fill="${A}" fill-opacity=".85" stroke="${K}" stroke-width="2"/><circle cx="178" cy="114" r="8" fill="#fff" stroke="${K}" stroke-width="1.5"/><path d="M178 132L140 140" stroke="${A}" stroke-width="5"/>${t(60,136,'floor tape: X + direction',{s:10,c:K})}`),
+   power:()=>sv(`<rect x="38" y="48" width="70" height="44" rx="8" fill="${S}" stroke="${K}" stroke-width="2"/><path d="M76 56L64 72H76L68 86" stroke="${Y}" stroke-width="3" fill="none"/><path d="M108 70C130 70 128 98 150 98" stroke="${K}" stroke-width="2.2"/>${phone(150,62,30,56)}${t(110,138,'power bank for long sessions',{s:10})}`),
+   wifi:()=>sv(`${[30,22,14].map(r=>`<path d="M${80-r} ${70-r*.2}A${r} ${r} 0 0 1 ${80+r} ${70-r*.2}" stroke="${B}" stroke-width="3.2"/>`).join('')}<circle cx="80" cy="72" r="3.5" fill="${B}" stroke="none"/>${phone(130,24,46,90)}<rect x="136" y="56" width="34" height="14" rx="4" fill="${G}" stroke="none"/>${t(153,66,'✓ signed in',{s:6.5,c:'#fff'})}${t(70,108,'Wi-Fi or',{s:9.5})}${t(70,120,'mobile data',{s:9.5})}${t(153,132,'BIOMOTOR login',{s:9})}`),
+   laptop:()=>sv(`<rect x="40" y="22" width="140" height="86" rx="6" fill="${S}" stroke="${K}" stroke-width="2"/><path d="M24 116H196L186 108H34Z" fill="${L}" stroke="${K}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${52+i*42}" y="36" width="36" height="26" rx="4" fill="none" stroke="${G}" stroke-width="2"/>`+t(70+i*42,52,'CAM '+(i+1),{s:7,c:'#cfe9d6'})).join('')}${person(110,100,28,{c:'#e8eef5',w:2})}${t(110,138,'laptop / tablet = main screen',{s:10})}`),
+   clothes:()=>two(`${person(58,128,92)}${t(58,146,'tight, plain',{s:9})}`,`${person(168,128,92,{loose:true})}${t(168,146,'loose / long',{s:9})}`),
+   lens:()=>sv(`${phone(60,10,100,128,{lens:false})}${person(110,98,52,{c:'#e8eef5',w:2.4})}<rect x="72" y="108" width="76" height="20" rx="10" fill="#000" fill-opacity=".55" stroke="none"/>${t(88,122,'.5',{s:10,c:'#9aa5b1'})}<circle cx="110" cy="118" r="9" fill="${Y}" stroke="none"/>${t(110,122,'1×',{s:9,c:'#111',w:800})}${t(132,122,'2',{s:10,c:'#9aa5b1'})}${t(186,60,'use',{s:10,c:K})}${t(186,74,'1×',{s:16,c:A,w:800})}`),
+   fps:()=>sv(`<rect x="30" y="20" width="160" height="110" rx="10" fill="#fff" stroke="${L}" stroke-width="2"/>${t(44,40,'Record video',{a:'start',s:11,c:K,w:700})}${['1080p HD at 30 fps','1080p HD at 60 fps','4K at 30 fps'].map((r,i)=>`<line x1="40" y1="${52+i*24}" x2="180" y2="${52+i*24}" stroke="${L}"/>`+t(46,68+i*24,r,{a:'start',s:10,c:i===1?K:M,w:i===1?700:500})+(i===1?`<path d="M168 ${61+i*24}l4 4l8-9" stroke="${B}" stroke-width="2.6"/>`:'')).join('')}${t(110,144,'60 fps · 120 fps for jumps',{s:9})}`),
+   aelock:()=>sv(`${phone(55,8,110,134,{lens:false})}${person(110,118,74,{c:'#e8eef5',w:2.4})}<rect x="84" y="40" width="52" height="56" fill="none" stroke="${Y}" stroke-width="2"/><rect x="74" y="16" width="72" height="14" rx="3" fill="${Y}" stroke="none"/>${t(110,26,'AE/AF LOCK',{s:8,c:'#111',w:800})}<circle cx="150" cy="88" r="11" fill="#fff" fill-opacity=".35" stroke="#fff" stroke-width="2"/>${t(190,86,'tap &',{s:9,c:K})}${t(190,98,'hold',{s:9,c:K})}`),
+   height:()=>sv(`${ground(128)}${person(52,128,96)}${tripod(168,128,60)}${phone(160,58,16,26)}<path d="M160 76H60" stroke="${A}" stroke-width="1.6" stroke-dasharray="5 4"/>${t(70,94,'lens at hip',{a:'start',s:9,c:A})}${t(70,106,'height ≈ 1 m',{a:'start',s:9,c:A})}${dim(52,140,168,140,'3–4 m',M,-4)}`),
+   frame:()=>sv(`${phone(62,6,96,138,{lens:false})}${person(110,116,78,{c:'#e8eef5',w:2.6})}<rect x="72" y="22" width="76" height="108" fill="none" stroke="${G}" stroke-width="1.6" stroke-dasharray="5 4"/>${dim(170,22,170,38,'0.5 m',G,9)}${dim(170,116,170,130,'0.5 m',G,9)}${t(36,74,'whole',{s:9,c:K})}${t(36,86,'body',{s:9,c:K})}`),
+   light:()=>two(`<circle cx="30" cy="40" r="10" fill="${Y}" stroke="none"/>${[0,1,2].map(i=>`<path d="M42 ${38+i*8}L70 ${42+i*14}" stroke="${Y}" stroke-width="1.6"/>`).join('')}${person(78,128,84,{c:K})}${t(55,146,'light from the front',{s:9})}`,`<rect x="140" y="34" width="54" height="72" fill="${Y}" fill-opacity=".9" stroke="none"/>${person(168,128,84,{c:'#000',w:4,fill:'#000'})}${t(168,146,'window behind',{s:9})}`),
+   background:()=>two(`<rect x="12" y="30" width="88" height="98" fill="${L}" fill-opacity=".45" stroke="none"/>${person(56,128,84)}${t(56,146,'plain wall',{s:9})}`,`<rect x="122" y="30" width="34" height="90" fill="#cfe4f5" stroke="${M}"/>${person(139,118,60,{c:M,w:2})}${person(184,128,84)}${t(166,146,'mirror / other people',{s:9})}`),
+   dnd:()=>sv(`<circle cx="70" cy="66" r="34" fill="${S}" stroke="none"/><path d="M80 44A26 26 0 1 0 92 84A20 20 0 0 1 80 44Z" fill="${Y}" stroke="none"/>${t(70,116,'Do Not Disturb',{s:9.5,c:K})}${t(70,128,'ON',{s:9.5,c:G,w:800})}<circle cx="156" cy="66" r="32" fill="#fff" stroke="${K}" stroke-width="2.4"/><path d="M156 66V46M156 66L170 74" stroke="${K}" stroke-width="2.6"/>${t(156,116,'Automatic time',{s:9.5,c:K})}${t(156,128,'ON',{s:9.5,c:G,w:800})}`),
+   files:()=>two(`<rect x="18" y="34" width="76" height="62" rx="8" fill="#fff" stroke="${K}" stroke-width="2"/>${[0,1,2,3].map(i=>`<rect x="${24+(i%2)*36}" y="${40+Math.floor(i/2)*28}" width="30" height="22" rx="3" fill="${B}" fill-opacity="${.3+i*.15}" stroke="none"/>`).join('')}${t(56,116,'original video',{s:9,c:K})}${t(56,128,'(camera roll)',{s:9})}`,`<path d="M132 40H200V86H158L144 98V86H132Z" fill="${G}" fill-opacity=".25" stroke="${K}" stroke-width="2"/>${t(166,68,'video',{s:9,c:K})}${t(166,116,'copy from a chat app',{s:9,c:K})}${t(166,128,'(lens data removed)',{s:9})}`),
+   measure:()=>sv(`<circle cx="50" cy="118" r="7" fill="${A}" stroke="none"/>${t(50,138,'X',{s:10,c:A,w:800})}<path d="M50 118H150" stroke="${M}" stroke-width="2" stroke-dasharray="6 4"/><path d="M150 118V28" stroke="${M}" stroke-width="2" stroke-dasharray="6 4"/><path d="M50 118L150 28" stroke="${A}" stroke-width="2.4"/>${phone(142,10,16,26)}${t(100,134,'2.5 m to the side',{s:9.5,c:K})}${t(158,76,'2.5 m',{a:'start',s:9.5,c:K})}${t(158,88,'forward',{a:'start',s:9.5,c:K})}${t(84,66,'3.5 m',{s:10,c:A,w:800})}${t(76,106,'45°',{s:10,c:A,w:800})}`),
+   athlete:()=>sv(`<rect x="34" y="24" width="152" height="100" rx="10" fill="#fff" stroke="${L}" stroke-width="2"/><circle cx="66" cy="56" r="16" fill="${B}" fill-opacity=".25" stroke="none"/>${t(92,52,'Rohan Patil',{a:'start',s:11,c:K,w:700})}${t(92,66,'Football · U19',{a:'start',s:9})}<line x1="46" y1="84" x2="174" y2="84" stroke="${L}"/>${t(50,102,'Height',{a:'start',s:9})}${t(50,116,'178 cm',{a:'start',s:12,c:A,w:800})}${t(120,102,'Body mass',{a:'start',s:9})}${t(120,116,'72 kg',{a:'start',s:12,c:K,w:800})}`),
+   recall:()=>sv(`${[0,1,2].map(i=>phone(26+i*62,22,46,86)+`<circle cx="${49+i*62}" cy="94" r="7" fill="${R}" stroke="#fff" stroke-width="2"/>`+t(49+i*62,60,'CAM '+(i+1),{s:9,c:'#e8eef5'})).join('')}${t(110,134,'start recording on every phone',{s:10,c:K})}`),
+   still:()=>sv(`${ground(128)}${person(80,128,98)}<circle cx="158" cy="66" r="26" fill="none" stroke="${A}" stroke-width="4"/><path d="M158 40A26 26 0 0 1 182 76" stroke="${L}" stroke-width="4"/>${t(158,72,'2 s',{s:16,c:A,w:800})}${t(110,146,'stand still on the X',{s:10,c:K})}`),
+   move:()=>sv(`${ground(120)}${person(40,120,80)}${arrow(64,80,82,80)}${person(112,120,80,{pose:'squat'})}${arrow(144,80,162,80)}${person(186,120,80)}${t(110,140,'3–5 reps · or 3 jumps, 3 s apart',{s:10,c:K})}`),
+   stop:()=>sv(`${ground(128)}${person(70,128,98)}${[0,1,2].map(i=>`<rect x="${128+i*26}" y="56" width="18" height="18" rx="3" fill="${R}" stroke="none"/>`).join('')}${t(162,92,'stop all phones',{s:9.5,c:K})}${t(110,146,'2 s still, then stop',{s:10,c:K})}`),
+   upload:()=>sv(`<rect x="30" y="16" width="160" height="118" rx="10" fill="#fff" stroke="${L}" stroke-width="2"/>${t(44,34,'Choose video',{a:'start',s:11,c:K,w:700})}${['CAM1_front-left.mov','CAM2_front-right.mov','CAM3_side.mov'].map((f,i)=>`<rect x="42" y="${44+i*26}" width="136" height="20" rx="5" fill="${B}" fill-opacity=".12" stroke="none"/><rect x="48" y="${49+i*26}" width="10" height="10" rx="2" fill="${B}" stroke="none"/><path d="M50 ${54+i*26}l2.5 2.5l4-5" stroke="#fff" stroke-width="1.6"/>`+t(64,58+i*26,f,{a:'start',s:8.5,c:K})).join('')}${t(110,126,'select all videos of one trial',{s:9})}`),
+   qr:()=>sv(`<rect x="22" y="22" width="110" height="74" rx="6" fill="${S}" stroke="${K}" stroke-width="2"/><path d="M10 104H144L134 96H20Z" fill="${L}" stroke="${K}" stroke-width="2"/><rect x="60" y="32" width="36" height="36" fill="#fff" stroke="none"/>${[[62,34],[84,34],[62,56],[74,46],[86,58],[70,40]].map(([x,y])=>`<rect x="${x}" y="${y}" width="8" height="8" fill="#111" stroke="none"/>`).join('')}${t(78,84,'K7Q2PX',{s:10,c:'#fff',w:800})}${phone(158,30,40,74)}<rect x="164" y="48" width="28" height="28" fill="none" stroke="${Y}" stroke-width="2"/>${t(110,134,'scan the QR code with each phone',{s:10,c:K})}`),
+   green:()=>sv(`${[0,1,2].map(i=>`<rect x="${18+i*64}" y="40" width="56" height="50" rx="8" fill="${G}" fill-opacity=".12" stroke="${G}" stroke-width="2"/>`+t(46+i*64,62,'Camera '+(i+1),{s:9,c:K,w:700})+t(46+i*64,78,'30 fps',{s:9,c:G})).join('')}${t(110,124,'every camera box turns green',{s:10,c:K})}`),
+   recstop:()=>sv(`<rect x="30" y="50" width="70" height="34" rx="9" fill="${A}" stroke="none"/>${t(65,72,'● Record',{s:12,c:'#fff',w:800})}${arrow(104,67,118,67)}<rect x="122" y="50" width="78" height="34" rx="9" fill="#fff" stroke="${L}" stroke-width="2"/>${t(161,72,'■ Stop & analyse',{s:9.5,c:K,w:800})}${t(110,118,'record → movement → stop',{s:10,c:K})}`),
+   close:()=>two(`${person(55,92,40,{w:2})}${phone(42,104,10,16)}${phone(55,104,10,16)}${t(55,140,'phones side by side',{s:9})}`,`${person(165,80,40,{w:2})}${phone(122,104,10,16)}${phone(198,104,10,16)}<path d="M127 104L165 72L203 104" stroke="${L}" stroke-dasharray="4 4"/>${t(165,140,'45–90° apart',{s:9})}`,false,true),
+   hand:()=>two(`${phone(34,34,40,70)}<path d="M28 112C40 96 52 104 74 96L80 114C60 122 40 124 28 112Z" fill="#e8c4a0" stroke="${K}" stroke-width="1.5"/><path d="M80 40c4-3 7 3 11 0M80 56c4-3 7 3 11 0" stroke="${M}" stroke-width="1.5"/>${t(56,140,'held in the hand',{s:9})}`,`${tripod(165,132,80)}${phone(152,46,26,40)}${t(165,146,'on a tripod',{s:9})}`,false,true),
+   cutoff:()=>two(`${phone(24,18,64,104,{lens:false})}${person(56,140,104,{c:'#e8eef5',w:2})}<rect x="24" y="122" width="64" height="26" fill="var(--card,#fff)" stroke="none"/>${t(56,144,'feet cut off',{s:9})}`,`${phone(134,18,64,104,{lens:false})}${person(166,108,72,{c:'#e8eef5',w:2})}${t(166,144,'space above and below',{s:9})}`,false,true),
+   wide:()=>two(`<rect x="22" y="30" width="72" height="20" rx="10" fill="#000" fill-opacity=".7" stroke="none"/><circle cx="40" cy="40" r="9" fill="${Y}" stroke="none"/>${t(40,44,'.5',{s:9,c:'#111',w:800})}${t(76,44,'1×',{s:10,c:'#9aa5b1'})}${t(58,82,'ultra-wide',{s:10,c:K})}${t(58,96,'bends the body',{s:9})}`,`${tripod(150,124,60)}${phone(142,54,16,26)}${arrow(178,90,206,90,G)}${t(170,140,'stay on 1×, move back',{s:9})}`,false,true),
+   quality:()=>sv(`${[['84 · Good',G],['62 · Fair',Y],['41 · Poor',R]].map(([s,c],i)=>`<rect x="${16+i*66}" y="44" width="58" height="46" rx="8" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="2"/>`+t(45+i*66,66,s.split(' · ')[0],{s:15,c:K,w:800})+t(45+i*66,82,s.split(' · ')[1],{s:9,c})).join('')}${t(110,122,'data quality score in the lab',{s:10,c:K})}`)
+  };return art})();
+
+function gfig(a,n,d,step){return `<div class="gcard${step?' step':''}">${GI[a]?GI[a]():''}<b>${n}</b><p>${d}</p></div>`}
+function motionGuideBody(){const T=(h,rows)=>`<div class="tbl" style="overflow:auto"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const sec=(id,t,b)=>`<div class="card" id="mg-${id}"><h3 style="margin-top:0">${t}</h3>${b}</div>`;
+  return sec('count','1. How many phones',`<p>Use <b>3 phones</b> for testing athletes: the best balance of accuracy, cost and setup time. Use <b>2</b> as the minimum for reliable 3D, and <b>1</b> only for quick screening.</p>`+
+    T(['Phones','Use it for','What you get','Limits'],[
+      ['1','Quick screening, field checks, monitoring the same athlete over time','Joint angles, reps, jump height, GRF estimate','Depth is guessed from one view: angles can be off by 5–10°, knee adduction moment is experimental'],
+      ['2','Minimum for real 3D','Every joint seen from two angles and triangulated: much better depth, knee valgus and rotation','A limb hidden from one camera falls back to single view for those frames'],
+      ['<b>3 (recommended)</b>','Athlete testing: squat, jumps, landing, single-leg tests','Almost every joint triangulated all the time; one phone can be blocked without losing 3D','Needs 3 tripods and about 3 × 3 m of space'],
+      ['4 (maximum)','Running, cutting, turning, sport-specific movements','Full view all around the athlete','More setup time; more phones to charge']])+
+    `<p class="muted" style="margin-bottom:0">More than 4 phones adds very little, so the lab supports 1 to 4. Choose the number in <b>Lab → Live cameras</b>, or upload 1–4 videos of the same trial.</p>`)+
+  sec('where','2. Where to put each phone',`<p>Every phone <b>3–4 m from the athlete, lens at about 1 m (hip height)</b>, all at the same distance. Angles are measured around the athlete, with the athlete's front at 0°.</p><div style="overflow:auto">${motionGuideSvg()}</div>
+    <p><b>Easy 45° without a protractor:</b> from the athlete's X, measure 2.5 m to the side, then 2.5 m forward. That spot is 45° and 3.5 m away.</p>`+
+    T(['Setup','Camera 1','Camera 2','Camera 3','Camera 4'],[
+      ['1 phone','Front-right 45° (or front-left, on the leg you test)','—','—','—'],['2 phones','Front-left 45°','Front-right 45°','—','—'],
+      ['<b>3 phones</b>','Front-left 45°','Front-right 45°','Side 90°, test-leg side','—'],['4 phones','Front-left 45°','Front-right 45°','Back-left 135°','Back-right 135°']])+
+    `<p class="muted" style="margin-bottom:0">Keep the same number on each tripod every session (Camera 1 always front-left), so results from different days compare cleanly.</p>`)+
+  sec('activity','3. Setup by activity',T(['Activity','Phones','Where','Distance','Orientation','fps'],[
+      ['Squat, sit-to-stand, single-leg squat','2–3','Front-left 45°, front-right 45° (+ side 90° on the test leg)','3–3.5 m','Portrait','60'],
+      ['Countermovement / drop jump, landing','3','Front-left 45°, front-right 45°, side 90°','3.5–4 m','Portrait','120 if the phone can, else 60'],
+      ['Walking or running (straight line)','2–4','Both sides of the path at 90°, at the middle of the path; 4 phones = 2 per side, 2 m apart','4–5 m from the path','Landscape','60 (running: 120)'],
+      ['Cutting, change of direction, turns','4','Front-left 45°, front-right 45°, back-left 135°, back-right 135°','4–5 m','Landscape','120 if the phone can, else 60'],
+      ['Overhead, throwing, upper-body tests','2–3','Front-left 45°, front-right 45° (+ throwing-arm side 90°)','3–3.5 m','Portrait','60']])+
+    `<p class="muted" style="margin-bottom:0">Use 120 fps only in good light: dim light makes 120 fps videos dark and noisy.</p>`)+
+  sec('kit','4. Equipment checklist',`<p>Everything you need for one testing session. Tick it off before the athlete arrives.</p><div class="ggrid">${[
+      ['phones','Phones (1–4)','Any phone that records 60 fps (iPhone XR / 2019 Android or newer). The same model for all phones is best; mixed phones work.'],
+      ['tripod','Tripod + phone clamp (one per phone)','Reaches at least 1.5 m. A heavy or weighted tripod stays still on a gym floor.'],
+      ['tape','Tape measure (5 m or more)','To measure 3–4 m from the athlete and the 45° spots.'],
+      ['floortape','Floor tape','Mark the athlete\'s start spot with an X and an arrow for the direction they face. Also mark each tripod spot.'],
+      ['power','Power bank or extension cord','For live sessions longer than 20 minutes. Start with phones above 50%.'],
+      ['wifi','Internet + BIOMOTOR login','Live mode only: Wi-Fi or mobile data on every phone, each signed in.'],
+      ['laptop','Laptop or tablet','The main screen for live sessions: it shows every camera and the 3D model.'],
+      ['clothes','Tight, plain clothing','Shorts and a fitted top in a colour different from the wall and floor. No long jacket or loose skirt.']
+    ].map(([a,n,d])=>gfig(a,n,d)).join('')}</div>`)+
+  sec('settings','5. Phone and recording settings',`<p>Set each phone once before the session. Green tick = do this, red cross = avoid.</p><div class="ggrid">${[
+      ['lens','Lens: 1× main camera','No 0.5× (ultra-wide) and no zoom. The lab reads the lens from the video; 1× gives the most accurate depth.'],
+      ['fps','Frame rate: 60 fps','In the camera settings choose 1080p at 60 fps. Use 120 fps for jumps and sprints, only in good light.'],
+      ['aelock','Lock focus and exposure','Tap and hold on the athlete until AE/AF LOCK appears, so the picture does not change mid-trial.'],
+      ['height','Lens at hip height (≈ 1 m)','Phone straight, tilted less than 10°, 3–4 m from the athlete.'],
+      ['frame','Whole body + 0.5 m space','Head and feet always in the picture, even at the top of a jump; the athlete fills about 70% of the height.'],
+      ['light','Light from the front','Bright, even light from the front or above. A window or the sun behind the athlete makes a dark shape.'],
+      ['background','Plain background, nobody else','No mirrors and no other people in the frame: a second person can be tracked by mistake.'],
+      ['dnd','Do Not Disturb + automatic time','No calls during a trial; automatic time keeps the live phones in sync.'],
+      ['files','Upload the original video','From the camera roll. A copy sent through a chat app loses the lens data and quality.']
+    ].map(([a,n,d])=>gfig(a,n,d)).join('')}</div>`)+
+  sec('steps','6. Recording step by step',`<p><b>Before every session</b></p><div class="ggrid">${[
+      ['floortape','1. Mark the X','Tape an X where the athlete stands and an arrow for the direction they face.'],
+      ['measure','2. Place the tripods','From the X: 2.5 m to the side, then 2.5 m forward = 45° and 3.5 m away. Tape each tripod spot.'],
+      ['lens','3. Set every phone','1× lens, 60 or 120 fps, Do Not Disturb, automatic time.'],
+      ['athlete','4. Choose the athlete','In the Lab choose the athlete and check the height: it sets the size of the 3D model.']
+    ].map(([a,n,d])=>gfig(a,n,d,true)).join('')}</div>
+    <p style="margin-top:16px"><b>Upload mode</b> (record on each phone, upload later)</p><div class="ggrid">${[
+      ['recall','1. Start all phones','Start recording on every phone; the order does not matter.'],
+      ['still','2. Stand still 2 seconds','On the X. The lab uses this to find the floor and the body size.'],
+      ['move','3. Do the movement','3–5 reps, or 3 jumps with 3 seconds of standing between them.'],
+      ['stop','4. Still again, then stop','Stand still 2 seconds, then stop all phones.'],
+      ['upload','5. Upload together','Lab → Upload videos → Choose video: select all videos of this one trial (1–4 files).'],
+      ['quality','6. Check and save','Check the numbers in section 7, then press Save to athlete.']
+    ].map(([a,n,d])=>gfig(a,n,d,true)).join('')}</div>
+    <p style="margin-top:16px"><b>Live mode</b> (phones connected together)</p><div class="ggrid">${[
+      ['qr','1. Start a live session','Main screen: Lab → Live cameras → choose 1–4 cameras → Start live session. Scan the QR code with each phone, sign in, choose its camera number, Join.'],
+      ['green','2. All cameras green','Put each phone on its tripod; every camera box on the main screen turns green with its fps.'],
+      ['recstop','3. Record and stop','Record → stand still 2 s → movement → stand still → Stop & analyse. Each phone then sends its video to the main screen.'],
+      ['quality','4. Check and save','Check the numbers in section 7 and press Save to athlete. Use 🎬 to download or share the video.']
+    ].map(([a,n,d])=>gfig(a,n,d,true)).join('')}</div>`)+
+  sec('quality','7. Quality check after recording',`<p>Save the trial when the numbers are in the "Good" column. If one is in "Redo", fix the cause and record again.</p><div class="gwide">${GI.quality()}</div>`+T(['Number in the lab','Good','Redo if','Usual cause'],[
+      ['Data quality score','75+ ("Good")','Under 50 ("Poor")','Body cut off, dark video, loose clothing'],['Frames with depth solved','90%+','Under 70%','Athlete too far or too close; ultra-wide lens'],
+      ['Foot slide (corrected)','Under 5 cm/s','Over 10 cm/s','Tripod moved, camera tilted, feet hidden'],['Cameras used','All phones ✓','Any phone ✗','That phone missed the movement or saw another trial'],
+      ['Sync match','80%+','Under 60%','Videos from different trials; too little movement to sync'],['Joints triangulated','90%+','Under 70%','Phones less than 30° apart, or blocked'],
+      ['Reprojection','Under 10 px','Over 20 px','Tripod knocked during the trial; wrong video in the set'],['Activity (auto)','The right movement','Wrong movement','Too few reps: pick the activity by hand']]))+
+  sec('mistakes','8. Common mistakes and accuracy',`<div class="ggrid">${[
+      ['close','Phones side by side','Keep phones at least 45° apart around the athlete; 90° apart is ideal for 2 phones.'],
+      ['hand','Phone held in the hand','Always a tripod: any phone movement looks like athlete movement.'],
+      ['cutoff','Feet or head cut off','Move the tripod back until 0.5 m is free above and below, even at the bottom of a squat or top of a jump.'],
+      ['wide','Ultra-wide (0.5×) to fit everything in','Stay on 1× and move the tripod back instead.'],
+      ['still','No standing still at the start','Always 2 seconds still on the X before and after the movement.'],
+      ['athlete','Wrong height in the profile','Measure and update it: 5 cm wrong changes forces and moments.']
+    ].map(([a,n,d])=>gfig(a,n,d)).join('')}</div>
+    <p style="margin-bottom:0;margin-top:12px"><b>What accuracy to expect.</b> Results are for screening and monitoring, not diagnosis. In the lab's own tests on computer-made movement, 3 phones cut the knee-angle error from about 1.0° to about 0.3° compared with 1 phone. Real-world accuracy against a motion-capture lab and force plates has <b>not yet been measured</b>. Compare the same athlete with the same setup over time: the change is more reliable than one single number.</p>`)}
+try{if(!document.getElementById('mgCss')){const st=document.createElement('style');st.id='mgCss';st.textContent=".ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.gcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card,#fff);break-inside:avoid}.gcard b{display:block;margin:8px 0 3px;font-size:14px}.gcard p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}.gimg{width:100%;height:auto;display:block;border-radius:8px;background:var(--bg,#f4f7fb)}.gcard.step b{color:var(--accent,#e2342f)}.gwide{max-width:420px;margin:6px 0 12px}";document.head.appendChild(st)}}catch(e){}
+P['motion-guide']=()=>{const me=authUser();if(!me)return '';
+  const toc=[['count','How many phones'],['where','Where to put each phone'],['activity','Setup by activity'],['kit','Equipment'],['settings','Phone settings'],['steps','Recording steps'],['quality','Quality check'],['mistakes','Mistakes & accuracy']];
+  return head('3D Motion Lab','Setup Guide','How many phones to use, where to put the tripods, which settings to use, and how to check that a recording is good.',motionTabs('guide'))+
+  `<div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="margin-right:4px">Jump to:</b>${toc.map(([k,l])=>`<button class="btn sm" onclick="document.getElementById('mg-${k}').scrollIntoView({behavior:'smooth',block:'start'})">${l}</button>`).join('')}<button class="btn sm pri" style="margin-left:auto" onclick="motionGuidePrint()">🖨 Print / save PDF</button></div>`+motionGuideBody()};
+function motionGuidePrint(){const w=window.open('','_blank');if(!w)return toast('Allow pop-ups to print the guide');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>BIOMOTOR 3D Motion Lab — Camera Setup Guide</title><style>:root{--text:#10223a;--muted:#5a6b80;--line:#c9d3df;--accent:#e2342f;--blue:#2f7fd1}body{font:13px/1.5 Inter,Arial,sans-serif;color:#10223a;margin:24px}h1{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:18px 0 8px}.card{break-inside:avoid-page;margin-bottom:10px}.tbl table{border-collapse:collapse;width:100%}th,td{border:1px solid #c9d3df;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef3f8}.muted{color:#5a6b80}.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.gcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;break-inside:avoid}.gcard b{display:block;margin:8px 0 3px;font-size:14px}.gcard p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}.gimg{width:100%;height:auto;display:block;border-radius:8px;background:#f4f7fb}.gcard.step b{color:var(--accent,#e2342f)}.gwide{max-width:420px;margin:6px 0 12px}.ggrid{grid-template-columns:repeat(3,1fr)}</style></head><body><h1>BIOMOTOR 3D Motion Lab — Camera Setup Guide</h1><div class="muted">BIOMOTOR Sport &amp; Fitness · ${new Date().toLocaleDateString('en-IN')}</div>${motionGuideBody()}<script>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close()}
+
+TITLES['motion-guide']='Setup Guide';
+/* 3D Motion Lab tabs keep the single sidebar entry highlighted */
+try{const _dnMotion=drawNav;drawNav=function(c){return _dnMotion.call(this,/^motion-(results|access|billing|guide)$/.test(c)?"motion-lab":c)}}catch(e){}
