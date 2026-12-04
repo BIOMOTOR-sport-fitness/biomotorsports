@@ -204,7 +204,7 @@ body.cam-mode header .acts,body.cam-mode header .hint,body.cam-mode #pinfo,body.
           <div class="row" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0 14px"><div class="code" id="lvCode">——</div><div id="lvQR" style="background:#fff;padding:6px;border-radius:8px"></div></div>
           <div class="note" id="lvLink" style="word-break:break-all;margin-bottom:10px"></div>
           <div class="slots" id="lvSlots"></div>
-          <div class="acts" style="margin-top:14px"><button class="pri" id="lvRec" disabled>● Record</button><button id="lvStop" hidden>■ Stop & analyse</button><span id="lvRecInfo" class="note"></span></div>
+          <div class="acts" style="margin-top:14px"><button class="pri" id="lvRec" disabled>● Record</button><button id="lvStop" hidden>■ Stop & analyse</button><span id="lvRecInfo" class="note">Up to 2 minutes per recording.</span></div>
         </div>
         <div>
           <div class="stage" style="position:relative;aspect-ratio:4/3;background:#0b1726;border-radius:14px;overflow:hidden"><canvas id="lvCanvas" style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
@@ -999,7 +999,7 @@ function jcSay(t){$('jcStat').textContent=t}
 async function jcJoin(test){const code=$('jcCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code))return jcSay('Enter the 6-character session code shown on the main screen.');
   jcLeave(true);JC.code=code;JC.cam=0;JC.buf=[];
   JC.chan=liveChan(code,m=>{if(m.k==='assign'&&m.id===JC.id){JC.cam=m.cam;jcSay(`Connected as Camera ${m.cam}${JC.chan.kind==='local'?' (this browser only)':''}. Keep the whole body in view.`)}
-    else if(m.k==='full'&&m.id===JC.id)jcSay('All camera places in this session are taken.');else if(m.k==='rec'){jcSay(m.on?`● Recording — Camera ${JC.cam}`:`Connected as Camera ${JC.cam}. Waiting for the next recording.`);if(m.on&&!JC.rec&&JC.cap&&JC.cap.stream)JC.rec=clipRec(JC.cap.stream());else if(!m.on&&JC.rec){const r=JC.rec;JC.rec=null;jcSendClip(r)}}
+    else if(m.k==='full'&&m.id===JC.id)jcSay('All camera places in this session are taken.');else if(m.k==='rec'){jcSay(m.on?`● Recording — Camera ${JC.cam}`:`Connected as Camera ${JC.cam}. Waiting for the next recording.`);if(m.on&&!JC.rec&&JC.cap&&JC.cap.stream){JC.rec=clipRec(JC.cap.stream());clearTimeout(JC.recCap);JC.recCap=setTimeout(()=>{if(JC.rec){const r=JC.rec;JC.rec=null;jcSay('Recording stopped at the 2-minute limit.');jcSendClip(r)}},(LIVE_MAX+5)*1000)}else if(!m.on&&JC.rec){clearTimeout(JC.recCap);const r=JC.rec;JC.rec=null;jcSendClip(r)}}
     else if(m.k==='who')hello();else if(m.k==='end'){jcSay('The main screen ended the session.');jcLeave(true)}});
   const hello=()=>JC.chan&&JC.chan.send({k:'hello',id:JC.id,want:+$('jcSlot').value,name:(navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows/)||['Phone'])[0]+(test?' · test signal':'')});
   hello();JC.timers.push(setInterval(()=>{if(!JC.cam)hello()},1500));jcSay('Connecting…');
@@ -1009,7 +1009,7 @@ async function jcJoin(test){const code=$('jcCode').value.trim().toUpperCase();if
   JC.timers.push(setInterval(()=>{if(!JC.cam||!JC.buf.length)return;const f=JC.buf.splice(0);JC.sent+=f.length;JC.chan.send({k:'pose',id:JC.id,cam:JC.cam,aspect:JC.aspect,f})},150))}
 async function jcSendClip(r){const blob=await r.stop();if(!JC.chan||!blob.size)return;const base={k:'clip',id:JC.id,cam:JC.cam,start:r.start,mime:blob.type};
   if(JC.chan.kind==='local'){JC.chan.send(Object.assign(base,{blob}));jcSay(`Video sent to the main screen (Camera ${JC.cam}).`);return}
-  try{jcSay('Sending the video to the main screen…');const path=await BMP.uploadClip(JC.code,JC.cam,blob);JC.chan.send(Object.assign(base,{path}));jcSay(`Video sent to the main screen (Camera ${JC.cam}).`)}
+  try{if(blob.size>CLIP_MAX)throw Error(`video is ${(blob.size/1048576).toFixed(0)} MB, the upload limit is 50 MB`);jcSay('Sending the video to the main screen…');const path=await BMP.uploadClip(JC.code,JC.cam,blob);JC.chan.send(Object.assign(base,{path}));jcSay(`Video sent to the main screen (Camera ${JC.cam}).`)}
   catch(e){jcSay('The video could not be sent ('+(e.message||e)+'). It is kept on this phone:');const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`CAM${JC.cam}_${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.${vidExt(blob.type)}`;a.textContent=' ⬇ Download it';$('jcStat').appendChild(a)}}
 function jcLeave(quiet){JC.timers.forEach(clearInterval);JC.timers=[];if(JC.chan){try{JC.chan.send({k:'bye',id:JC.id,cam:JC.cam})}catch(e){}JC.chan.close();JC.chan=null}if(JC.cap){JC.cap.stop();JC.cap=null}
   JC.cam=0;$('jcLeave').hidden=true;$('jcFlip').hidden=true;$('jcJoin').hidden=false;$('camStage').hidden=true;if(!quiet)jcSay('Left the session.')}
@@ -1033,7 +1033,7 @@ function applyLiveClips(){if(!D||!D.liveT0||!D.liveCams)return;const cams=D.live
   const v=$('v');if(files[0]){if(videoURL)URL.revokeObjectURL(videoURL);videoURL=URL.createObjectURL(files[0]);v.src=videoURL}else v.removeAttribute('src');v.dataset.lag=lags[0];
   lastFile=files.find(Boolean)||null;lastFiles=files;vidLags=lags;setExtraVideos(files.slice(1),lags.slice(1).map(x=>x*1000));setTimeout(draw,300)}
 function lvEnd(quiet){if(LV.chan){LV.chan.send({k:'end'});LV.chan.close();LV.chan=null}if(LV.local){LV.local.stop();LV.local=null}clearInterval(LV.upd);LV.rec=false;LV.slots={};LV.code='';
-  $('lvSession').hidden=true;$('lvStart').hidden=false;$('lvEnd').hidden=true;$('lvRec').hidden=false;$('lvStop').hidden=true;$('lvRecInfo').textContent='';if(!quiet)stat('Live session ended.')}
+  $('lvSession').hidden=true;$('lvStart').hidden=false;$('lvEnd').hidden=true;$('lvRec').hidden=false;$('lvStop').hidden=true;$('lvRecInfo').textContent='Up to 2 minutes per recording.';if(!quiet)stat('Live session ended.')}
 function lvMsg(m){
   if(m.k==='hello'){let cam=+(Object.entries(LV.slots).find(([c,x])=>x.id===m.id)||[0])[0];
     if(!cam){const free=[...Array(LV.n)].map((_,i)=>i+1).filter(c=>!LV.slots[c]);cam=m.want&&free.includes(m.want)?m.want:free[0]||0;if(cam)LV.slots[cam]={id:m.id,name:m.name||'Phone',frames:[],last:0,aspect:1}}
@@ -1049,7 +1049,11 @@ function lvSlots(){const el=$('lvSlots');if(!el)return;el.innerHTML=[...Array(LV
 function lvView(s,t0,t1,fps){const out=[],F=s.frames,dt=1000/fps;let j=0;for(let t=t0;t<=t1+1e-6;t+=dt){while(j<F.length-1&&Math.abs(F[j+1].ts-t)<=Math.abs(F[j].ts-t))j++;const f=F[j];
   out.push(f&&Math.abs(f.ts-t)<=dt*1.5?{t:(t-t0)/1000,w:f.w,n:f.n}:{t:(t-t0)/1000,w:null,n:null})}return{fps,aspect:s.aspect,frames:out}}
 function lvViews(t0,t1,fps){return Object.entries(LV.slots).filter(([c,s])=>s.frames.some(f=>f.ts>=t0&&f.ts<=t1)).sort((a,b)=>a[0]-b[0]).map(([c,s])=>Object.assign(lvView(s,t0,t1,fps),{source:'Camera '+c+' · '+s.name}))}
-function lvUpdate(){lvSlots();if(LV.rec)$('lvRecInfo').innerHTML=`<span class="recdot"></span>Recording ${((Date.now()-LV.recStart)/1000).toFixed(1)} s`;
+/* live recordings stop at 2 minutes: each phone's clip (2.5 Mbit/s ≈ 0.3 MB a second) then stays under the 50 MB per-file upload limit of the free cloud storage plan */
+const LIVE_MAX=120,CLIP_MAX=49*1048576;
+function lvUpdate(){lvSlots();if(LV.rec){const sec=(Date.now()-LV.recStart)/1000,left=LIVE_MAX-sec;
+    $('lvRecInfo').innerHTML=`<span class="recdot"></span>Recording ${sec.toFixed(1)} s / 2:00 max${left<=10&&left>0?` · stops in ${Math.ceil(left)} s`:''}`;
+    if(left<=0){lvStopRec();stat('Recording stopped at the 2-minute limit (keeps every phone video under the 50 MB upload limit). Analysing…')}}
   const act=Object.values(LV.slots).filter(s=>s.frames.length&&Date.now()-s.last<2000);if(!act.length){lvDraw(null);return}
   const t1=Math.min(...act.map(s=>s.frames[s.frames.length-1].ts)),t0=t1-3000,views=lvViews(t0,t1,30);if(!views.length)return;
   try{const o=opts(),d=views.length>1?E.fuseViews(views,{heightM:o.heightM,fovDeg:o.fovDeg,maxLag:0.25,clockSynced:true}):views[0];if(!d||!d.frames.some(f=>f.w))return;
@@ -1064,7 +1068,7 @@ function lvDraw(L){const c=$('lvCanvas'),dpr=devicePixelRatio||1,W=c.clientWidth
   const v=k=>{const a=L.K[k];return a&&a[i]!=null?Math.round(a[i]):'—'};
   $('lvNums').innerHTML=[[v('knee_L')+'° / '+v('knee_R')+'°','Knee flexion L / R'],[v('hip_L')+'° / '+v('hip_R')+'°','Hip flexion L / R'],[v('trunk')+'°','Trunk lean'],[L.liveViews+(L.liveViews>1?' cameras':' camera'),L.liveMulti?Math.round(L.liveMulti.triangulated*100)+'% triangulated':'single view']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('')}
 function lvRecord(){LV.clips={};LV.localRec=LV.local&&LV.local.stream?clipRec(LV.local.stream()):null;LV.rec=true;LV.recStart=Date.now();LV.chan&&LV.chan.send({k:'rec',on:true});$('lvRec').hidden=true;$('lvStop').hidden=false}
-function lvStopRec(){const t1=Date.now(),t0=LV.recStart;LV.rec=false;LV.recT0=t0;LV.chan&&LV.chan.send({k:'rec',on:false});if(LV.localRec){const r=LV.localRec;LV.localRec=null;r.stop().then(blob=>{if(blob.size){LV.clips[1]={blob,start:r.start,t0};applyLiveClips()}})}$('lvRec').hidden=false;$('lvStop').hidden=true;$('lvRecInfo').textContent='';
+function lvStopRec(){const t1=Date.now(),t0=LV.recStart;LV.rec=false;LV.recT0=t0;LV.chan&&LV.chan.send({k:'rec',on:false});if(LV.localRec){const r=LV.localRec;LV.localRec=null;r.stop().then(blob=>{if(blob.size){LV.clips[1]={blob,start:r.start,t0};applyLiveClips()}})}$('lvRec').hidden=false;$('lvStop').hidden=true;$('lvRecInfo').textContent='Up to 2 minutes per recording.';
   if(t1-t0<1500)return stat('Recording too short — record at least 2 seconds.');
   const rates=Object.values(LV.slots).map(lvRate).filter(r=>r>0),fps=Math.min(60,Math.max(15,Math.round(Math.min(...rates.length?rates:[30])/5)*5)),views=lvViews(t0,t1,fps);
   if(!views.length)return stat('No camera data was received during the recording.');
