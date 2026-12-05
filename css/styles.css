@@ -464,3 +464,4 @@ body.pulse.pulse-font{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif
 @media (max-width:900px){.pulse .top{padding:12px 14px 4px}.pulse .content{padding:10px 14px 24px}.pulse #crumbPage{font-size:20px}}
 .pulse .main:has(.pagehead) #crumbPage{display:none}
 .pulse .main:has(.pagehead) .top{padding-bottom:0}
+.pd-sigimg{background:#fff;border-radius:8px;padding:4px 10px;border:1px solid #cbd5e1;display:inline-flex;align-items:center}.pd-sigimg img{max-height:54px;max-width:220px;display:block}
