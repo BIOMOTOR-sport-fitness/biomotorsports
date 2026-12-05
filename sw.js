@@ -1,6 +1,6 @@
 /* BIOMOTOR Sport and Fitness — offline support for the installed app */
-const VERSION = 'biomotor-v143-2026-12-05';
-const SHELL = ['./', './index.html', './download.html', './css/styles.css', './js/app.js', './sk/config.sk', './manifest.webmanifest',
+const VERSION = 'biomotor-v144-2026-12-05';
+const SHELL = ['./', './index.html', './download.html', './css/styles.css', './js/app.js', './js/rpe.js', './sk/config.sk', './manifest.webmanifest',
   './assets/bm-logo.png', './assets/bm-mark.png', './assets/bm-fav.png', './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/vendor/pdf-lib.min.js', './vbt/index.html', './motion-lab/', './motion-lab/engine.js','./motion-lab/three.min.js','./motion-lab/bones.js','./motion-lab/mp4-muxer.min.js'];
 const CDN = /^(https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|storage\.googleapis\.com\/mediapipe-models))/;
 const BIG = /\/assets\/mediapipe\//;   // body-tracking model files: cache first, they never change
