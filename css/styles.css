@@ -465,3 +465,5 @@ body.pulse.pulse-font{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif
 .pulse .main:has(.pagehead) #crumbPage{display:none}
 .pulse .main:has(.pagehead) .top{padding-bottom:0}
 .pd-sigimg{background:#fff;border-radius:8px;padding:4px 10px;border:1px solid #cbd5e1;display:inline-flex;align-items:center}.pd-sigimg img{max-height:54px;max-width:220px;display:block}
+/* Sticky top bar must stay readable while scrolling: the Pulse theme made it transparent, so page content showed through it */
+.pulse .top{background:var(--bg)!important;background:color-mix(in srgb,var(--bg) 96%,transparent)!important;-webkit-backdrop-filter:saturate(1.4) blur(14px)!important;backdrop-filter:saturate(1.4) blur(14px)!important;box-shadow:0 1px 0 var(--line),0 8px 18px -16px rgba(0,0,0,.35);z-index:30}
