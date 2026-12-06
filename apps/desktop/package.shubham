@@ -52,6 +52,10 @@
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.sports",
+      "extendInfo": {
+        "NSCameraUsageDescription": "BIOMOTOR uses the camera for Live VBT barbell tracking, the 3D Motion Lab and the Video Jump Test.",
+        "NSMicrophoneUsageDescription": "BIOMOTOR uses the microphone only when a video with sound is recorded."
+      },
       "identity": null,
       "artifactName": "BIOMOTOR-Mac.${ext}"
     },

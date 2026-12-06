@@ -3081,7 +3081,13 @@ async function startCamera() {
 }
 function camBlocked(why) {
   const n = $('#camNote'); n.style.display = 'block';
-  n.innerHTML = `<b>${esc(why)}</b><br>Live camera needs the app opened directly in Safari/Chrome from an HTTPS link (your Biomotor website, GitHub Pages or Netlify). Inside a chat preview the camera is blocked – use <b>Load video</b> here instead: the app finds the plate and analyses the set automatically.`;
+  const ua = navigator.userAgent || '', app = /BIOMOTOR-App/.test(ua), and = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), desk = /Electron/.test(ua);
+  const how = app && and ? 'Android: <b>Settings → Apps → BIOMOTOR → Permissions → Camera → Allow</b>, then tap Start camera again. If “Camera” is not in that list, install the newest BIOMOTOR app (download page).'
+   : and ? 'Chrome on Android: tap the lock icon next to the address → <b>Permissions → Camera → Allow</b>, then reload.'
+   : ios ? 'iPhone / iPad: <b>Settings → Safari → Camera → Allow</b> (or the “aA” menu → Website Settings → Camera), then reload.'
+   : desk ? 'Desktop app: Windows <b>Settings → Privacy → Camera → let desktop apps use the camera</b>; Mac <b>System Settings → Privacy &amp; Security → Camera → BIOMOTOR</b>. Then restart the app.'
+   : 'Browser: click the camera / lock icon next to the address → <b>Allow camera</b>, then reload. Close other apps that use the camera (Zoom, Meet).';
+  n.innerHTML = `<b>${esc(why)}</b><br>${how}<br><span class="muted">Without the camera you can still use <b>Load video</b>: the plate is found and the set analysed automatically.</span>`;
 }
 async function loadVideoFile(f) {
   if (!f) return;

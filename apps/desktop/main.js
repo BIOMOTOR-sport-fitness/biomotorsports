@@ -1,7 +1,19 @@
 // BIOMOTOR Sport and Fitness — desktop app (Windows / Mac / Linux)
-const { app, BrowserWindow, shell, Menu, dialog } = require('electron');
+const { app, BrowserWindow, shell, Menu, dialog, session, systemPreferences } = require('electron');
 const path = require('path');
 
+// Camera (Live VBT Track, 3D Motion Lab, Video Jump Test): allowed for the BIOMOTOR platform and the copy inside the app only
+const OWN = u => /^https:\/\/app\.biomotorsports\.com(\/|$)/.test(String(u || '')) || String(u || '').startsWith('file://');
+function cameraAccess() {
+  const ses = session.defaultSession;
+  ses.setPermissionCheckHandler((wc, perm, origin) => (perm === 'media' ? OWN(origin) : true));
+  ses.setPermissionRequestHandler(async (wc, perm, cb, d) => {
+    if (perm !== 'media') return cb(true);
+    if (!OWN(d.requestingUrl || (wc && wc.getURL()))) return cb(false);
+    if (process.platform === 'darwin') { try { const T = d.mediaTypes || ['video']; for (const t of T) { const k = t === 'audio' ? 'microphone' : 'camera'; if (systemPreferences.getMediaAccessStatus(k) !== 'granted' && !(await systemPreferences.askForMediaAccess(k))) return cb(false); } } catch (e) {} }
+    cb(true);
+  });
+}
 function createWindow() {
   const win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 380, minHeight: 600,
@@ -42,7 +54,7 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
-  app.whenReady().then(() => { if (process.platform !== 'darwin') Menu.setApplicationMenu(null); createWindow(); });
+  app.whenReady().then(() => { if (process.platform !== 'darwin') Menu.setApplicationMenu(null); cameraAccess(); createWindow(); });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 }
