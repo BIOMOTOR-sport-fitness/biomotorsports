@@ -1164,6 +1164,39 @@ function bompaCtx(r, s) { const m = s.m, D = dintOf(r, s.i), sx = strAt(r, s.i),
 window.ppdExBompa = function () { const r = cur(), s = selSess(r), X = S.xe; if (!r || !s || !X) return; const sx = strAt(r, s.i), B = sx && sx.P && BP_NUM[sx.P[1]]; if (!B) return toast('No Bompa range for this week');
  let n = 0; Object.entries(B).forEach(([f, [a, b]]) => { if (!String(X.e[f] || '').trim()) { X.e[f] = `${a}–${b}`; n++; const el = document.querySelector(`[data-xf="${f}"]`); if (el) el.value = X.e[f]; } }); toast(n ? `${n} field${n > 1 ? 's' : ''} filled with the Bompa ${sx.P[1]} range – set your exact numbers` : 'Nothing empty to fill'); };
 
+/* ---- Stage C: Bompa checks in Step 7 (warnings – the coach decides) ---- */
+const goNav = (nav, step) => `PPD.nav='${nav}';${step ? `PPD.step=${step};` : ''}render();window.scrollTo(0,0)`;
+function bompaChecks(r) { const W = r.micros, n = W.length, out = [], P = (r.phases || []).filter(p => p.start && p.end); if (!n) return out;
+ const t = apType(r), kind = i => { const p = phOfW(r, i); return p ? phKind(p) : ''; }, K = W.map((m, i) => kind(i));
+ if (!P.length) { out.push(['warn', 'Bompa phases', 'no phases yet – build them from the annual plan type and competition dates', goNav('chart')]); return out; }
+ const M = macs(r), cyc = M.length > 1 ? M.map(x => macRange(r, x)).filter(([a, b]) => b >= a).map(([a, b]) => [a - 1, b - 1]) : [[0, n - 1]];
+ cyc.forEach(([a, b], ci) => { const lab = cyc.length > 1 ? `Macrocycle ${ci + 1}: ` : '', cnt = k => K.slice(a, b + 1).filter(x => k.includes(x)).length;
+  const prep = cnt(['gpp', 'spp']), gpp = cnt(['gpp']), comp = cnt(['pre', 'comp', 'taper']), taper = cnt(['taper']), trans = cnt(['trans']), pr = rl(r, 'prMin', t), c0 = rl(r, 'cMin', t), c1 = rl(r, 'cMax', t), gp = rl(r, 'gpMin');
+  out.push([prep >= pr ? 'ok' : 'warn', `${lab}Preparatory phase`, `${prep} weeks (guideline ${pr}+)`, goNav('chart')]);
+  out.push([comp >= c0 && comp <= c1 ? 'ok' : 'warn', `${lab}Competitive phase`, `${comp} weeks (guideline ${c0}–${c1})`, goNav('chart')]);
+  out.push([prep && gpp >= Math.ceil(prep * gp / 100) ? 'ok' : 'warn', `${lab}General preparation`, prep ? `${gpp} of ${prep} preparatory weeks = ${Math.round(gpp / prep * 100)} % (minimum ${gp} %)` : 'no preparatory weeks', goNav('chart')]);
+  out.push([taper <= 2 ? 'ok' : 'warn', `${lab}Unloading / taper`, `${taper} week${taper === 1 ? '' : 's'} (Bompa: not more than 2)`, goNav('chart')]);
+  out.push([trans ? 'ok' : 'warn', `${lab}Transition after the season`, trans ? `${trans} week${trans === 1 ? '' : 's'}` : 'no transition phase', goNav('chart')]); });
+ const A = W.map((m, i) => compsOf(r, m).some(c => (c.pr || 'A') === 'A') ? i : -1).filter(i => i >= 0);
+ if (!A.length) out.push(['warn', 'A competition', 'no main (A) competition in the annual plan – phases and peaking cannot follow the calendar', goNav('macro')]);
+ A.forEach(i => { const k = K[i], pk = pkOf(r, W[i]); out.push([k === 'taper' || k === 'comp' ? 'ok' : 'warn', `A competition in week ${i + 1}`, k === 'taper' ? 'falls in the unloading / taper phase' : k === 'comp' ? 'falls in the competitive phase' : `falls in ${k ? k.toUpperCase() : 'no phase'} – move it or rebuild the phases`, goNav('chart')]);
+  out.push([pk === 1 ? 'ok' : 'warn', `Peaking index in week ${i + 1}`, `${pk} (Bompa: highest readiness = 1 at the main competition)`, goNav('chart')]);
+  const isC = q => { const x = q >= 0 ? strAt(r, q) : null; return !!(x && x.P && x.P[1] === 'C'); }; if (strItems(r).length) out.push([isC(i) || isC(i - 1) ? 'ok' : 'warn', `Cessation before week ${i + 1}`, isC(i) || isC(i - 1) ? 'strength training stops in the final week(s)' : 'no cessation week – Bompa: stop strength training 5–7 days before the main competition', goNav('chart')]); });
+ const st = strItems(r); if (st.length) { const aa = st.find(x => x.P && x.P[1] === 'AA'), need = aaWeeks(r); out.push([aa && aa.b - aa.a + 1 >= need ? 'ok' : 'warn', 'Anatomical adaptation', aa ? `${aa.b - aa.a + 1} weeks (level ${r.goal.level || '—'}: ${need}+)` : 'no AA phase at the start of strength training', goNav('chart')]);
+  const mx = st.filter(x => x.P && x.P[1] === 'MxS').map(x => x.b - x.a + 1); if (mx.length) out.push([Math.max(...mx) <= rl(r, 'mxMax') ? 'ok' : 'warn', 'Maximum strength phase', `${Math.max(...mx)} weeks (longest ${rl(r, 'mxMax')})`, goNav('chart')]); }
+ else out.push(['warn', 'Strength periodization', 'not planned yet (Annual Plan Chart → suggest biomotor periodization)', goNav('chart')]);
+ const LP = r.load.pattern || []; if (r.load.model && LP.length) { let run = 0, max = 0; LP.forEach(p => { run = p.t === 'Stimulation' ? run + 1 : 0; max = Math.max(max, run); }); const lim = Math.max(...r.mesos.map(m => mStr(r, m)[0]), lpS(r)[0]);
+  out.push([max <= lim ? 'ok' : 'warn', 'Recovery after stimulation', `longest run of stimulation weeks: ${max} (structure allows ${lim})`, goNav('wiz', 3)]);
+  const bad = LP.map((p, k) => p.t === 'Deload' && k && (+p.v > +LP[k - 1].v || +p.i > +LP[k - 1].i) ? k + 1 : 0).filter(Boolean); out.push([bad.length ? 'warn' : 'ok', 'Deload weeks are lighter', bad.length ? `higher than the week before in week ${bad.join(', ')} (manual edit?)` : 'every deload is below the week before', goNav('wiz', 3)]); }
+ else out.push(['warn', 'Loading paradigm', 'not chosen yet', goNav('wiz', 3)]);
+ const ses = sessions(r).filter(x => x.it.wo), warn = ses.filter(x => sessChecks(r, x).length);
+ out.push([warn.length ? 'warn' : 'ok', 'Workouts follow Bompa session checks', ses.length ? (warn.length ? `${warn.length} of ${ses.length} designed sessions have warnings (first: week ${warn[0].m.week} ${warn[0].d.d})` : `all ${ses.length} designed sessions pass`) : 'no workouts designed yet', goNav('wiz', 5)]);
+ return out; }
+function bompaCheckSec(r) { const L = bompaChecks(r); if (!L.length) return ''; const ok = L.filter(x => x[0] === 'ok').length, ic = { ok: ['✓', '#15803d'], warn: ['!', '#b45309'] };
+ return `<div style="margin-top:14px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">Bompa checks</b><span class="muted" style="font-size:12.5px">${ok} of ${L.length} pass · warnings only – you decide</span></div>
+ <div style="height:10px;border-radius:5px;background:rgba(180,83,9,.25);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:${Math.round(ok / L.length * 100)}%;background:#15803d"></div></div>
+ ${L.map(([k, t, d, js]) => `<div class="row" style="gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line)"><span style="width:20px;height:20px;border-radius:10px;background:${ic[k][1]};color:#fff;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none">${ic[k][0]}</span><div style="font-size:13px;flex:1"><b>${E(t)}</b> <span class="muted">– ${E(d)}</span></div>${k !== 'ok' && js ? `<button class="btn sm" onclick="${js}">Fix →</button>` : ''}</div>`).join('')}</div>`; }
+
 /* ---- daily intensity per microcycle (Bompa High / Medium / Low) ---- */
 const DIC = { H: '#c8102e', M: '#d97706', L: '#15803d', C: '#7c3aed', R: '#94a3b8' }, DIN = { H: 'High', M: 'Medium', L: 'Low', C: 'Competition', R: 'Rest' };
 function dintDef(r, k) { const m = r.micros[k], T = m.days.map(d => d.items.some(x => x.t !== 'Rest')), comp = m.days.map(d => d.items.some(x => x.t === 'Competition')), t = m.type, out = {};
@@ -1241,7 +1274,7 @@ function validation(r) { const W = r.micros, P = r.phases || [], ok = [1, 2, 3, 
   [asmt ? 'ok' : 'warn', 'Assessments scheduled for fitness variables', asmt ? asmt + ' variable' + (asmt > 1 ? 's' : '') + ' with an assessment' : 'none yet (Training Phases → variable settings)'],
   [kOk ? 'ok' : 'bad', 'At least one KPI with a target', kOk ? kOk + ' KPI' + (kOk > 1 ? 's' : '') : 'add a KPI below']];
  const ic = { ok: ['✓', '#15803d'], warn: ['!', '#b45309'], bad: ['✗', '#c8102e'] };
- return `<div>${L.map(([k, t, d]) => `<div class="row" style="gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line)"><span style="width:20px;height:20px;border-radius:10px;background:${ic[k][1]};color:#fff;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none">${ic[k][0]}</span><div style="font-size:13px"><b>${E(t)}</b> <span class="muted">– ${E(d)}</span></div></div>`).join('')}</div>`; }
+ return `<div>${L.map(([k, t, d]) => `<div class="row" style="gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line)"><span style="width:20px;height:20px;border-radius:10px;background:${ic[k][1]};color:#fff;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none">${ic[k][0]}</span><div style="font-size:13px"><b>${E(t)}</b> <span class="muted">– ${E(d)}</span></div></div>`).join('')}</div>${bompaCheckSec(r)}`; }
 window.ppdKAdd = function (lvl) { act(r => { (r.kpi = r.kpi || []).push({ id: uid('kp'), lvl, ref: '', name: '', unit: '', base: '', target: '', actual: '', lower: false, due: '', note: '' }); logH(r, `KPI added (${lvl} level)`); }); };
 window.ppdKDel = function (id) { confirmBox('Delete this KPI?', () => act(r => { r.kpi = (r.kpi || []).filter(k => k.id !== id); logH(r, 'KPI deleted'); })); };
 window.ppdKImport = function () { const r = cur(), P = r.phases || [], add = []; P.forEach(p => p.vars.forEach(v => { if (!String(v.target || '').trim()) return; if ((r.kpi || []).some(k => k.src === v.id)) return; add.push([p, v]); }));
