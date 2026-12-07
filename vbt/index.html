@@ -5490,7 +5490,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  function push(){if(!P.db)return;var out=[],ids=[];
   DB.workouts.forEach(function(w){var a=DB.athletes.find(function(x){return x.id===w.athleteId});if(!a||!a.pid)return;
    (w.exercises||[]).forEach(function(e){var s=null;try{s=exStats(e)}catch(x){}if(!s)return;if(ids.indexOf(w.id)<0)ids.push(w.id);
-    out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished})})});
+    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:''})})});
   var key=JSON.stringify(out);if(key===last)return;last=key;
   var mine=DB.bmPushed||[];var keep=(P.db.vbtLog||[]).filter(function(r){return ids.indexOf(r.w)<0&&mine.indexOf(r.w)<0});
   var L=keep.concat(out).sort(function(x,y){return String(y.date).localeCompare(String(x.date))}).slice(0,4000);
@@ -5510,7 +5510,24 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
    +'input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,'+acc+' 45%,transparent);outline-offset:1px}';
   var want=light?'light':'dark';if(DB.settings.theme!==want){DB.settings.theme=want;save()}
   try{applyTheme();Object.assign(DARK,{bg:V['--surface']||DARK.bg,ink:V['--ink']||DARK.ink,series:acc});var on=document.querySelector('section.tab.on');if(on&&on.id!=='tab-track')showTab(on.id.replace('tab-',''));else if(typeof drawLiveChart==='function')drawLiveChart()}catch(e){}}
- function go(){try{theme()}catch(e){}setInterval(function(){try{theme()}catch(e){}},1500);try{pull()}catch(e){console.error(e)}try{push()}catch(e){console.error(e)}setInterval(function(){try{push()}catch(e){}},4000);setInterval(function(){try{pull()}catch(e){}},30000);
+ /* periodisation plan → ready programs ("📅 …") in this tracker; refreshed every 30 s, old ones removed */
+ var plKey='';
+ function plans(){if(!P.vbPlans||!DB.templates)return;var L=[];try{L=P.vbPlans()||[]}catch(e){return}var key=JSON.stringify(L);if(key===plKey)return;plKey=key;var ch=0,keep={};
+  L.forEach(function(p){var a=DB.athletes.find(function(x){return x.pid===p.pid});if(!a)return;var id='pd_'+String(p.key+'_'+p.pid).replace(/[^A-Za-z0-9]/g,'_');keep[id]=1;
+   var ex=p.exercises.map(function(e){return {name:e.name,type:'tracked',note:(e.src!==e.name?e.src+' · ':'')+(e.pct?e.pct+' % 1RM':'')+(e.rm?' of '+Math.round(e.rm)+' kg':''),sets:e.sets.map(function(s){return {load:s.load==null?'':s.load,reps:s.reps,vMin:s.vMin,vMax:s.vMax,rpe:s.rpe}})}});
+   var t=DB.templates.find(function(x){return x.id===id});var nt={id:id,name:p.name,notes:p.notes,exercises:ex,shared:'team',pd:{key:p.key,pid:p.pid,date:p.date},created:t&&t.created||Date.now()};
+   if(!t){DB.templates.push(nt);ch=1}else if(JSON.stringify([t.name,t.notes,t.exercises])!==JSON.stringify([nt.name,nt.notes,nt.exercises])){Object.assign(t,nt);ch=1}});
+  var n0=DB.templates.length;DB.templates=DB.templates.filter(function(t){return !(t.pd&&!keep[t.id])});if(DB.templates.length!==n0)ch=1;
+  if(ch){save();try{if(typeof renderTemplates==='function')renderTemplates()}catch(e){}}}
+ var lastReq=0;
+ function req(){var r=P.req;if(!r||r.t===lastReq)return;lastReq=r.t;P.req=null;plKey='';plans();
+  var a=DB.athletes.find(function(x){return x.pid===r.pid});if(!a){toast&&toast('Athlete not found in the tracker');return}
+  DB.curAthlete=a.id;save();try{renderHeader()}catch(e){}
+  var t=DB.templates.find(function(x){return x.pd&&x.pd.key===r.key&&x.pd.pid===r.pid});if(!t){try{toast('No camera-trackable lifts in this session')}catch(e){}return}
+  try{showTab('track')}catch(e){}var cw=null;try{cw=curW()}catch(e){}
+  if(cw&&cw.programId===t.id&&!cw.finished){try{toast('This planned session is already open')}catch(e){}return}
+  try{useTemplate(t)}catch(e){console.error(e)}}
+ function go(){try{theme()}catch(e){}setInterval(function(){try{plans()}catch(e){}},30000);setInterval(function(){try{req()}catch(e){}},700);setInterval(function(){try{theme()}catch(e){}},1500);try{pull()}catch(e){console.error(e)}try{plans()}catch(e){console.error(e)}try{push()}catch(e){console.error(e)}setInterval(function(){try{push()}catch(e){}},4000);setInterval(function(){try{pull()}catch(e){}},30000);
   document.addEventListener('visibilitychange',function(){try{push()}catch(e){}});window.addEventListener('pagehide',function(){try{push()}catch(e){}})}
  (function wait(){if(window.VBT_READY)go();else setTimeout(wait,200)})();
 })();
