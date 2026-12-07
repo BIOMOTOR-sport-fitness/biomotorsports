@@ -10658,10 +10658,17 @@ function sxCtx() { if (!SXA.ctx) { const C = window.AudioContext || window.webki
 function sxBeep(f = 880, d = .18, n = 1, gap = .12, vol = .5) { const c = sxCtx(); if (!c || !SXA.on) return; for (let k = 0; k < n; k++) { const t0 = c.currentTime + k * (d + gap), o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .01); g.gain.setValueAtTime(vol, t0 + d - .02); g.gain.linearRampToValueAtTime(0, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + .02); } }
 function sxSay(s) { try { if (!SXA.on || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(s); u.lang = 'en-IN'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
 const sxWhistle = () => { sxBeep(1500, .5, 1, 0, .6); };
-/* spoken count: "Recovery, 10" … 9 … 8 … 1 (one number a second) */
-function sxVoiceCount(sec, first) { clearInterval(RN.vt); let n = Math.round(sec); sxSay(first ? `${first}, ${n}` : String(n)); RN.vt = setInterval(() => { n--; if (!RN.on || n <= 0) { clearInterval(RN.vt); return; } sxSay(String(n)); }, 1000); }
-/* "3 – 2 – 1 – Go" with beeps; cb runs on Go */
-function sxStartSeq(cb, go = 'Go') { sxSay('3'); sxBeep(880, .12); RN.ss1 = setTimeout(() => { if (!RN.on) return; sxSay('2'); sxBeep(880, .12); }, 630); RN.ss2 = setTimeout(() => { if (!RN.on) return; sxSay('1'); sxBeep(880, .12); }, 1260); RN.to = setTimeout(() => { if (!RN.on) return; cb(); }, 1900); }
+/* ---- exact timing: beeps are put on the audio clock at the exact time; the voice starts SX_LEAD ms early so the word lands on the beep ---- */
+const SX_LEAD = 420;
+function sxAt(t, fn) { const id = setTimeout(() => { if (RN.on) fn(); }, Math.max(0, t - performance.now())); (RN.tm = RN.tm || []).push(id); return id; }
+function sxBeepAt(t, f = 880, d = .18, vol = .55) { const c = sxCtx(); if (!c || !SXA.on) return; const dl = Math.max(0, (t - performance.now()) / 1000), t0 = c.currentTime + dl, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .01); g.gain.setValueAtTime(vol, t0 + d - .02); g.gain.linearRampToValueAtTime(0, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + .02); (SXA.osc = SXA.osc || []).push(o); }
+function sxSayAt(t, s) { sxAt(t - SX_LEAD, () => sxSay(s)); }
+/* spoken count that ENDS exactly at tEnd: "from … 3, 2, 1" one number a second, then `go` on tEnd. ann = [second, text]: an announcement said instead of that number (and the next one) */
+function sxCountTo(tEnd, from, go, ann) { for (let k = from; k >= 1; k--) { if (ann && k === ann[0]) { sxSayAt(tEnd - k * 1000, ann[1]); continue; } if (ann && k === ann[0] - 1) continue; sxSayAt(tEnd - k * 1000, String(k)); } if (go) sxSayAt(tEnd, go); }
+/* "3, 2, 1, Go" with short beeps; returns the exact Go time */
+function sxStart3(lead = 0) { const tG = performance.now() + lead + 3000; [3, 2, 1].forEach(k => sxBeepAt(tG - k * 1000, 880, .12)); sxCountTo(tG, 3, 'Go'); return tG; }
+function sxTick(ms) { sxShow('sxCnt', performance.now() + ms); }
+function sxShow(id, tEnd, fmt) { clearInterval(RN.iv); const f = () => { const el = document.getElementById(id), l = Math.max(0, tEnd - performance.now()); if (el) el.textContent = fmt ? fmt(l) : (l / 1000).toFixed(1) + ' s'; if (l <= 0) clearInterval(RN.iv); }; f(); RN.iv = setInterval(f, 100); }
 /* Yo-Yo IR1 (Bangsbo 2008): speed level → shuttles of 2 × 20 m; speed km/h = level ÷ 2 + 7.5; 10 s active recovery */
 const SX_YOYO = (() => { const L = [[5, 1], [9, 1], [11, 2], [12, 3], [13, 4], [14, 8], [15, 8], [16, 8], [17, 8], [18, 8], [19, 8], [20, 8], [21, 8], [22, 8], [23, 8]], out = []; let d = 0; L.forEach(([lv, n]) => { for (let s = 1; s <= n; s++) { d += 40; out.push({ lv, s, v: lv / 2 + 7.5, d }); } }); return out; })();
 /* ---- which tests get which sound / timer ---- */
@@ -10672,7 +10679,7 @@ const RN = { on: false };
 function stxRunBtn(i, tid) { const k = stxRunKind(tid); if (!k) return ''; const kk = Array.isArray(k) ? k[0] : k; return `<button class="btn sm pri" style="margin:4px 0" onclick="stxRun(${i})">${STX_RUNLAB[kk]}</button>`; }
 function sxOv(h) { let o = document.getElementById('sxOv'); if (!o) { o = document.createElement('div'); o.id = 'sxOv'; document.body.appendChild(o); } o.innerHTML = `<div class="sx-ovb">${h}</div>`; o.style.display = 'flex'; }
 function sxOvClose() { const o = document.getElementById('sxOv'); if (o) o.style.display = 'none'; }
-function stxStop() { RN.on = false; clearInterval(RN.iv); clearInterval(RN.vt); clearTimeout(RN.to); clearTimeout(RN.to2); clearTimeout(RN.to3); clearTimeout(RN.ss1); clearTimeout(RN.ss2); clearTimeout(RN.to4); try { speechSynthesis.cancel(); } catch (e) {} try { if (RN.wl) RN.wl.release(); } catch (e) {} RN.wl = null; }
+function stxStop() { RN.on = false; clearInterval(RN.iv); (RN.tm || []).forEach(clearTimeout); RN.tm = []; (SXA.osc || []).forEach(o => { try { o.stop(); } catch (e) {} }); SXA.osc = []; try { speechSynthesis.cancel(); } catch (e) {} try { if (RN.wl) RN.wl.release(); } catch (e) {} RN.wl = null; }
 async function sxWake() { try { if (navigator.wakeLock) RN.wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 /* write a value into the current session (the record) */
 function stxPut(i, path, val, note) { const r = stRec(); if (!r) return; const e = r.tests[i]; if (!e) return; if (path === 'tr.next') { e.tr = e.tr || []; const t = STT[e.t], nt = t.n2 || (t.time ? 1 : 3); let k = e.tr.findIndex((x, j) => j < nt && (x == null || x === '')); if (k < 0) k = e.tr.length < nt ? e.tr.length : nt - 1; e.tr[k] = val; } else fcPut(e, path, val);
@@ -10689,13 +10696,15 @@ function sxYoyoDraw() { const s = SX_YOYO[RN.idx] || SX_YOYO[SX_YOYO.length - 1]
  const msg = ph === 'ready' ? 'Athlete on the start line. Press Start: 3 short beeps then GO.' : ph === 'run' ? `Running ${RN.leg === 1 ? 'out to 20 m' : 'back to the start'}` : ph === 'rec' ? 'Active recovery – walk / jog round the 5 m cone' : ph === 'done' ? 'Finished' : '';
  sxDraw(sxBig(`${s.lv}.${s.s}`, `${s.v.toFixed(1)} km/h · ${s.d} m`, `${msg}<div id="sxCnt" class="sx-cnt"></div>${RN.warn ? `<span class="pill p-warn">⚠ ${RN.warn} warning</span>` : ''}`),
   ph === 'ready' ? `<button class="btn pri" onclick="sxYoyoGo()">▶ Start</button>` : ph === 'done' ? `<button class="btn pri" onclick="stxStop();sxOvClose();render()">Done – back to the test</button>` : `<button class="btn" onclick="RN.warn++;sxBeep(400,.25,2);sxYoyoDraw()">⚠ Warning (1st miss)</button><button class="btn pri" style="background:#c8102e;border-color:#c8102e" onclick="sxYoyoOut()">✋ Out – save result</button>`); }
-function sxYoyoGo() { sxWake(); RN.on = true; sxStartSeq(() => sxRunShuttle()); }
-function sxRunShuttle() { if (!RN.on) return; const s = SX_YOYO[RN.idx]; if (!s) { RN.ph = 'done'; sxYoyoDraw(); return; } const leg = 20 / (s.v / 3.6) * 1000; RN.ph = 'run'; RN.leg = 1;
- clearInterval(RN.vt); sxSay(RN.idx === 0 || SX_YOYO[RN.idx - 1].lv !== s.lv ? `Level ${s.lv}, go` : 'Go'); sxBeep(1046, .22); sxYoyoDraw(); sxTick(leg * 2);
- RN.to = setTimeout(() => { if (!RN.on) return; sxBeep(784, .15); RN.leg = 2; sxYoyoDraw(); sxTick(leg); if (leg > 2500) sxSay('Turn');
-  RN.to = setTimeout(() => { if (!RN.on) return; sxBeep(1046, .3); RN.done = RN.idx; RN.ph = 'rec'; sxYoyoDraw(); sxTick(10000); sxVoiceCount(10, 'Recovery');
-   RN.to = setTimeout(() => { if (!RN.on) return; RN.idx++; sxRunShuttle(); }, 10000); }, leg); }, leg); }
-function sxTick(ms) { clearInterval(RN.iv); const end = Date.now() + ms; const f = () => { const el = document.getElementById('sxCnt'); const left = Math.max(0, end - Date.now()); if (el) el.textContent = (left / 1000).toFixed(1) + ' s'; if (left <= 0) clearInterval(RN.iv); }; f(); RN.iv = setInterval(f, 100); }
+function sxYoyoGo() { sxWake(); RN.on = true; RN.tm = []; sxSay(`Level ${SX_YOYO[0].lv}`); const tG = sxStart3(1200); sxYyShuttle(0, tG); }
+/* one shuttle: GO beep at t0, turn beep at 20 m, finish beep at 40 m, 10 s recovery with spoken count, next GO exactly 10 s later */
+function sxYyShuttle(i, t0) { const s = SX_YOYO[i]; if (!s) { sxAt(t0, () => { RN.ph = 'done'; sxYoyoDraw(); }); return; } const leg = 20 / (s.v / 3.6) * 1000, tT = t0 + leg, tE = t0 + 2 * leg, tN = tE + 10000;
+ sxBeepAt(t0, 1046, .25); sxBeepAt(tT, 784, .15); sxBeepAt(tE, 1046, .3);
+ sxAt(t0, () => { RN.idx = i; RN.ph = 'run'; RN.leg = 1; sxYoyoDraw(); sxTick(leg * 2); });
+ sxAt(tT, () => { RN.leg = 2; sxYoyoDraw(); sxTick(leg); });
+ sxAt(tE, () => { RN.ph = 'rec'; RN.done = i; sxYoyoDraw(); sxTick(10000); sxSay('Recovery'); });
+ const nx = SX_YOYO[i + 1]; if (nx) sxCountTo(tN, 8, 'Go', nx.lv !== s.lv ? [6, `Level ${nx.lv}`] : null);
+ sxAt(tE + 50, () => sxYyShuttle(i + 1, tN)); }
 function sxYoyoOut() { const last = RN.ph === 'rec' ? RN.idx : RN.idx - 1; stxStop(); sxWhistle(); setTimeout(() => { if (!RN.on) sxSay('Test over'); }, 600); const s = last >= 0 ? SX_YOYO[last] : null, i = RN.i;
  const dist = s ? s.d : 0, lvl = s ? `${s.lv}.${s.s}` : '0', vo2 = s ? (dist * .0084 + 36.4).toFixed(1) : '';
  const val = RN.t === 'yyir1' ? String(dist) : lvl; stxPut(i, 'tr.0', val, `Yo-Yo IR1 audio: last completed ${lvl} = ${dist} m${RN.warn ? ` (${RN.warn} warning)` : ''}${vo2 ? ` · est. VO2max ${vo2}` : ''}`);
@@ -10705,11 +10714,17 @@ function sxIft() { RN.st = 0; RN.ph = 'ready'; sxIftDraw(); }
 const iftV = k => 8 + k * .5;
 function sxIftDraw() { const v = iftV(RN.st), ph = RN.ph; sxDraw(sxBig(`Stage ${RN.st + 1}`, `${v.toFixed(1)} km/h`, `${ph === 'ready' ? 'Athlete on the start line. Press Start.' : ph === 'run' ? 'Run – be in the 3 m zone at each beep' : ph === 'rec' ? '15 s walk – go to the next start line' : 'Finished'}<div id="sxCnt" class="sx-cnt"></div>`),
   ph === 'ready' ? `<button class="btn pri" onclick="sxIftGo()">▶ Start</button>` : ph === 'done' ? `<button class="btn pri" onclick="sxOvClose();render()">Done – back to the test</button>` : `<button class="btn pri" style="background:#c8102e;border-color:#c8102e" onclick="sxIftOut()">✋ Out – save result</button>`); }
-function sxIftGo() { sxWake(); RN.on = true; sxStartSeq(sxIftStage); }
-function sxIftStage() { if (!RN.on) return; const v = iftV(RN.st), per = 20 / (v / 3.6) * 1000; RN.ph = 'run'; clearInterval(RN.vt); sxSay('Go, ' + v.toFixed(1).replace('.0', '').replace('.5', ' point 5') + ' kilometres'); sxBeep(1046, .3); sxIftDraw(); sxTick(30000);
- let n = 1; const beat = () => { if (!RN.on) return; if (n * per < 30000 - 150) { sxBeep(784, .12); n++; RN.to2 = setTimeout(beat, per); } }; RN.to2 = setTimeout(beat, per);
- RN.to4 = setTimeout(() => { if (RN.on) sxVoiceCount(3); }, 27000); RN.to = setTimeout(() => { if (!RN.on) return; clearTimeout(RN.to2); sxBeep(1046, .5); RN.ph = 'rec'; RN.done = RN.st; sxIftDraw(); sxTick(15000); sxVoiceCount(15, 'Walk'); RN.to = setTimeout(() => { if (!RN.on) return; sxBeep(660, .1, 2, .3); }, 12500); RN.to3 = setTimeout(() => { if (!RN.on) return; RN.st++; sxIftStage(); }, 15000); }, 30000); }
-function sxIftOut() { const last = RN.ph === 'rec' ? RN.st : RN.st - 1; stxStop(); clearTimeout(RN.to2); clearTimeout(RN.to3); clearTimeout(RN.to4); sxWhistle(); setTimeout(() => { if (!RN.on) sxSay('Test over'); }, 600); const v = last >= 0 ? iftV(last) : 0;
+function sxIftGo() { sxWake(); RN.on = true; RN.tm = []; sxSay(`${iftV(0)} kilometres`); const tG = sxStart3(1200); sxIftStage(0, tG); }
+const iftSay = v => String(v).replace('.5', ' point 5') + ' kilometres';
+/* one stage: 30 s run with a beep every 20 m, whistle at 30 s, 15 s walk with spoken count, next stage exactly 45 s after this one */
+function sxIftStage(k, t0) { const v = iftV(k), per = 20 / (v / 3.6) * 1000, tE = t0 + 30000, tN = tE + 15000;
+ sxBeepAt(t0, 1046, .3); for (let n = 1; n * per < 30000 - 150; n++) sxBeepAt(t0 + n * per, 784, .12); sxBeepAt(tE, 1500, .5);
+ sxAt(t0, () => { RN.st = k; RN.ph = 'run'; sxIftDraw(); sxTick(30000); });
+ sxCountTo(tE, 3, 'Walk');
+ sxAt(tE, () => { RN.ph = 'rec'; RN.done = k; sxIftDraw(); sxTick(15000); });
+ sxCountTo(tN, 10, 'Go', [7, 'Next, ' + iftSay(iftV(k + 1))]); [3, 2, 1].forEach(s => sxBeepAt(tN - s * 1000, 660, .08));
+ sxAt(tE + 50, () => sxIftStage(k + 1, tN)); }
+function sxIftOut() { const last = RN.ph === 'rec' ? RN.st : RN.st - 1; stxStop(); sxWhistle(); setTimeout(() => { if (!RN.on) sxSay('Test over'); }, 600); const v = last >= 0 ? iftV(last) : 0;
  stxPut(RN.i, 'tr.0', String(v), `30-15 IFT audio: last completed stage ${last + 1} = ${v} km/h`); RN.ph = 'done'; sxDraw(sxBig(`${v} km/h`, `VIFT – stage ${last + 1}`, `Saved to this test.`), `<button class="btn pri" onclick="sxOvClose();render()">Done – back to the test</button>`); }
 /* ---------- countdown (Cooper 12 min, T-30, FTP 20 min) ---------- */
 function sxCd() { const [, min, path, ask] = RN.k; RN.ph = 'ready'; RN.ms = min * 60000; sxCdDraw(); }
@@ -10717,22 +10732,22 @@ function sxCdDraw() { const [, min, path, ask] = RN.k, ph = RN.ph;
  sxDraw(sxBig(`<span id="sxClk">${stMMSS(Math.round((ph === 'run' ? Math.max(0, RN.end - Date.now()) : ph === 'done' ? 0 : RN.ms) / 1000))}</span>`, `${min}-minute test`, ph === 'ready' ? 'Beep every minute, voice at half-time and the last minute, whistle at the end.' : ph === 'done' ? `Enter the ${esc(ask)} and save:` : 'Running…'),
   ph === 'ready' ? `<button class="btn pri" onclick="sxCdGo()">▶ Start</button>` : ph === 'run' ? `<button class="btn" onclick="sxCdEnd()">■ Stop early</button>` : `<input id="sxVal" type="number" inputmode="decimal" style="max-width:160px" placeholder="${esc(ask)}"><button class="btn pri" onclick="sxCdSave()">Save to the test</button>`);
  if (ph === 'done') setTimeout(() => { const el = document.getElementById('sxVal'); if (el) el.focus(); }, 50); }
-function sxCdGo() { sxWake(); RN.on = true; RN.ph = 'run'; sxStartSeq(() => { if (!RN.on) return; sxWhistle(); sxSay('Start'); RN.end = Date.now() + RN.ms; let lastMin = Math.round(RN.ms / 60000); sxCdDraw();
-  RN.iv = setInterval(() => { const left = RN.end - Date.now(), el = document.getElementById('sxClk'); if (el) el.textContent = stMMSS(Math.max(0, Math.ceil(left / 1000))); const m = Math.ceil(left / 60000);
-   if (m < lastMin && left > 500) { lastMin = m; sxBeep(880, .2); sxSay(m === 1 ? 'Last minute' : m === Math.round(RN.ms / 120000) ? `Half time, ${m} minutes left` : `${m} minutes left`); }
-   if (left <= 10000 && left > 0 && Math.ceil(left / 1000) !== RN.lastS) { RN.lastS = Math.ceil(left / 1000); sxSay(String(RN.lastS)); if (RN.lastS <= 3) sxBeep(660, .1); }
-   if (left <= 0) sxCdEnd(); }, 200); }); }
-function sxCdEnd() { stxStop(); sxWhistle(); setTimeout(() => sxSay('Stop. Time is up'), 500); RN.ph = 'done'; sxCdDraw(); }
+function sxCdGo() { sxWake(); RN.on = true; RN.tm = []; RN.ph = 'run'; const tS = sxStart3(), tEnd = tS + RN.ms, M = Math.round(RN.ms / 60000); RN.end = Date.now() + (tEnd - performance.now());
+ sxAt(tS, () => { sxWhistle(); sxCdDraw(); sxShow('sxClk', tEnd, l => stMMSS(Math.ceil(l / 1000))); });
+ for (let m = M - 1; m >= 1; m--) { const t = tEnd - m * 60000; sxBeepAt(t, 880, .2); sxSayAt(t, m === 1 ? 'Last minute' : m === Math.round(M / 2) && M % 2 === 0 ? `Half time, ${m} minutes left` : `${m} minutes left`); }
+ sxCountTo(tEnd, 10, 'Stop'); [3, 2, 1].forEach(k => sxBeepAt(tEnd - k * 1000, 660, .1)); sxAt(tEnd, sxCdEnd); }
+function sxCdEnd() { stxStop(); sxWhistle(); setTimeout(() => sxSay('Time is up'), 700); RN.ph = 'done'; sxCdDraw(); }
 function sxCdSave() { const v = (document.getElementById('sxVal') || {}).value; if (!v) return toast('Enter the value first'); stxPut(RN.i, RN.k[2], String(v)); sxOvClose(); render(); toast('Saved to the test'); }
 /* ---------- sprint series (RAST 6 × 35 m, 10 s rest · RSA 6 × 30 m, every 20 s) ---------- */
 function sxSer() { RN.n = 0; RN.times = []; RN.ph = 'ready'; sxSerDraw(); }
 function sxSerDraw() { const [, sec, mode] = RN.k, ph = RN.ph;
  sxDraw(sxBig(ph === 'run' ? '<span id="sxSw">0.00</span>' : ph === 'rest' ? '<span id="sxCnt2"></span>' : `Sprint ${Math.min(RN.n + 1, 6)} / 6`, ph === 'rest' ? 'next sprint in…' : ph === 'run' ? `Sprint ${RN.n + 1} – tap STOP as the athlete crosses the line` : mode === 'rest' ? '10 s rest between sprints' : 'one sprint every 20 s', RN.times.map((x, k) => `S${k + 1}: <b>${x.toFixed(2)} s</b>`).join(' · ')),
   ph === 'ready' ? `<button class="btn pri" onclick="sxSerGo()">▶ Start sprint ${RN.n + 1}</button>` : ph === 'run' ? `<button class="btn pri sx-hit" onclick="sxSerStop()">■ STOP</button>` : ph === 'done' ? `<button class="btn pri" onclick="sxOvClose();render()">Done – back to the test</button>` : `<button class="btn" onclick="stxStop();RN.ph='done';sxSerSave()">End series</button>`); }
-function sxSerGo() { sxWake(); RN.on = true; sxStartSeq(() => { if (!RN.on) return; sxSay('Go'); sxBeep(1046, .35); RN.t0 = performance.now(); RN.ph = 'run'; sxSerDraw(); RN.iv = setInterval(() => { const el = document.getElementById('sxSw'); if (el) el.textContent = ((performance.now() - RN.t0) / 1000).toFixed(2); }, 40); }); }
-function sxSerStop() { clearInterval(RN.iv); const dt = (performance.now() - RN.t0) / 1000; RN.times.push(+dt.toFixed(2)); stxPut(RN.i, 'inp.t' + RN.times.length, dt.toFixed(2)); RN.n++; sxBeep(660, .1);
- if (RN.n >= 6) { RN.ph = 'done'; sxSerSave(); return; } const [, sec, mode] = RN.k, wait = mode === 'rest' ? sec * 1000 : Math.max(3000, sec * 1000 - dt * 1000); RN.ph = 'rest'; sxSerDraw(); const end = Date.now() + wait; sxVoiceCount(Math.ceil(wait / 1000), 'Rest');
- RN.iv = setInterval(() => { const l = Math.max(0, end - Date.now()), el = document.getElementById('sxCnt2'); if (el) el.textContent = Math.ceil(l / 1000); const s = Math.ceil(l / 1000); if (s !== RN.lastS && s <= 3 && s > 0) { RN.lastS = s; sxBeep(660, .1); } if (l <= 0) { clearInterval(RN.iv); clearInterval(RN.vt); RN.lastS = null; sxSay('Go'); sxBeep(1046, .35); RN.t0 = performance.now(); RN.ph = 'run'; sxSerDraw(); RN.iv = setInterval(() => { const e2 = document.getElementById('sxSw'); if (e2) e2.textContent = ((performance.now() - RN.t0) / 1000).toFixed(2); }, 40); } }, 100); }
+function sxSerGo() { sxWake(); RN.on = true; RN.tm = []; sxSerRun(sxStart3()); }
+function sxSerRun(tG) { sxBeepAt(tG, 1046, .35); sxAt(tG, () => { RN.t0 = tG; RN.ph = 'run'; sxSerDraw(); clearInterval(RN.iv); RN.iv = setInterval(() => { const el = document.getElementById('sxSw'); if (el) el.textContent = ((performance.now() - RN.t0) / 1000).toFixed(2); }, 40); }); }
+function sxSerStop() { const now = performance.now(); clearInterval(RN.iv); const dt = (now - RN.t0) / 1000; RN.times.push(+dt.toFixed(2)); stxPut(RN.i, 'inp.t' + RN.times.length, dt.toFixed(2)); RN.n++; sxBeep(660, .1);
+ if (RN.n >= 6) { RN.ph = 'done'; sxSerSave(); return; } const [, sec, mode] = RN.k, tG = mode === 'rest' ? now + sec * 1000 : Math.max(now + 3000, RN.t0 + sec * 1000), w = Math.floor((tG - now) / 1000);
+ RN.ph = 'rest'; sxSerDraw(); sxShow('sxCnt2', tG, l => Math.ceil(l / 1000)); sxSay('Rest'); sxCountTo(tG, Math.min(10, w - 1), 'Go'); [3, 2, 1].forEach(k => sxBeepAt(tG - k * 1000, 660, .1)); sxSerRun(tG); }
 function sxSerSave() { stxStop(); const r = stRec(); if (RN.t === 'rast' && r && r.bm && !((r.tests[RN.i].inp || {}).bw)) stxPut(RN.i, 'inp.bw', String(r.bm)); sxDraw(sxBig(`${RN.times.length} sprints`, RN.times.map((x, k) => `S${k + 1} ${x.toFixed(2)} s`).join(' · '), 'Every sprint time is saved in the test. Hand timing – timing gates are more accurate.'), `<button class="btn pri" onclick="sxOvClose();render()">Done – back to the test</button>`); }
 /* ---------- SJFT: 15 s + 30 s + 30 s with 10 s rest, throw counter, HR at the end and after 1 min ---------- */
 function sxSjft() { RN.b = 0; RN.th = [0, 0, 0]; RN.ph = 'ready'; sxSjftDraw(); }
@@ -10740,8 +10755,14 @@ function sxSjftDraw() { const ph = RN.ph, tot = RN.th.reduce((a, b) => a + b, 0)
  sxDraw(sxBig(ph === 'work' || ph === 'rest' || ph === 'hr' ? '<span id="sxCnt2"></span>' : `${tot} throws`, ph === 'work' ? `Bout ${RN.b + 1} (${[15, 30, 30][RN.b]} s) – tap +1 for every throw` : ph === 'rest' ? '10 s rest' : ph === 'hr' ? 'Record HR now – 1-min HR beep follows' : ph === 'end' ? 'Enter both heart rates' : 'Partners A and B 6 m apart.', `A ${RN.th[0]} · B ${RN.th[1]} · C ${RN.th[2]} = <b>${tot}</b>`),
   ph === 'ready' ? `<button class="btn pri" onclick="sxSjftGo()">▶ Start</button>` : ph === 'work' ? `<button class="btn pri sx-hit" onclick="RN.th[RN.b]++;sxBeep(1200,.04);sxSjftDraw()">+1 throw</button><button class="btn" onclick="RN.th[RN.b]=Math.max(0,RN.th[RN.b]-1);sxSjftDraw()">−1</button>` : ph === 'end' ? `<input id="sxHr1" type="number" placeholder="HR after (bpm)" style="max-width:150px"><input id="sxHr2" type="number" placeholder="HR 1 min (bpm)" style="max-width:150px"><button class="btn pri" onclick="sxSjftSave()">Save to the test</button>` : '');
  }
-function sxSjftPhase(ph, ms, next) { RN.ph = ph; sxSjftDraw(); const end = Date.now() + ms; clearInterval(RN.iv); RN.iv = setInterval(() => { const l = Math.max(0, end - Date.now()), el = document.getElementById('sxCnt2'); if (el) el.textContent = Math.ceil(l / 1000); const s = Math.ceil(l / 1000); if (s !== RN.lastS && s <= 3 && s > 0) { RN.lastS = s; sxBeep(660, .1); } if (l <= 0) { clearInterval(RN.iv); RN.lastS = null; next(); } }, 100); }
-function sxSjftGo() { sxWake(); RN.on = true; sxStartSeq(() => { const bout = b => { RN.b = b; clearInterval(RN.vt); sxSay(`Bout ${b + 1}, throw`); sxBeep(1046, .35); sxSjftPhase('work', [15, 30, 30][b] * 1000, () => { sxWhistle(); sxSay('Stop'); if (b < 2) { setTimeout(() => { if (RN.on) sxVoiceCount(9, 'Rest'); }, 700); sxSjftPhase('rest', 10000, () => bout(b + 1)); } else { sxSay('Heart rate now'); sxSjftPhase('hr', 60000, () => { sxBeep(1046, .5, 2); sxSay('One minute heart rate'); RN.ph = 'end'; sxSjftDraw(); }); } }); }; bout(0); }); }
+function sxSjftGo() { sxWake(); RN.on = true; RN.tm = []; sxSay('Bout 1'); sxSjftBout(0, sxStart3(1000)); }
+/* bouts of 15, 30 and 30 s with 10 s rest; spoken count into the next bout; HR now and after exactly 1 min */
+function sxSjftBout(b, tB) { const dur = [15, 30, 30][b] * 1000, tE = tB + dur;
+ sxBeepAt(tB, 1046, .35); sxBeepAt(tE, 1500, .5);
+ sxAt(tB, () => { RN.b = b; RN.ph = 'work'; sxSjftDraw(); sxShow('sxCnt2', tE, l => Math.ceil(l / 1000)); });
+ sxCountTo(tE, 3, 'Stop');
+ if (b < 2) { const tN = tE + 10000; sxAt(tE, () => { RN.ph = 'rest'; sxSjftDraw(); sxShow('sxCnt2', tN, l => Math.ceil(l / 1000)); }); sxSayAt(tE + 900, 'Rest'); sxCountTo(tN, 7, 'Throw', [6, `Bout ${b + 2}`]); [3, 2, 1].forEach(k => sxBeepAt(tN - k * 1000, 660, .1)); sxAt(tE + 50, () => sxSjftBout(b + 1, tN)); }
+ else { const tH = tE + 60000; sxSayAt(tE + 900, 'Heart rate now'); sxAt(tE, () => { RN.ph = 'hr'; sxSjftDraw(); sxShow('sxCnt2', tH, l => Math.ceil(l / 1000)); }); sxCountTo(tH, 5, 'Heart rate'); sxBeepAt(tH, 1046, .5); sxAt(tH, () => { RN.ph = 'end'; sxSjftDraw(); }); } }
 function sxSjftSave() { const h1 = (document.getElementById('sxHr1') || {}).value, h2 = (document.getElementById('sxHr2') || {}).value, tot = RN.th.reduce((a, b) => a + b, 0); stxPut(RN.i, 'inp.n', String(tot)); if (h1) stxPut(RN.i, 'inp.hr1', h1); if (h2) stxPut(RN.i, 'inp.hr2', h2, `SJFT timer: A ${RN.th[0]} · B ${RN.th[1]} · C ${RN.th[2]} throws`); stxStop(); sxOvClose(); render(); toast('Saved to the test'); }
 /* ---------- stopwatch with start beep (sprints, agility, swims, time trials, plank, hang) ---------- */
 function sxSwTargets() { const t = STT[RN.t]; if (t.inp) return t.inp.filter(([k, l, u]) => u === 's' || u === 'mm:ss').map(([k, l, u]) => ['inp.' + k, l, u === 'mm:ss']); return [['tr.next', 'next empty trial', !!t.time]]; }
@@ -10749,7 +10770,8 @@ function sxSw() { RN.ph = 'ready'; RN.el = 0; RN.tg = 0; sxSwDraw(); }
 function sxSwDraw() { const ph = RN.ph, T = sxSwTargets(), hold = /^(plank|hang)$/.test(RN.t);
  sxDraw(sxBig(`<span id="sxSw">${RN.el.toFixed(2)}</span>`, ph === 'run' ? (hold ? 'Holding… tap STOP when form breaks' : 'Running… tap STOP at the finish') : ph === 'stop' ? 'Save this time' : '“Ready – set” beeps, then GO beep starts the clock', T.length > 1 ? `Saves to: <select id="sxTg" onchange="RN.tg=+this.value">${T.map(([p, l], k) => `<option value="${k}" ${k === RN.tg ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : 'Hand timing – timing gates are more accurate for sprints.'),
   ph === 'ready' ? `<button class="btn pri" onclick="sxSwGo()">▶ Start</button>` : ph === 'run' ? `<button class="btn pri sx-hit" onclick="sxSwStop()">■ STOP</button>` : `<button class="btn" onclick="RN.el=0;RN.ph='ready';sxSwDraw()">↺ Discard</button><button class="btn pri" onclick="sxSwSave()">Save ${RN.el.toFixed(2)} s</button>`); }
-function sxSwGo() { sxWake(); RN.on = true; sxSay('Ready'); sxBeep(880, .12); RN.ss1 = setTimeout(() => { if (RN.on) { sxSay('Set'); sxBeep(880, .12); } }, 800); RN.to = setTimeout(() => { if (!RN.on) return; sxSay('Go'); sxBeep(1046, .35); RN.t0 = performance.now(); RN.ph = 'run'; sxSwDraw(); RN.iv = setInterval(() => { const el = document.getElementById('sxSw'); RN.el = (performance.now() - RN.t0) / 1000; if (el) el.textContent = RN.el >= 60 ? stMMSS(+RN.el.toFixed(1)) : RN.el.toFixed(2); }, 40); }, 1600); }
+function sxSwGo() { sxWake(); RN.on = true; RN.tm = []; const tG = performance.now() + 2000; sxBeepAt(tG - 1800, 880, .12); sxSayAt(tG - 1800 + SX_LEAD, 'Ready'); sxBeepAt(tG - 900, 880, .12); sxSayAt(tG - 900, 'Set'); sxBeepAt(tG, 1046, .35); sxSayAt(tG, 'Go');
+ sxAt(tG, () => { RN.t0 = tG; RN.ph = 'run'; sxSwDraw(); RN.iv = setInterval(() => { const el = document.getElementById('sxSw'); RN.el = (performance.now() - RN.t0) / 1000; if (el) el.textContent = RN.el >= 60 ? stMMSS(+RN.el.toFixed(1)) : RN.el.toFixed(2); }, 40); }); }
 function sxSwStop() { clearInterval(RN.iv); RN.el = (performance.now() - RN.t0) / 1000; RN.on = false; sxBeep(660, .15); RN.ph = 'stop'; sxSwDraw(); }
 function sxSwSave() { const T = sxSwTargets(), [p, l, mm] = T[RN.tg] || T[0], v = mm ? stMMSS(+RN.el.toFixed(1)) : RN.el.toFixed(2); stxPut(RN.i, p, v); toast('Saved ' + v + (mm ? '' : ' s')); RN.el = 0; RN.ph = 'ready'; if (T.length > 1) RN.tg = Math.min(T.length - 1, RN.tg + 1); sxSwDraw(); }
 /* ---- link to the athlete record: each result also goes to Testing results (athlete profile, progress charts, leaderboards) ---- */
