@@ -10830,7 +10830,7 @@ var NAVG=[{id:'prog',label:'Programs',ico:'programs',items:[['periodisation','Pe
  {id:'live',label:'Live Tracking',ico:'live-vbt',items:[['live-lift','Live Team Lift'],['live-vbt','Live VBT Track'],['speed-log','Live Speed Track']]}];
 function navGrpOpen(id){try{return localStorage.getItem('bm_nav_'+id)!=='0'}catch(e){return true}}
 function navGroups(cur){const el=document.getElementById('nav');if(!el)return;NAVG.forEach(g=>{if(el.querySelector('.nav-sub[data-g="'+g.id+'"]'))return;
- const A=g.items.map(([k,l])=>[el.querySelector('a[href="#'+k+'"]'),l]).filter(x=>x[0]);if(A.length<2)return;
+ const A=g.items.map(([k,l])=>[el.querySelector('a[href="#'+k+'"]'),l]).filter(x=>x[0]);if(A.length<(g.one?1:2))return;
  const first=A.map(x=>x[0]).reduce((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_PRECEDING?b:a);
  const inG=g.items.some(([k])=>k===cur),open=inG||navGrpOpen(g.id);
  const h=document.createElement('a');h.href='#';h.className='nav-grp-h'+(inG?' sub-on':'');h.setAttribute('role','button');h.setAttribute('aria-expanded',open?'true':'false');h.title=g.label;
@@ -10998,3 +10998,7 @@ P['speed-plan']=()=>{if(SPL.mode==='test'){SPL.mode='auto';SPL.test=null}return 
  add('TEST','vbt-test',['speed-test','Live Speed Testing']);add('TRAIN','vbt-plan',['speed-plan','Live Speed – Program']);
  const g=NAVG.find(x=>x.id==='prog');if(g&&!g.items.some(x=>x[0]==='speed-plan'))g.items.push(['speed-plan','Live Speed – Program']);
  try{SKMAP['speed-test']='bolt';SKMAP['speed-plan']='bolt'}catch(e){}})();
+
+/* sidebar: Live Tracking keeps only Live Team Lift – Live VBT and Live Speed are reached from Programs (… – Program) and Testing & Assessment (… Testing) */
+(()=>{const T=NAV.find(x=>x[0]==='TRAIN');if(T)T[1]=T[1].filter(([k])=>k!=='live-vbt'&&k!=='speed-log');
+ const g=NAVG.find(x=>x.id==='live');if(g){g.items=g.items.filter(([k])=>k!=='live-vbt'&&k!=='speed-log');g.one=1}})();
