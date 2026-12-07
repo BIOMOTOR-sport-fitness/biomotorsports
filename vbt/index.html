@@ -1136,6 +1136,7 @@ let DB = { athletes: [], workouts: [], templates: [], curAthlete: null, curWorko
 let saveTimer;
 function save(now) { if (typeof scheduleSync === 'function') scheduleSync(); clearTimeout(saveTimer); const go = () => Store.set('kv', 'data', JSON.parse(JSON.stringify(DB))).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); saveTimer = setTimeout(go, 400); }
 const ST_ = () => DB.settings;
+const TPX = () => { const T = DB.settings.tempo; let e = null; try { const w = curW(); e = w && w.exercises.length ? w.exercises[Math.max(0, Math.min(CUR.ei, w.exercises.length - 1))] : null; } catch (x) {} const m = e && e.tempo && /^\s*(\d+(?:\.\d+)?)/.exec(String(e.tempo)); return m && +m[1] > 0 ? Object.assign({}, T, { cue: true, ecc: +m[1], ex: e.tempo }) : T; };
 const athlete = () => DB.athletes.find(a => a.id === DB.curAthlete) || null;
 const mvtOf = name => (DB.exSettings && DB.exSettings[name] && DB.exSettings[name].mvt) || EXERCISES[name] || (DB.customEx || []).find(x => x.name === name)?.mvt || 0.25;
 function newSetRow(load = 40, reps = 5, z = [0.5, 0.75]) { return { id: uid(), load, reps, vMin: z[0], vMax: z[1], result: null }; }
@@ -2519,7 +2520,7 @@ function renderWorkout() {
     const menu = `<select class="camb rowmenu" data-exmenu="${ei}"><option value="">⋯</option>${ei > 0 ? '<option value="ssUp">Superset with above</option>' : ''}${ei < w.exercises.length - 1 ? '<option value="ssDown">Superset with below</option>' : ''}${e.ss ? '<option value="ssOff">Remove from superset</option>' : ''}${ei > 0 ? '<option value="up">Move up</option>' : ''}${ei < w.exercises.length - 1 ? '<option value="down">Move down</option>' : ''}${man ? '' : '<option value="settings">Exercise settings</option>'}${man ? '' : '<option value="warm">Add warm-up sets…</option>'}<option value="swap">Swap exercise</option><option value="type">${(e.type || exType(e.name)) === 'manual' ? 'Track with camera' : 'Log by hand (no camera)'}</option><option value="del">Delete exercise &amp; sets</option></select>`;
     const head = `<div class="ex-h">${SS[ei] ? `<span class="pill" style="background:var(--brand);color:#fff;border:0">${SS[ei]}</span>` : ''}<span class="muted" style="cursor:grab" title="Drag to reorder – drop on the middle of another card to superset">⠿</span><b style="flex:1;font-size:15px;cursor:pointer" data-coll="${e.id}" title="Tap to collapse">${COLL.has(e.id) ? '▸ ' : ''}${esc(e.name)}${COLL.has(e.id) ? ` <span class="muted" style="font-weight:400;font-size:12px">${e.sets.filter(isDone).length}/${e.sets.length} sets${e.sets.some(isDone) ? ' · top ' + Math.max(...e.sets.filter(isDone).map(q => q.result.load || 0)) + ' kg' : ''}</span>` : ''}</b>${w.finished ? `<span class="muted" title="${man ? 'Logged by hand' : 'Tracked with the camera'}">${man ? '✍' : '📷'}</span>` : man ? `<button class="btn sm" data-camon="${ei}" title="Track this exercise live with the camera (bar speed, ROM, power)" style="white-space:nowrap">📷 Track</button>` : `<button class="btn sm ghost" data-camoff="${ei}" title="Tracked with the camera – tap to log by hand instead" style="padding:4px 8px">📷</button>`}
       ${man ? '' : `<select data-exfocus="${ei}" title="Training focus" style="width:auto;max-width:120px;padding:5px">${Object.entries(FOCUS).map(([k, f]) => `<option value="${k}" ${(e.focus || focusFor(e.name)) === k ? 'selected' : ''}>${f.name}</option>`).join('')}</select><input type="number" step="0.01" value="${e.mvt}" data-exmvt="${ei}" title="1RM velocity (m/s)" style="width:58px;text-align:center">`}${menu}</div>`;
-    const noteH = e.note ? `<div class="muted" style="font-size:12px;margin:-2px 0 4px">📝 ${esc(e.note)}</div>` : '';
+    const noteH = (e.note || e.tempo) ? `<div class="muted" style="font-size:12px;margin:-2px 0 4px">${e.note ? '📝 ' + esc(e.note) : ''}${e.tempo && !String(e.note || '').includes('tempo') ? ' · ⏱ tempo ' + esc(e.tempo) : ''}</div>` : '';
     const hint = heavy ? `<div class="muted" style="font-size:12px;margin-bottom:4px">ℹ Heaviest set was marked complete – record it so e1RM and velocity trends can use it</div>` : '';
     const ref = man ? null : refE1(w.athleteId, e.name, w.date), off = (DB.exSettings || {})[e.name]?.e1rm === 'off';
     const prof = man || off ? '' : `<div class="row" style="margin:-2px 0 4px"><button class="btn sm ghost" data-prof="${e.id}">${SHOWPROF.has(e.id) ? '▾ Hide profile' : '▸ Show profile'}</button><span class="muted" style="font-size:12px">${s && s.e1rm ? '' : s && s.lv.why ? 'e1RM –.– · ' + esc(s.lv.why) : ref ? `ref e1RM ${fmt(ref.v, 1)} kg (${dshort(ref.date)})` : ''}</span></div>${SHOWPROF.has(e.id) ? profPanel(w, e, s, ref) : ''}`;
@@ -2660,18 +2661,18 @@ $('#wsEmpty').onclick = () => { const a = athlete(); if (!a) return toast('Selec
 function workoutFromProgram(t, aid) {
   const w = newWorkout(aid, t.name); w.notes = t.notes || ''; w.programId = t.id; w.started = Date.now();
   w.exertion = t.effort || undefined;
-  w.exercises = t.exercises.map(e => ({ id: uid(), name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note || null, type: e.type || exType(e.name), ss: e.ss || null, focus: e.focus || focusFor(e.name), mvt: e.mvt ?? mvtOf(e.name), sets: e.sets.map(s => Object.assign(newSetRow(s.load, s.reps, [s.vMin, s.vMax]), { dur: s.dur ?? null, rpe: s.rpe ?? null, rir: s.rir ?? null })) }));
+  w.exercises = t.exercises.map(e => ({ id: uid(), name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note || null, tempo: e.tempo || null, type: e.type || exType(e.name), ss: e.ss || null, focus: e.focus || focusFor(e.name), mvt: e.mvt ?? mvtOf(e.name), sets: e.sets.map(s => Object.assign(newSetRow(s.load, s.reps, [s.vMin, s.vMax]), { dur: s.dur ?? null, rpe: s.rpe ?? null, rir: s.rir ?? null })) }));
   return w;
 }
 function useTemplate(t) {
   const a = athlete(); if (!a) return toast('Select an athlete first');
   const w = newWorkout(a.id, t.name); w.notes = t.notes || ''; w.programId = t.id;
   w.exertion = t.effort || undefined;
-  w.exercises = t.exercises.map(e => ({ id: uid(), name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note || null, type: e.type || exType(e.name), ss: e.ss || null, focus: e.focus || focusFor(e.name), mvt: e.mvt ?? mvtOf(e.name), sets: e.sets.map(s => Object.assign(newSetRow(s.load, s.reps, [s.vMin, s.vMax]), { dur: s.dur ?? null, rpe: s.rpe ?? null, rir: s.rir ?? null })) }));
+  w.exercises = t.exercises.map(e => ({ id: uid(), name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note || null, tempo: e.tempo || null, type: e.type || exType(e.name), ss: e.ss || null, focus: e.focus || focusFor(e.name), mvt: e.mvt ?? mvtOf(e.name), sets: e.sets.map(s => Object.assign(newSetRow(s.load, s.reps, [s.vMin, s.vMax]), { dur: s.dur ?? null, rpe: s.rpe ?? null, rir: s.rir ?? null })) }));
   startWorkout(w); toast(`Started “${t.name}”`);
 }
 function repeatWorkout(src) { const t = workoutAsProgram(src); t.id = null; useTemplate(t); curW().programId = src.programId || null; curW().name = src.name; save(); renderWorkout(); }
-function workoutAsProgram(w, name) { return { id: uid(), name: name || w.name, notes: w.notes, effort: w.exertion === 'rir' ? 'rir' : 'rpe', exercises: w.exercises.map(e => ({ name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note, type: e.type, ss: e.ss, focus: e.focus, mvt: e.mvt, sets: e.sets.map(s => ({ load: s.load, reps: s.reps, vMin: s.vMin, vMax: s.vMax, dur: s.dur, dist: s.dist, cust: s.cust, rpe: s.rpe, rir: s.rir })) })) }; }
+function workoutAsProgram(w, name) { return { id: uid(), name: name || w.name, notes: w.notes, effort: w.exertion === 'rir' ? 'rir' : 'rpe', exercises: w.exercises.map(e => ({ name: e.name, fields: e.fields, distUnit: e.distUnit, custLabel: e.custLabel, note: e.note, tempo: e.tempo || null, type: e.type, ss: e.ss, focus: e.focus, mvt: e.mvt, sets: e.sets.map(s => ({ load: s.load, reps: s.reps, vMin: s.vMin, vMax: s.vMax, dur: s.dur, dist: s.dist, cust: s.cust, rpe: s.rpe, rir: s.rir })) })) }; }
 const progSig = t => JSON.stringify(t.exercises.map(e => [e.name, e.ss ? 1 : 0, e.sets.map(s => [s.load, s.reps, s.vMin, s.vMax])]));
 document.addEventListener('click', e => { const b = e.target.closest('[data-usetpl],[data-deltpl],[data-repeat]'); if (!b) return;
   if (b.dataset.usetpl) useTemplate(DB.templates.find(t => t.id === b.dataset.usetpl));
@@ -4084,7 +4085,7 @@ function startSet() {
   setHUD(null);
   showFB('info', `${ref.e.name} · ${s.load} kg × ${s.reps}`, T.tracker ? (s.vMax < 5 ? `Target ${fmt(s.vMin)}–${fmt(s.vMax)} m/s · go when ready` : 'Go when ready') : 'Recording – the plate is found when the bar moves', 2500);
   if (T.mode === 'camera') { T.recorder = startRecording(T.stream, camBps()); T.set.recT0 = T.recorder ? T.recorder._t0 : null; }
-  clearInterval(T.metro); if (ST_().tempo.on && can('tempo')) { beep('tick'); T.metro = setInterval(() => beep('tick'), 1000); }
+  clearInterval(T.metro); if (TPX().on && can('tempo')) { beep('tick'); T.metro = setInterval(() => beep('tick'), 1000); }
   updateCTA();
 }
 const RPEPEND = {};
@@ -4439,7 +4440,7 @@ function onRep(rep) {
   const j = judge(rep, s); rep.status = j.st; T.lastRep = rep;
   setHUD(rep);
   const n = s.reps.length, m = ST_().fb.metric, val = metricFmt(metricVal(rep, m), m);
-  let tempoMsg = ''; const TP = ST_().tempo;
+  let tempoMsg = ''; const TP = TPX();
   if (TP.cue && rep.eccDur > 0.05 && rep.ecc < TP.ecc - 0.25) tempoMsg = `lowering ${fmt(rep.ecc, 1)} s – slow down`;
   showFB(j.st, `Rep ${n} · ${val} ${MUNIT[m]}`, silent ? 'Plate lost during this rep – cue skipped' : [j.why, tempoMsg].filter(Boolean).join(' · '));
   if (silent || !can('feedback')) return updateCTA();
@@ -4730,7 +4731,7 @@ function drawDetailCharts(rec) {
     const m = M2.find(x => x[0] === k); $('#dBars2').style.display = m && m[2] ? 'block' : 'none';
     if (m && m[2]) { const c2 = prep($('#dBars2'), 160), vals = rec.reps.map(m[2]), top = Math.max(...vals, 0.01) * 1.2; barChart(c2.ctx, { x: 0, y: 0, w: c2.w, h: c2.h }, { theme: { ...DARK, series: '#eb6834' }, bars: rec.reps.map((r, i) => ({ label: 'R' + r.n, value: vals[i], color: '#eb6834' })), yr: [0, top], values: true, ylabel: m[1].replace(/.*\(|\)/g, '') }); } }
   c = prep($('#dEcc'), 150); const em = Math.max(2, ...rec.reps.map(r => r.eccDur)) * 1.2;
-  const me = barChart(c.ctx, { x: 0, y: 0, w: c.w, h: c.h }, { theme: { ...DARK, series: '#c98500' }, bars: rec.reps.map(r => ({ label: 'R' + r.n, value: r.eccDur, color: '#c98500' })), yr: [0, em], values: true, ylabel: 's', hline: ST_().tempo.on ? [{ y: ST_().tempo.ecc, color: '#8c8b84' }] : [] });
+  const me = barChart(c.ctx, { x: 0, y: 0, w: c.w, h: c.h }, { theme: { ...DARK, series: '#c98500' }, bars: rec.reps.map(r => ({ label: 'R' + r.n, value: r.eccDur, color: '#c98500' })), yr: [0, em], values: true, ylabel: 's', hline: (TPX().on || TPX().ex) ? [{ y: TPX().ecc, color: '#8c8b84' }] : [] });
   hover($('#dEcc'), x => { const r = rec.reps[Math.floor((x - me.L) / me.slot)]; return r ? `Rep ${r.n} · lowering <b>${fmt(r.eccDur, 2)}</b> s · lifting ${fmt(r.conDur, 2)} s` : null; });
   c = prep($('#dVel'), 220); const vo = velChartOpts(rec, DARK); if (!(rec.vMax < 5)) delete vo.band; const mv = lineChart(c.ctx, { x: 0, y: 0, w: c.w, h: c.h }, vo);
   hover($('#dVel'), x => { const tr = rec.trace; if (x < mv.L || x > mv.R) return null; const t = vo.xr[0] + (x - mv.L) / (mv.R - mv.L) * (vo.xr[1] - vo.xr[0]); let j = 0; while (j < tr.t.length - 1 && tr.t[j] < t) j++; return `t ${fmt(tr.t[j], 2)} s · v <b>${fmt(tr.v[j])}</b> m/s · h ${fmt(tr.y[j] * 100, 0)} cm`; });
@@ -5490,7 +5491,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  function push(){if(!P.db)return;var out=[],ids=[];
   DB.workouts.forEach(function(w){var a=DB.athletes.find(function(x){return x.id===w.athleteId});if(!a||!a.pid)return;
    (w.exercises||[]).forEach(function(e){var s=null;try{s=exStats(e)}catch(x){}if(!s)return;if(ids.indexOf(w.id)<0)ids.push(w.id);
-    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:''})})});
+    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:'',test:tp&&tp.test?tp.test:''})})});
   var key=JSON.stringify(out);if(key===last)return;last=key;
   var mine=DB.bmPushed||[];var keep=(P.db.vbtLog||[]).filter(function(r){return ids.indexOf(r.w)<0&&mine.indexOf(r.w)<0});
   var L=keep.concat(out).sort(function(x,y){return String(y.date).localeCompare(String(x.date))}).slice(0,4000);
@@ -5514,7 +5515,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  var plKey='';
  function plans(){if(!P.vbPlans||!DB.templates)return;var L=[];try{L=P.vbPlans()||[]}catch(e){return}var key=JSON.stringify(L);if(key===plKey)return;plKey=key;var ch=0,keep={};
   L.forEach(function(p){var a=DB.athletes.find(function(x){return x.pid===p.pid});if(!a)return;var id='pd_'+String(p.key+'_'+p.pid).replace(/[^A-Za-z0-9]/g,'_');keep[id]=1;
-   var ex=p.exercises.map(function(e){return {name:e.name,type:'tracked',note:(e.src!==e.name?e.src+' · ':'')+(e.pct?e.pct+' % 1RM':'')+(e.rm?' of '+Math.round(e.rm)+' kg':''),sets:e.sets.map(function(s){return {load:s.load==null?'':s.load,reps:s.reps,vMin:s.vMin,vMax:s.vMax,rpe:s.rpe}})}});
+   var ex=p.exercises.map(function(e){return {name:e.name,type:'tracked',tempo:e.tempo||null,note:[(e.src!==e.name?e.src:''),(e.pct?e.pct+' % 1RM'+(e.rm?' of '+Math.round(e.rm)+' kg':''):''),'target '+e.sets[0].vMin+'–'+e.sets[0].vMax+' m/s ('+(e.vs||'plan')+')',(e.tempo?'tempo '+e.tempo:'')].filter(Boolean).join(' · '),sets:e.sets.map(function(s){return {load:s.load==null?'':s.load,reps:s.reps,vMin:s.vMin,vMax:s.vMax,rpe:s.rpe}})}});
    var t=DB.templates.find(function(x){return x.id===id});var nt={id:id,name:p.name,notes:p.notes,exercises:ex,shared:'team',pd:{key:p.key,pid:p.pid,date:p.date},created:t&&t.created||Date.now()};
    if(!t){DB.templates.push(nt);ch=1}else if(JSON.stringify([t.name,t.notes,t.exercises])!==JSON.stringify([nt.name,nt.notes,nt.exercises])){Object.assign(t,nt);ch=1}});
   var n0=DB.templates.length;DB.templates=DB.templates.filter(function(t){return !(t.pd&&!keep[t.id])});if(DB.templates.length!==n0)ch=1;
@@ -5523,6 +5524,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  function req(){var r=P.req;if(!r||r.t===lastReq)return;lastReq=r.t;P.req=null;plKey='';plans();
   var a=DB.athletes.find(function(x){return x.pid===r.pid});if(!a){toast&&toast('Athlete not found in the tracker');return}
   DB.curAthlete=a.id;save();try{renderHeader()}catch(e){}
+  if(r.tpl){var o=DB.templates.find(function(x){return x.id===r.tpl.id});if(o)Object.assign(o,r.tpl);else DB.templates.push(r.tpl);save();try{showTab('track')}catch(e){}try{useTemplate(DB.templates.find(function(x){return x.id===r.tpl.id}))}catch(e){console.error(e)}return}
   var t=DB.templates.find(function(x){return x.pd&&x.pd.key===r.key&&x.pd.pid===r.pid});if(!t){try{toast('No camera-trackable lifts in this session')}catch(e){}return}
   try{showTab('track')}catch(e){}var cw=null;try{cw=curW()}catch(e){}
   if(cw&&cw.programId===t.id&&!cw.finished){try{toast('This planned session is already open')}catch(e){}return}
