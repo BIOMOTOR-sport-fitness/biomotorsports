@@ -5491,7 +5491,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  function push(){if(!P.db)return;var out=[],ids=[];
   DB.workouts.forEach(function(w){var a=DB.athletes.find(function(x){return x.id===w.athleteId});if(!a||!a.pid)return;
    (w.exercises||[]).forEach(function(e){var s=null;try{s=exStats(e)}catch(x){}if(!s)return;if(ids.indexOf(w.id)<0)ids.push(w.id);
-    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:'',test:tp&&tp.test?tp.test:''})})});
+    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:'',test:tp&&tp.test?tp.test:'',st:tp&&tp.st?tp.st:null})})});
   var key=JSON.stringify(out);if(key===last)return;last=key;
   var mine=DB.bmPushed||[];var keep=(P.db.vbtLog||[]).filter(function(r){return ids.indexOf(r.w)<0&&mine.indexOf(r.w)<0});
   var L=keep.concat(out).sort(function(x,y){return String(y.date).localeCompare(String(x.date))}).slice(0,4000);

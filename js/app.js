@@ -1318,7 +1318,7 @@ function spBtns(){const b=document.getElementById('swBtn');if(b){b.textContent=s
  if(s){const ok=a&&t>0&&!sw.run;s.disabled=!ok;s.style.opacity=ok?1:.55;s.textContent=ok?`Save ${t.toFixed(2)} s for ${a.name}`:'Pick an athlete and time a rep'}}
 function spSaveRep(method){const t=+document.getElementById('swIn').value;const a=byId('athletes',sl.ath);if(!a||!(t>0))return;const isC=['5-10-5 Pro Agility','L-Drill','T-Test','505 Agility'].includes(sl.drill);
  const rec={id:uid('sp'),athlete:a.id,date:today(),drill:sl.drill,distance:isC?'':dFrom(+sl.dist),time:+t.toFixed(2),method,type:sl.drill==='Flying Sprint'?'Flying':'Standing',t:Date.now()};
- if(SPL.cur&&SPL.cur.pid===a.id){rec.pd=SPL.cur.key;rec.pex=SPL.cur.ex}if(SPL.mode==='test'&&SPL.test&&SPL.test.aid===a.id)rec.test=1;const same=db.speed.filter(s=>spKey(s)===spKey(rec)&&s.athlete===a.id);const best=Math.max(0,...same.map(spSpeed));if(method==='Video'){rec.markA=spv.a;rec.markB=spv.b;rec.fps=spv.fps}db.speed.push(rec);save();
+ if(SPL.cur&&SPL.cur.pid===a.id){rec.pd=SPL.cur.key;rec.pex=SPL.cur.ex}if(SPL.mode==='test'&&SPL.test&&SPL.test.aid===a.id){rec.test=1;if(SPL.test.st)rec.st=SPL.test.st.rid}const same=db.speed.filter(s=>spKey(s)===spKey(rec)&&s.athlete===a.id);const best=Math.max(0,...same.map(spSpeed));if(method==='Video'){rec.markA=spv.a;rec.markB=spv.b;rec.fps=spv.fps}db.speed.push(rec);if(rec.test)try{spAfterTest(rec)}catch(x){console.error(x)}save();
  const wantClip=method==='Video'&&window._spFile&&document.getElementById('spClip')?.checked;if(wantClip){const f=window._spFile;clipPut(rec.id,f).then(()=>{const r=db.speed.find(x=>x.id===rec.id);if(r){r.clip=true;save();if(SPH.includes(cur()))render()}}).catch(()=>toast('Time saved, but the clip was too big to keep on this device'))}
  if(method==='Video'){if(window._spUrl)URL.revokeObjectURL(window._spUrl);window._spUrl=null;window._spFile=null}
  const pct=best&&spSpeed(rec)?Math.round(spSpeed(rec)/best*100):null;swReset();spv.a=spv.b=null;render();toast(`${a.name}: ${t.toFixed(2)} s saved${pct?` · ${pct}% of best${pct>100?' 🎉 new best':''}`:' · first rep'}`)}
@@ -5007,7 +5007,7 @@ function stSession(){const r=stRec();const S=stSport(r.sport)||['','Sport','🏅
    :`<div class="fc-g" style="grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),1fr))">${Array.from({length:Math.max(nt,(e.tr||[]).length)},(_,k)=>`<div><label>${nt>1?'Trial '+(k+1):'Result'} <span class="muted">(${t.time?'min:sec':esc(t.u)})</span></label><input data-p="tests.${i}.tr.${k}" value="${esc((e.tr||[])[k]??'')}" placeholder="${t.time?'e.g. 8:10':''}" oninput="stIn(this)"></div>`).join('')}</div>`;
   return `<div class="card st-test"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><span class="pill p-blue">${esc(STQ[t.q])}</span> <b style="font-size:17px">${i+1}. ${esc(t.n)}</b></div><div class="row" style="gap:4px"><button class="btn sm" ${i?'':'disabled'} onclick="stMove(${i},-1)">↑</button><button class="btn sm" ${i<r.tests.length-1?'':'disabled'} onclick="stMove(${i},1)">↓</button><button class="btn sm" onclick="stRemove(${i})">✕</button></div></div>
   ${typeof roUser==='function'&&roUser(authUser())?'':`<details style="margin:6px 0"><summary class="muted" style="cursor:pointer;font-size:13px">Protocol</summary><ol style="margin:6px 0;padding-left:20px;font-size:13px">${t.p.proc.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><div class="muted" style="font-size:13px">Scoring: ${esc(t.p.score)}</div></details>`}
-  <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap"><details class="st-nd" open style="flex:1;min-width:240px;margin:4px 0"><summary>Setup</summary>${stxSetup(e.t)}</details>${typeof roUser==='function'&&roUser(authUser())?'':stxRunBtn(i,e.t)}</div>
+  <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap"><details class="st-nd" open style="flex:1;min-width:240px;margin:4px 0"><summary>Setup</summary>${stxSetup(e.t)}</details>${typeof roUser==='function'&&roUser(authUser())?'':stxRunBtn(i,e.t)+stLiveBtn(r,i,e.t)}</div>
   <div class="st-row"><div style="flex:2;min-width:240px">${inputs}</div><div class="st-res" data-stres="${i}">${stResHtml(r,e,o)}</div></div>
   <div data-stfx="${i}">${stFxHtml(r,e,i)}</div><div data-stviz="${i}">${stxViz(r,e)}</div>
   <details class="st-nd" open><summary>Normative data &amp; reference</summary><div data-stnorm="${i}">${stNormBoth(o)}</div></details>
@@ -11002,3 +11002,54 @@ P['speed-plan']=()=>{if(SPL.mode==='test'){SPL.mode='auto';SPL.test=null}return 
 /* sidebar: Live Tracking keeps only Live Team Lift – Live VBT and Live Speed are reached from Programs (… – Program) and Testing & Assessment (… Testing) */
 (()=>{const T=NAV.find(x=>x[0]==='TRAIN');if(T)T[1]=T[1].filter(([k])=>k!=='live-vbt'&&k!=='speed-log');
  const g=NAVG.find(x=>x.id==='live');if(g){g.items=g.items.filter(([k])=>k!=='live-vbt'&&k!=='speed-log');g.one=1}})();
+
+/* ============ SPORTS SPECIFIC TEST ⇄ LIVE SPEED / LIVE VBT TESTING, and every live test → the athlete's testing record ============ */
+/* sports-test protocol → live drill [drill, metres, trials] / camera lift */
+const ST_SP={s10:['10m Acceleration',10,3],s20:['20m Sprint',20,3],s30:['30m Sprint',30,3],s40:['Custom sprint',40,3],ttest:['T-Test','',3],a505:['505 Agility','',4],rsa:['Custom sprint',30,6],rast:['Custom sprint',35,6]};
+const ST_VB={squat:'Back Squat',bench:'Bench Press'};
+function stBW(aid){const L=(db.weighins||[]).filter(w=>w.athlete===aid&&+w.weight>0).sort((a,b)=>String(b.date).localeCompare(String(a.date)));return L[0]?+L[0].weight:null}
+function stLiveBtn(r,i,tid){if(ST_SP[tid])return `<button class="btn sm" style="margin:4px 0 4px 6px;border-color:#ea580c" onclick="stLiveSp('${r.id}',${i})">⏱ Time with Live Speed</button>`;
+ if(ST_VB[tid])return `<button class="btn sm" style="margin:4px 0 4px 6px;border-color:#0284c7" onclick="stLiveVb('${r.id}',${i})">📷 Test with Live VBT (e1RM)</button>`;return ''}
+function stLiveRec(rid,i){const r=stDb().find(x=>x.id===rid);if(!r)return null;if(!r.athlete){toast('Choose the athlete from the roster first (Athlete & session)');return null}save();return r}
+function stLiveSp(rid,i){const r=stLiveRec(rid,i);if(!r)return;const e=r.tests[i],m=ST_SP[e.t];
+ SPL.mode='test';SPL.cur=null;SPL.test={aid:r.athlete,drill:m[0],n:m[2],t0:Date.now(),st:{rid,i,tid:e.t,sport:r.sport}};sl.ath=r.athlete;try{SPRP.aid=r.athlete}catch(x){}sl.drill=m[0];sl.dist=m[1]===''?'':dTo(m[1]);sl.mode='sw';go('speed-test');setTimeout(spGo,150)}
+function stLiveVb(rid,i){const r=stLiveRec(rid,i);if(!r)return;const e=r.tests[i],lift=ST_VB[e.t];
+ const tpl=vbTestTpl(r.athlete,lift,'lv');tpl.id+='_st';tpl.st={rid,i,tid:e.t};tpl.name+=' · Sports test';window.BMP.req={pid:r.athlete,tpl,t:Date.now()};VB.mode='test';VB.st={rid,i,tid:e.t,sport:r.sport,aid:r.athlete,lift};VB.tab='track';VB.force=1;go('vbt-test')}
+function stBack(rid){const r=stDb().find(x=>x.id===rid);if(!r)return;ST.sport=r.sport;ST.sid=r.id;go('sports-tests');render();window.scrollTo(0,0)}
+/* speed trials → the sports-test entry (trial times, 505 left/right, RSA/RAST sprint times) */
+function spAfterTest(rec){const T=SPL.test;if(T&&T.st&&rec.st===T.st.rid){const r=stDb().find(x=>x.id===T.st.rid);const e=r&&(r.tests[T.st.i]&&r.tests[T.st.i].t===T.st.tid?r.tests[T.st.i]:r.tests.find(x=>x.t===T.st.tid));
+  if(e){const L=(db.speed||[]).filter(x=>x.test&&x.st===r.id&&x.athlete===T.aid&&x.drill===T.drill&&x.t>=T.t0).concat(db.speed.includes(rec)?[]:[rec]).map(x=>+(+x.time).toFixed(2));
+   if(e.t==='a505'){const lf=L.filter((x,k)=>k%2===0),rt=L.filter((x,k)=>k%2===1);e.inp=Object.assign({},e.inp,{l:lf.length?Math.min(...lf):'',r:rt.length?Math.min(...rt):''})}
+   else if(e.t==='rsa'||e.t==='rast'){e.inp=Object.assign({},e.inp);L.slice(0,6).forEach((x,k)=>e.inp['t'+(k+1)]=x);if(e.t==='rast'&&!(+e.inp.bw>0)){const b=stBW(T.aid);if(b)e.inp.bw=b}}
+   else e.tr=L.map(String);
+   if(!r.date)r.date=today();try{stxLink(r)}catch(x){console.error(x)}}}
+ spTestSync(rec.athlete)}
+/* stand-alone Live Speed tests → athlete testing record (results + a "Live Speed Testing" session per day); sports-test-linked ones are recorded by the sports test */
+const SP2ST={'10m Acceleration|10':'s10','20m Sprint|20':'s20','30m Sprint|30':'s30','Custom sprint|40':'s40','T-Test|':'ttest'};
+function liveLib(name,unit,better,cat){db.testlib=db.testlib||[];let x=db.testlib.find(y=>String(y.name).toLowerCase()===name.toLowerCase());if(!x){x={id:uid('tl'),name,unit,category:cat,better,desc:'Recorded by '+(cat==='Speed'?'Live Speed Testing':'Live VBT Testing'),src:'live'};db.testlib.push(x)}return x}
+function spTestSync(aid){db.results=db.results||[];db.sessions=db.sessions||[];const G={};
+ (db.speed||[]).filter(r=>r.test&&!r.st&&r.athlete===aid&&+r.time>0).forEach(r=>{const d=r.distance?Math.round(+r.distance*10)/10:'';const k=r.date+'|'+r.drill+'|'+d+'|'+tcls(r.method);(G[k]=G[k]||[]).push(r)});
+ db.results=db.results.filter(x=>!(x.spt&&x.athlete===aid));const used={};
+ Object.entries(G).forEach(([k,L])=>{const [date,drill,d,cls]=k.split('|');const sk=SP2ST[drill+'|'+d];
+  const lib=sk&&STT[sk]&&cls!=='hand'?stxLibTest(STT[sk]):liveLib(`${drill}${d&&drill==='Custom sprint'||drill==='Flying Sprint'?' '+d+' m':''}${cls==='hand'?' (hand-timed)':''}`,'s','Lower','Speed');
+  const tag=aid+'|'+date+'|sp';let se=db.sessions.find(x=>x.spSes===tag);if(!se){se={id:uid('se'),spSes:tag,name:`Live Speed Testing – ${nameOf(byId('athletes',aid))}`,date,team:'',location:'',status:'Completed',desc:'Recorded by Live Speed Testing (best trial).'};db.sessions.push(se)}used[se.id]=1;
+  db.results.push({id:uid('re'),athlete:aid,test:lib.id,session:se.id,value:Math.min(...L.map(r=>+r.time)),date,spt:1})});
+ db.sessions=db.sessions.filter(x=>!(x.spSes&&x.spSes.startsWith(aid+'|')&&!used[x.id]))}
+/* Live VBT tests: e1RM into the linked sports test (1RM ÷ body weight) and e1RM / best velocity into the athlete's testing record */
+function vbTestSync(){const L=(db.vbtLog||[]).filter(r=>r.test&&r.fin&&byId('athletes',r.aid));db.meta=db.meta||{};const done=db.meta.vbSt=db.meta.vbSt||{};let ch=0;
+ L.filter(r=>r.st&&r.e1rm>0).forEach(r=>{const key=r.id+'|'+Math.round(r.e1rm*10);if(done[r.st.rid+'|'+r.st.i]===key)return;const rec=stDb().find(x=>x.id===r.st.rid);if(!rec)return;
+  const e=rec.tests[r.st.i]&&rec.tests[r.st.i].t===r.st.tid?rec.tests[r.st.i]:rec.tests.find(x=>x.t===r.st.tid);if(!e)return;e.inp=Object.assign({},e.inp,{load:Math.round(r.e1rm*2)/2});if(!(+e.inp.bw>0)){const b=stBW(r.aid);if(b)e.inp.bw=b}
+  try{stxLink(rec)}catch(x){}done[r.st.rid+'|'+r.st.i]=key;ch=1});
+ const want=[];L.forEach(r=>{const tag=r.aid+'|'+r.date+'|vb';if(r.e1rm>0)want.push([r,`${r.ex} e1RM (Live VBT)`,'kg',+(+r.e1rm).toFixed(1),tag]);if(r.best>0)want.push([r,`${r.ex} best velocity${r.maxLoad?' @ '+r.maxLoad+' kg':''} (Live VBT)`,'m/s',+(+r.best).toFixed(2),tag])});
+ const sig=JSON.stringify(want.map(w=>[w[0].id,w[1],w[3]])),old=JSON.stringify((db.results||[]).filter(x=>x.vbt).map(x=>[x.vbt,x.vbn,x.value]));
+ if(sig!==old){db.results=(db.results||[]).filter(x=>!x.vbt);const used={};db.sessions=db.sessions||[];
+  want.forEach(([r,n,u,v,tag])=>{const lib=liveLib(n,u,'Higher','Strength / power (VBT)');let se=db.sessions.find(x=>x.vbSes===tag);if(!se){se={id:uid('se'),vbSes:tag,name:`Live VBT Testing – ${nameOf(byId('athletes',r.aid))}`,date:r.date,team:'',location:'',status:'Completed',desc:'Recorded by Live VBT Testing (camera).'};db.sessions.push(se)}used[se.id]=1;
+   db.results.push({id:uid('re'),athlete:r.aid,test:lib.id,session:se.id,value:v,date:r.date,vbt:r.id,vbn:n})});
+  db.sessions=db.sessions.filter(x=>!x.vbSes||used[x.id]);ch=1}
+ if(ch){save();if(VB.st&&location.hash==='#vbt-test'){const el=document.getElementById('vbPlanCard');if(el){el.dataset.h='';el.innerHTML=vbPlanInner()}}}}
+setInterval(()=>{try{vbTestSync()}catch(e){console.error(e)}},3000);
+/* banners: where the live test belongs */
+(()=>{const _tc=vbTestCard;vbTestCard=function(){const st=VB.st;let b='';if(st){const rec=stDb().find(x=>x.id===st.rid);const e=rec&&rec.tests.find(x=>x.t===st.tid);const v=e&&e.inp&&+e.inp.load>0?e.inp.load:null;const S=stSport(st.sport);
+  b=`<div class="card" style="margin-bottom:10px;border:1px solid rgba(124,58,237,.45)">🔗 <b>Sports Specific Test</b>${S?' · '+esc(S[1]):''} – ${esc(STT[st.tid]?STT[st.tid].n:'')} for <b>${esc(nameOf(byId('athletes',st.aid)))}</b>: do the ${esc(st.lift)} load–velocity test in the tracker below; the e1RM goes into the sports test automatically.${v?` <b style="color:#16a34a">✓ e1RM ${v} kg saved</b>`:''} <button class="btn sm" onclick="stBack('${st.rid}')">← Back to the sports test</button> <button class="btn sm ghost" onclick="VB.st=null;vbMode('test')">✕</button></div>`}
+ return b+_tc()}})();
+(()=>{const _b=spBanner;spBanner=function(){const T=SPL.test;let x='';if(SPL.mode==='test'&&T&&T.st){const S=stSport(T.st.sport);x=`<div style="border:1px solid rgba(124,58,237,.4);border-radius:10px;padding:6px 12px;margin-bottom:6px;font-size:13px">🔗 Linked to <b>Sports Specific Test</b>${S?' · '+esc(S[1]):''} – ${esc(STT[T.st.tid]?STT[T.st.tid].n:'')}${T.st.tid==='a505'?' (odd trials = left turn, even = right turn)':''}${/rsa|rast/.test(T.st.tid)?' (6 sprints, ~20 s rest)':''} – each trial is written into the sports test. <button class="btn sm" onclick="stBack('${T.st.rid}')">← Back to the sports test</button></div>`}return x+_b()}})();
