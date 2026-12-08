@@ -4148,7 +4148,12 @@ async function commitSet({ w, e, s }, rec, blob, review) {
   if (blob && DB.settings.autoExport) try { saveFile(vidName({ w, e, s }), blob, blob.type); } catch (err) {}
   save(true);
   const sm = rec.summary || {};
-  if (sm.n && ST_().fb.on) speak(`Set complete. ${sm.n} reps.`, true);
+  if (sm.n && ST_().fb.on) { const zr = rec.vMin > 0 && rec.vMax > rec.vMin && rec.vMax < 5 && String((w || {}).programId || '').startsWith('pd_');
+    if (zr) { const lo = (rec.reps || []).filter(r => r.mcv < rec.vMin).length, hi = (rec.reps || []).filter(r => r.mcv > rec.vMax).length, ok = sm.n - lo - hi;
+      const msg = lo > sm.n / 2 ? 'Most reps were below the program zone. Reduce the load 5 to 10 percent next set' : hi > sm.n / 2 ? 'Most reps were above the program zone. Increase the load 5 to 10 percent next set' : 'Set on target';
+      showFB(lo > sm.n / 2 ? 'slow' : hi > sm.n / 2 ? 'fast' : 'good', `Set complete · ${ok}/${sm.n} reps in zone`, `${fmt(rec.vMin)}–${fmt(rec.vMax)} m/s · mean ${fmt(sm.mean)} m/s · ${msg}`, 6000);
+      speak(`Set complete. ${ok} of ${sm.n} reps in zone. ${msg}`, true); }
+    else speak(`Set complete. ${sm.n} reps.`, true); }
   renderSetPicker();
   if (review) openDetail(s.id, true);
 }
@@ -4417,9 +4422,22 @@ let fbTimer;
 function showFB(kind, title, sub, ms) { const el = $('#fb'); el.className = 'st-' + kind; el.innerHTML = `${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}`; el.style.display = 'block'; clearTimeout(fbTimer); if (ms) fbTimer = setTimeout(hideFB, ms); }
 function hideFB() { $('#fb').style.display = 'none'; }
 // Read: speak every rep · Target: bell above / buzzer below · Loss: silent until loss > alert + 2 points
+/* sets that came from the periodisation plan (or any set with a velocity zone when zone mode is chosen) are judged against that zone */
+function zoneOn(set) { const F = ST_().fb, w = curW(); return !!(set && set.vMin > 0 && set.vMax > set.vMin && set.vMax < 5 && F.zone !== false && (F.mode === 'zone' || (w && String(w.programId || '').startsWith('pd_')))); }
+function judgeZone(rep, set) {
+  const v = rep.mcv, a = set.vMin, b = set.vMax, z = `${fmt(a)}–${fmt(b)} m/s`, R = set.reps, low = R.filter(r => r.mcv < a).length;
+  let run = 0; for (let i = R.length - 1; i >= 0 && R[i].mcv < a; i--) run++;
+  if (v < a) { try { navigator.vibrate && navigator.vibrate([220, 90, 220]); } catch (e) {}
+    const big = (a - v) / a >= 0.1;
+    return { st: run >= 2 ? 'stop' : 'slow', sound: 'buzzer', say: run >= 2 ? `Too slow again, ${fmt(v)}. Below the program zone. Reduce the load or end the set` : `Too slow, ${fmt(v)}. Target ${fmt(a)} to ${fmt(b)}`,
+      why: `⚠ Below program zone ${z}${big ? ' by ' + Math.round((a - v) / a * 100) + ' %' : ''} · ${low}/${R.length} reps below${run >= 2 ? ' – reduce load 5–10 % or end the set' : ''}` }; }
+  if (v > b) return { st: 'fast', sound: 'buzzer', say: `Too fast, ${fmt(v)}. Load is light – add 5 to 10 percent`, why: `⚠ Above program zone ${z} – the load is too light for today's target` };
+  return { st: 'good', sound: 'bell', say: null, why: `✓ In program zone ${z}` + (low ? ` · ${low}/${R.length} reps below` : '') };
+}
 function judge(rep, set) {
   const F = ST_().fb, m = F.metric, v = metricVal(rep, m);
   if (!F.on) return { st: 'read', sound: null, say: null, why: '' };
+  if (zoneOn(set)) return judgeZone(rep, set);
   if (F.mode === 'read') return { st: 'read', sound: null, say: metricFmt(v, m), why: MLABEL[m] };
   if (F.mode === 'loss') {
     const vl = m === 'pv' ? rep.vlP : rep.vl;
@@ -5491,7 +5509,7 @@ window.VBT = { readinessOf, progLinkZ, decodeProgA, makeXlsx, exportXlsx, syncNo
  function push(){if(!P.db)return;var out=[],ids=[];
   DB.workouts.forEach(function(w){var a=DB.athletes.find(function(x){return x.id===w.athleteId});if(!a||!a.pid)return;
    (w.exercises||[]).forEach(function(e){var s=null;try{s=exStats(e)}catch(x){}if(!s)return;if(ids.indexOf(w.id)<0)ids.push(w.id);
-    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});out.push({id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:'',test:tp&&tp.test?tp.test:'',st:tp&&tp.st?tp.st:null})})});
+    var tp=w.programId&&DB.templates.find(function(x){return x.id===w.programId});var sd=e.sets.filter(function(q){return q.result&&q.result.reps&&q.result.reps.length}).map(function(q){var r=q.result;return {l:+r.load||+q.load||0,z:(q.vMax>0&&q.vMax<5)?[+q.vMin,+q.vMax]:null,v:r.reps.map(function(p){return +(+(p.mcv!=null?p.mcv:p.v)||0).toFixed(3)}),vl:r.summary&&r.summary.vl!=null?+(+r.summary.vl).toFixed(1):null,t:r.time||''}});out.push({sd:sd,tempo:e.tempo||'',id:w.id+':'+e.id,w:w.id,aid:a.pid,date:w.date,name:w.name||'',ex:e.name,sets:s.n,reps:s.reps,maxLoad:s.maxLoad,best:s.best,power:s.power||null,e1rm:s.e1rm||null,tonnage:s.tonnage,fin:!!w.finished,pd:tp&&tp.pd?tp.pd.key:'',test:tp&&tp.test?tp.test:'',st:tp&&tp.st?tp.st:null})})});
   var key=JSON.stringify(out);if(key===last)return;last=key;
   var mine=DB.bmPushed||[];var keep=(P.db.vbtLog||[]).filter(function(r){return ids.indexOf(r.w)<0&&mine.indexOf(r.w)<0});
   var L=keep.concat(out).sort(function(x,y){return String(y.date).localeCompare(String(x.date))}).slice(0,4000);
