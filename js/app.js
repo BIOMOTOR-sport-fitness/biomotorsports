@@ -11293,6 +11293,6 @@ function bmSameAsSlogan(t){const n=x=>String(x||'').toLowerCase().replace(/[\u20
  const used=new Set(),out=want.map(([g,ks])=>[g,ks.filter(k=>lab[k]&&!used.has(k)&&used.add(k)).map(k=>[k,lab[k]])]);
  Object.keys(lab).filter(k=>!used.has(k)).forEach(k=>{const t=out.find(x=>x[0]===home[k])||out[out.length-1];t[1].push([k,lab[k]])});
  NAV.splice(0,NAV.length,...out.filter(x=>x[1].length));
- const rn={weighins:'Body Composition','workout-review':'Training Log',teams:'Squads','import-data':'Import Centre'};NAV.forEach(([g,L])=>L.forEach(x=>{if(rn[x[0]])x[1]=rn[x[0]]}));Object.assign(TITLES,rn);
+ const rn={weighins:'Body Composition','workout-review':'Training Log',teams:'Squads','import-data':'Import Centre',testing:'Testing Sessions'};NAV.forEach(([g,L])=>L.forEach(x=>{if(rn[x[0]])x[1]=rn[x[0]]}));Object.assign(TITLES,rn);
  try{SKGRP.HEALTH='Health & performance';SKGRP.LTAD='Athlete development';SKGRP.TEST='Testing & assessment'}catch(e){}
 }catch(e){console.warn('nav order',e)}})();
