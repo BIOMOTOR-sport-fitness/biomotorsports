@@ -6180,25 +6180,27 @@ async function accOwnPwSave(){if(CLOUD)return cOwnPwSave();const me=authUser();i
 var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key)}})();
 /* Stage 3 table mode (js/cloud-tables.js): only on a test project with localStorage bm_tables = '1'. Off = the org_data sync below. */
 const bmT=keep=>!!(globalThis.BMT&&(keep?BMT.keepLocalCfg():BMT.on()));
-/* Safety guard. A copy running on this computer (localhost) or with table mode on (bm_tables = '1') is a TEST copy:
+/* Safety guard for a copy running on this computer (localhost, 127.x, 0.0.0.0, [::1]):
    - it never reads sk/config.sk (that file holds the live project), so with no bm_cloud_cfg it runs on this device only;
-   - a test project saved on this device (bm_cloud_cfg) is kept on any address, never swapped for the live one;
-   - it may connect only to a test project (BMT.TEST_REFS). Any other project, the live one included, stops the app with an error
-     before a single request is sent. The installed apps (Android, iOS, desktop) are not affected. */
+   - it may connect only to a test project (BMT.TEST_REFS). Any other project, the live one included, stops the app with an
+     error before a single request is sent.
+   A test project saved on the device (bm_cloud_cfg) is also kept on any other address, never swapped for the live one.
+   On the production domain (app.biomotorsports.com) and in the installed apps (Android, iOS, desktop) the live project
+   from sk/config.sk keeps working as before, with or without table mode (table mode itself runs only on a test project). */
 const bmDevHost=()=>{try{return !bmInApp()&&/^https?:$/.test(location.protocol)&&/^(localhost|127\.|0\.0\.0\.0$|\[::1\]$)/.test(location.hostname)}catch(e){return false}};
 const bmCfgRef=u=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.(co|in)\/?$/i.exec(String(u||'').trim());return m?m[1].toLowerCase():''};
 // a test project saved on this device also counts, so sk/config.sk never swaps it for the live one
-const bmSafeMode=()=>{let t='';try{t=localStorage.getItem('bm_tables')||''}catch(e){}return bmDevHost()||t==='1'||(!CLOUD_CFG.fromCode&&((globalThis.BMT&&BMT.TEST_REFS)||[]).includes(bmCfgRef(CLOUD_CFG.url)))};
+const bmSafeMode=()=>bmDevHost()||(!CLOUD_CFG.fromCode&&((globalThis.BMT&&BMT.TEST_REFS)||[]).includes(bmCfgRef(CLOUD_CFG.url)));
 var BM_BLOCKED='';
-function bmGuard(){if(BM_BLOCKED)return true;if(!bmSafeMode()||!CLOUD)return false;
+function bmGuard(){if(BM_BLOCKED)return true;if(!bmDevHost()||!CLOUD)return false;
  const ok=(globalThis.BMT&&BMT.TEST_REFS)||[],ref=bmCfgRef(CLOUD_CFG.url);if(ref&&ok.includes(ref))return false;
  BM_BLOCKED=ref||String(CLOUD_CFG.url||'?');CLOUD=false;SB=null;CME=null;
  const v=document.getElementById('view');if(v){document.body.classList.add('tvmode');v.innerHTML=`<div style="max-width:560px;margin:60px auto;padding:22px;border:2px solid #ff5a5a;border-radius:14px">
   <h2 style="margin-top:0;color:#ff5a5a">Stopped: this test copy points to a project that is not a test project</h2>
   <p>Project: <b>${esc(BM_BLOCKED)}</b>. Nothing was sent to it.</p>
-  <p class="muted">A copy running on this computer, or with table mode on, may only use a test project (${ok.map(esc).join(', ')||'none set'}).
-  Set the test project in the browser console with <code>localStorage.setItem('bm_cloud_cfg', …)</code>, or turn table mode off with <code>localStorage.removeItem('bm_tables')</code>, then reload.</p></div>`}
- try{console.error('BIOMOTOR safety guard: blocked project '+BM_BLOCKED+' (local or table mode allows only '+ok.join(', ')+')')}catch(e){}
+  <p class="muted">A copy running on this computer (localhost) may only use a test project (${ok.map(esc).join(', ')||'none set'}).
+  Set the test project in the browser console with <code>localStorage.setItem('bm_cloud_cfg', …)</code>, then reload.</p></div>`}
+ try{console.error('BIOMOTOR safety guard: blocked project '+BM_BLOCKED+' (a copy on this computer may use only '+ok.join(', ')+')')}catch(e){}
  return true}
 var CLOUD=!!(CLOUD_CFG.url&&CLOUD_CFG.key),SB=null,CME=null,CREADY=false,CPROF=[],CSYNC={state:'',at:0,err:''},cPushT=null,cPulling=false,CREC=false;
 /* reads sk/config.sk (url = … / key = … lines) */
@@ -6207,7 +6209,7 @@ async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.f
  try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true};CLOUD=true}}catch(e){}}
 async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="muted" style="padding:80px 20px;text-align:center">Loading…</div>';await skCfgLoad()}
  if(bmGuard())return;
- if(bmSafeMode()&&!CLOUD)setTimeout(()=>toast('Test copy: no test project set, so this runs on this device only'),800);
+ if(bmDevHost()&&!CLOUD)setTimeout(()=>toast('Copy on this computer: no test project set, so this runs on this device only'),800);
  applyBrand();render();if(CLOUD)cloudInit()}
 const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const APP_URL='https://app.biomotorsports.com/';
