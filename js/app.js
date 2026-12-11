@@ -6178,10 +6178,12 @@ async function accOwnPwSave(){if(CLOUD)return cOwnPwSave();const me=authUser();i
    Fill sk/config.sk (or the BIOMOTOR_CLOUD block at the top of the single file) with your Supabase
    Project URL + anon public key. Empty = the platform runs on this device only. */
 var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key)}})();
+/* Stage 3 table mode (js/cloud-tables.js): only on a test project with localStorage bm_tables = '1'. Off = the org_data sync below. */
+const bmT=keep=>!!(globalThis.BMT&&(keep?BMT.keepLocalCfg():BMT.on()));
 var CLOUD=!!(CLOUD_CFG.url&&CLOUD_CFG.key),SB=null,CME=null,CREADY=false,CPROF=[],CSYNC={state:'',at:0,err:''},cPushT=null,cPulling=false,CREC=false;
 /* reads sk/config.sk (url = … / key = … lines) */
 function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
-async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode)return;
+async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode||bmT(true))return;
  try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true};CLOUD=true}}catch(e){}}
 async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="muted" style="padding:80px 20px;text-align:center">Loading…</div>';await skCfgLoad()}
  applyBrand();render();if(CLOUD)cloudInit()}
@@ -6226,7 +6228,7 @@ async function cloudInit(){
  if(!CME&&(!navigator.onLine||bmNetErr(CSYNC.err)))bmOffStart();
  CREADY=true;applyBrand();render()}
 const cRow=r=>({id:r.id,name:r.name||r.email,email:r.email,phone:r.phone||'',role:r.role,status:r.status,owner:!!r.owner,created:String(r.created_at||'').slice(0,10),lastLogin:r.last_login||''});
-async function cloudMe(){const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
+async function cloudMe(){if(bmT())return BMT.me();const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
  let {data:p,error}=await SB.from('profiles').select('*').eq('id',u.user.id).maybeSingle();if(error)throw error;
  if(!p){CME=null;CSYNC.err='Your profile row is missing — run supabase/setup.sql again.';return}
  let tok='';try{tok=localStorage.getItem('bm_inv')||''}catch(e){}
@@ -6283,11 +6285,11 @@ function cApplyPending(){if(cBusy())return;if(CPEND){const r=CPEND;CPEND=null;cA
 function cRefreshView(){if(cBusy()){cRefreshView._p=true;return}cRefreshView._p=false;try{authDb()}catch(e){}try{applyBrand()}catch(e){}render()}
 setInterval(()=>{if((CPEND||cRefreshView._p)&&!cBusy())cApplyPending()},4000);
 const cTs=t=>t?Date.parse(t)||0:0;
-function cApplyRemote(remote,ts){if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
+function cApplyRemote(remote,ts){if(bmT())return BMT.apply(remote,ts);if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
  if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()}
-async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
+async function cloudPull(rerender){if(bmT())return BMT.pull(rerender);if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
   if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
@@ -6298,7 +6300,7 @@ async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state
  }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
 function cloudQueue(){CDIRTY=true;if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
-async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
+async function cloudPush(force){if(bmT())return BMT.push(force);if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
  try{for(let tries=0;;tries++){if(tries>4)throw new Error('the cloud copy keeps changing – try again in a moment');
    const {data:head,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();if(he)throw he;
    if(head&&head.updated_at!==CBASE.ts){const {data:rem,error:re}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(re)throw re;
@@ -6317,7 +6319,7 @@ async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cl
 /* Safety net for live updates: big records can arrive without their data, and phones/tablets drop the live connection
    when the screen sleeps. So every 20 s (only while the app is on screen) and whenever the app comes back to the front,
    ask the cloud for its last-saved time (a tiny request) and load the data only if it changed. */
-async function cCheckRemote(){if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
+async function cCheckRemote(){if(bmT())return BMT.check();if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
  try{const {data:h}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();
   if(h&&h.updated_at&&h.updated_at!==CBASE.ts&&(!CBASE.ts||cTs(h.updated_at)>cTs(CBASE.ts))){const {data:r}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();
    let d=r&&r.data;if(typeof d==='string')d=Shubham.parse(d);
@@ -6325,7 +6327,7 @@ async function cCheckRemote(){if(!SB||!CME||CME.status!=='Active'||cloudPush._ru
  catch(e){}finally{cCheckRemote._run=false}}
 setInterval(()=>{if(document.visibilityState==='visible')cCheckRemote()},20000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(cCheckRemote,500)});
-function cloudLive(){if(!SB||SB._bmLive)return;SB._bmLive=1;
+function cloudLive(){if(bmT())return BMT.live();if(!SB||SB._bmLive)return;SB._bmLive=1;
  SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data){cCheckRemote();return}if(r.updated_at&&CBASE.ts&&cTs(r.updated_at)<=cTs(CBASE.ts))return;
   if(cBusy()||cloudPush._run){CPEND={data:r.data,ts:r.updated_at};toast('Another device saved changes – they will be merged when you finish');return}
   CPEND=null;cApplyRemote(r.data,r.updated_at);toast('Updated by another device')}).subscribe()}
@@ -6370,8 +6372,8 @@ async function cAuthNewPw(){const w=aval('cnW');if(!pwOk(w)){toast('Password: at
  const {error}=await SB.auth.updateUser({password:w});if(error){toast(cErr(error));return}CREC=false;AU={view:'login',msg:'',inv:''};try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}await cloudMe();location.hash='dashboard';render();toast(/Android/i.test(navigator.userAgent)&&!aoSecure()?'Password updated – open the BIOMOTOR app and sign in with the new password':'Password updated')}
 async function cAuthCheck(){await cloudMe();render();if(CME&&CME.status!=='Active')toast('Still waiting for approval')}
 /* owner control — cloud accounts */
-async function cloudProfiles(){if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
-async function cProfUpd(id,patch,msg){const {error}=await SB.from('profiles').update(patch).eq('id',id);if(error){toast(cErr(error));return false}const a=CPROF.find(x=>x.id===id);if(a)Object.assign(a,patch);if(msg)toast(msg);return true}
+async function cloudProfiles(){if(bmT())return BMT.profiles();if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
+async function cProfUpd(id,patch,msg){if(bmT())return BMT.profUpd(id,patch,msg);const {error}=await SB.from('profiles').update(patch).eq('id',id);if(error){toast(cErr(error));return false}const a=CPROF.find(x=>x.id===id);if(a)Object.assign(a,patch);if(msg)toast(msg);return true}
 async function cAccApprove(id){const a=CPROF.find(x=>x.id===id),role=document.getElementById('ap_'+id).value;if(!await cProfUpd(id,{status:'Active',role}))return;cuInit();accLink(a);save();render();toast(a.name+' approved as '+role)}
 async function cAccSet(id,s){const a=CPROF.find(x=>x.id===id);if(!a||a.owner)return;if(!await cProfUpd(id,{status:s}))return;const u=a.user&&byId('users',a.user)||db.users.find(x=>normEmail(x.email)===a.email);if(u){u.status=s==='Active'?'Active':'Disabled';save()}render();toast(a.name+': '+s)}
 async function cAccRole(id,r){const a=CPROF.find(x=>x.id===id);if(!a||a.owner)return;if(!await cProfUpd(id,{role:r}))return;const u=db.users.find(x=>normEmail(x.email)===a.email);if(u){u.role=r;save()}render();toast(a.name+' is now '+r)}
