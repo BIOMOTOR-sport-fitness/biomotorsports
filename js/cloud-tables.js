@@ -315,7 +315,12 @@ BMT.me=async function(){
  if(me){CME=null;CSYNC.err='Table mode: this project does not have the academy tables ('+(me.message||me.code)+')';return}
  let pick='';try{pick=localStorage.getItem('bm_org')||''}catch(e){}
  const L=arr(ms);const m=L.find(x=>x.org_id===pick&&x.status==='Active')||L.find(x=>x.status==='Active')||L.find(x=>x.status==='Pending')||L[0];
- const base={id:uid_,user:uid_,name:(m&&m.display_name)||p.name||p.email,email:normEmail(p.email),phone:p.phone||'',created:String(p.created_at||'').slice(0,10),lastLogin:p.last_login||''};
+ // name: academy name for this member, then the login profile, then the login's own details, then this device's profile.
+ // If the login profile has no name yet, save the one found, so every device shows it (a member may update their own profile row).
+ let dev={};try{dev=(Shubham.parse(localStorage.getItem(KEY)||'{}')||{}).profile||{}}catch(e){}
+ const um=u.user.user_metadata||{};const nm=[m&&m.display_name,p.name,um.full_name,um.name,dev.name].map(x=>String(x||'').trim()).find(x=>x&&!x.includes('@'))||'';
+ if(nm&&!String(p.name||'').trim()){try{await SB.from('profiles').update({name:nm}).eq('id',uid_)}catch(e){}}
+ const base={id:uid_,user:uid_,name:nm||p.email,email:normEmail(p.email),phone:p.phone||'',created:String(p.created_at||'').slice(0,10),lastLogin:p.last_login||''};
  if(!m){CME=Object.assign(base,{role:'Viewer',status:'Pending',owner:false,org:null});return}
  BMT.org=m.org_id;
  CME=Object.assign(base,{role:m.role,status:ust[m.status]||'Disabled',owner:m.role==='Owner',org:m.org_id});
