@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+/* BIOMOTOR release check – runs in a second, no install needed:   node tools/check.js
+   GitHub runs it before every deploy; if anything here fails, the website is NOT published.
+   1. every JavaScript file and every inline <script> must parse
+   2. app version (js/app.js BM_APP_VER) must equal the offline version (sw.js VERSION) –
+      when they differ, every open of the platform reloads itself once ("Updating BIOMOTOR…")
+   3. every file the offline cache lists (sw.js SHELL) must exist
+   4. no secret Supabase key in the public config
+   5. no user text placed raw inside an onclick JavaScript string (code-injection risk) */
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), vm = require('vm');
+const ROOT = path.resolve(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const fail = [], ok = m => console.log('  ✓ ' + m), bad = m => { fail.push(m); console.log('  ✗ ' + m); };
+const SKIP = /(^|\/)(node_modules|\.git|apps\/[^/]+\/(www|android|dist|node_modules)|assets\/mediapipe)(\/|$)/;
+function walk(d, out = []) { for (const n of fs.readdirSync(path.join(ROOT, d))) { const r = d ? d + '/' + n : n; if (SKIP.test(r)) continue; const st = fs.statSync(path.join(ROOT, r)); if (st.isDirectory()) walk(r, out); else out.push(r); } return out; }
+const files = walk('');
+
+console.log('1. JavaScript syntax');
+let nJs = 0;
+for (const f of files.filter(f => /\.(js|mjs)$/.test(f))) {
+  nJs++; try { execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { bad(`${f}: ${String(e.stderr || e).split('\n').slice(0, 4).join(' ')}`); }
+}
+for (const f of files.filter(f => /\.html$/.test(f))) {
+  const s = rd(f), re = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi; let m, i = 0;
+  while ((m = re.exec(s))) { i++; if (/type=["']?(module|application\/(ld\+)?json|text\/(template|x-))/i.test(m[1])) continue; nJs++;
+    try { new vm.Script(m[2], { filename: `${f} <script #${i}>` }); } catch (e) { bad(`${f} inline script #${i}: ${e.message}`); } }
+}
+if (!fail.length) ok(`${nJs} scripts parse`);
+
+console.log('2. Version match');
+const av = (rd('js/app.js').match(/const BM_APP_VER='([^']+)'/) || [])[1], sv = (rd('sw.js').match(/const VERSION = '([^']+)'/) || [])[1];
+if (!av || !sv) bad('version string not found in js/app.js or sw.js');
+else if (av !== sv) bad(`js/app.js BM_APP_VER '${av}' ≠ sw.js VERSION '${sv}' – set both to the same new value for every release`);
+else ok(`version ${av}`);
+
+console.log('3. Offline cache file list');
+const shell = (rd('sw.js').match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
+const miss = [...shell.matchAll(/'\.\/([^']*)'/g)].map(m => m[1]).filter(u => u && !u.endsWith('/') && !fs.existsSync(path.join(ROOT, u)));
+miss.length ? bad('sw.js SHELL lists missing files: ' + miss.join(', ')) : ok('all cached files exist');
+
+console.log('4. Secrets');
+const cfg = fs.existsSync(path.join(ROOT, 'sk/config.sk')) ? rd('sk/config.sk') : '';
+/(^|\n)\s*key\s*=\s*(sb_secret_|eyJ[\w-]+\.eyJ[\w-]*cm9sZSI6InNlcnZpY2Vfcm9sZ)/.test(cfg) || /service_role/i.test(cfg.replace(/^#.*$/gm, ''))
+  ? bad('sk/config.sk contains a SECRET / service_role key – only the publishable (anon) key may be here') : ok('no secret key in sk/config.sk');
+
+console.log('5. Unsafe inline handlers');
+const FIELD = /(name|title|email|phone|notes?|label|desc|sport|position|team|text|msg)\b/;
+let nU = 0;
+for (const f of ['js/app.js', 'js/ppd.js', 'js/rpe.js'].filter(f => fs.existsSync(path.join(ROOT, f)))) {
+  const s = rd(f), re = /\bon(?:click|change|input|submit)="([^"]{0,400})"/g; let m;
+  while ((m = re.exec(s))) for (const v of m[1].matchAll(/\$\{\s*(?:esc|E)\(((?:[^()]|\([^()]*\))*)\)\s*\}/g))
+    if (FIELD.test(v[1]) && !/\.id\b|Id\b|\buid\b|slugify|encodeURI|stringify/.test(v[1])) { nU++; bad(`${f}:${s.slice(0, m.index).split('\n').length} user text inside onclick string: ${v[0]} – use \${jsq(...)} instead`); }
+}
+if (!nU) ok('no user text inside onclick strings');
+
+console.log(fail.length ? `\nFAILED – ${fail.length} problem(s). Fix them before publishing.` : '\nAll checks passed.');
+process.exit(fail.length ? 1 : 0);

@@ -19,6 +19,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      # ---- safety gate: if either test fails, nothing is published and the live site stays as it is ----
+      - name: Release check (syntax, versions, secrets, unsafe code)
+        run: node tools/check.js
+      - name: Smoke test – open every page as Owner, Coach and Athlete in Chrome
+        run: |
+          npm i --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+          node tools/smoke-test.js
       - name: Sign in to Google Cloud (Workload Identity — no key file)
         uses: google-github-actions/auth@v2
         with:

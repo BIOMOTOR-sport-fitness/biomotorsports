@@ -50,6 +50,14 @@ const _loc=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${St
 const today=()=>_loc(new Date());
 const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return _loc(d)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* jsq: text that goes INSIDE an onclick="…" JavaScript string. esc() alone is not enough there (the browser turns &#39; back into '
+   before the script runs), so a name like  x');alert(1);//  could run code. jsq makes a safe, quoted JavaScript string. */
+const jsq=s=>esc(JSON.stringify(String(s??'')));
+/* ids and links between records never contain quotes or < > \ ` – strip them if a damaged or hand-edited copy brings them in,
+   because ids are placed inside onclick="…('id')" handlers all over the app */
+const BM_IDK=/^(id|athlete|[a-z]+Id)$/;
+function bmSafeIds(o,d){if(!o||typeof o!=='object'||(d|0)>12)return o;if(Array.isArray(o)){for(const x of o)bmSafeIds(x,(d|0)+1);return o}
+ for(const k in o){const v=o[k];if(typeof v==='string'){if(BM_IDK.test(k)&&/['"<>\\`\n\r]/.test(v))o[k]=v.replace(/['"<>\\`\n\r]/g,'')}else if(v&&typeof v==='object')bmSafeIds(v,(d|0)+1)}return o}
 const fmtDate=d=>{if(!d)return '';const x=new Date(String(d).slice(0,10)+'T00:00');if(isNaN(x))return d;const f=typeof db!=='undefined'&&db&&db.meta&&db.meta.prefs&&db.meta.prefs.dateFmt;const p=n=>String(n).padStart(2,'0'),D=p(x.getDate()),M=p(x.getMonth()+1),Y=x.getFullYear();if(f==='DD/MM/YYYY')return D+'/'+M+'/'+Y;if(f==='MM/DD/YYYY')return M+'/'+D+'/'+Y;if(f==='YYYY-MM-DD')return Y+'-'+M+'-'+D;return x.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})};
 
 function seed(){
@@ -79,8 +87,8 @@ function seed(){
  };
 }
 let db;
-function load(){try{const s=localStorage.getItem(KEY);db=s?Object.assign(seed(),Shubham.parse(s)):seed()}catch(e){db=seed()}}
-function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
+function load(){try{const s=localStorage.getItem(KEY);db=s?Object.assign(seed(),Shubham.parse(s)):seed()}catch(e){db=seed()}bmSafeIds(db)}
+function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db));save._w=0}catch(e){if(!save._w||Date.now()-save._w>60000){save._w=Date.now();setTimeout(()=>toast(CLOUD?'⚠ This device is out of storage – changes are kept in the cloud only. Free space or remove large videos/photos.':'⚠ Not saved: this device is out of storage. Export a backup (Settings) and remove large videos/photos.'),50)}console.error('BIOMOTOR save',e)}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
 load();
 const MCATS=['Speed','Agility','Power','Strength','Conditioning','Mobility','Medical','Body Composition','Sport Specific','Coach Custom'];
 const DRILLS=[['10m Acceleration',10],['20m Sprint',20],['30m Sprint',30],['40 yd Dash',36.58],['Flying Sprint',20],['Max Velocity (GPS)',''],['5-10-5 Pro Agility',''],['L-Drill',''],['T-Test',''],['505 Agility',''],['Custom sprint',20]];
@@ -165,7 +173,7 @@ function delRec(c,id){confirmBox('Delete this record?',()=>{db[c]=db[c].filter(x
 
 /* ============ UI helpers ============ */
 function modal(h){document.getElementById('modalBody').style.width='';document.getElementById('modalBody').innerHTML=h;document.getElementById('modal').classList.add('open')}
-function closeModal(){document.getElementById('modal').classList.remove('open')}
+function closeModal(){document.getElementById('modal').classList.remove('open');if(typeof cApplyPending==='function')setTimeout(cApplyPending,0)}
 document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 function confirmBox(msg,yes){modal(`<p style="font-size:16px">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="yesBtn">Yes</button></div>`);document.getElementById('yesBtn').onclick=()=>{closeModal();yes()}}
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
@@ -599,7 +607,7 @@ P.teams=()=>{
  <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">All teams</h3><label class="row" style="gap:6px;font-size:14px"><input type="checkbox" style="width:auto" ${tmArch?'checked':''} onchange="tmArch=this.checked;render()"> Show archived</label></div>
  <div class="tbl"><table><thead><tr><th>Team</th><th>Sport</th><th>Age group</th><th>Group</th><th>Lead</th><th>Athletes</th><th>Action</th></tr></thead><tbody>
  ${shown.length?shown.map(x=>`<tr style="${x.archived?'opacity:.55':''}"><td><a href="javascript:void 0" onclick="tmSel='${x.id}';tmPick.clear();render();setTimeout(()=>document.querySelector('#view h3 + .muted')?.scrollIntoView({behavior:'smooth',block:'center'}),50)"><b>${esc(x.name)}</b></a>${x.archived?' <span class="pill p-warn">Archived</span>':''}</td><td>${esc(x.sport||'—')}</td><td>${esc(x.ageGroup||'—')}</td><td>${esc(x.group||'—')}</td><td>${esc(leadName(x))}</td><td>${tMembers(x).length}</td>
- <td style="white-space:nowrap">${x.archived?`<button class="btn sm" onclick="byId('teams','${x.id}').archived=false;save();render();toast('Restored')">Restore</button>`:`<button class="btn sm pri" onclick="tmSel='${x.id}';tmPick.clear();render();scrollTo({top:0,behavior:'smooth'})">Manage</button> <button class="btn sm" onclick="openForm('teams','${x.id}')">Edit</button> <button class="btn sm" onclick="confirmBox('Archive ${esc(x.name)}? Athletes stay on the roster.',()=>{byId('teams','${x.id}').archived=true;save();render();toast('Archived')})">Archive</button>`} <button class="btn sm ghost danger" onclick="tmDelete('${x.id}')">✕</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">No teams yet.</td></tr>'}</tbody></table></div></div>`;
+ <td style="white-space:nowrap">${x.archived?`<button class="btn sm" onclick="byId('teams','${x.id}').archived=false;save();render();toast('Restored')">Restore</button>`:`<button class="btn sm pri" onclick="tmSel='${x.id}';tmPick.clear();render();scrollTo({top:0,behavior:'smooth'})">Manage</button> <button class="btn sm" onclick="openForm('teams','${x.id}')">Edit</button> <button class="btn sm" onclick="confirmBox(${jsq('Archive '+(x.name||'this team')+'? Athletes stay on the roster.')},()=>{byId('teams','${x.id}').archived=true;save();render();toast('Archived')})">Archive</button>`} <button class="btn sm ghost danger" onclick="tmDelete('${x.id}')">✕</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">No teams yet.</td></tr>'}</tbody></table></div></div>`;
 };
 function tmBtn(){render()}
 function bindTeams(){const f=document.getElementById('tmF');if(!f)return;f.onsubmit=e=>{e.preventDefault();const fd=new FormData(f);const nm=fd.get('name').trim();
@@ -3492,7 +3500,7 @@ function stPolicy(k){const def=k==='terms'?`By using ${db.org.name}'s performanc
 function stReq(){modal(`<h3 style="margin-top:0">Account deletion &amp; data request</h3><div class="form"><div><label>Request type</label><select id="drT"><option>Data export</option><option>Account deletion</option><option>Correction</option></select></div><div><label>For (athlete / member)</label><select id="drW">${[...db.athletes.map(a=>a.name),...db.users.map(uName)].map(n=>`<option>${esc(n)}</option>`).join('')}</select></div><div class="full"><label>Requester email</label><input id="drE" type="email"></div><div class="full"><label>Notes</label><textarea id="drN"></textarea></div></div>
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="const e=document.getElementById('drE').value.trim();if(!/^\\S+@\\S+\\.\\S+$/.test(e)){toast('Enter a valid email');return}db.meta.dataReq=db.meta.dataReq||[];db.meta.dataReq.unshift({type:document.getElementById('drT').value,who:document.getElementById('drW').value,email:e,notes:document.getElementById('drN').value,date:today(),status:'Open'});save();closeModal();render();toast('Request logged')">Log request</button></div>`)}
 function stSuspend(){if(db.meta.suspended){db.meta.suspended='';save();render();toast('Organization reactivated');return}confirmBox('Suspend the organization? Public event, invite and recruiting pages go offline until you reactivate.',()=>{db.meta.suspended=today();save();render();toast('Organization suspended')})}
-function stRestore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=Shubham.parse(r.result);if(!o.org||!o.athletes)throw 0;confirmBox(`Replace all current data with the backup of “${o.org.name}” (${o.athletes.length} athletes)?`,()=>{db=Object.assign(seed(),o);save();applyBrand();render();toast('Backup restored')})}catch(e){toast('That file is not a BIOMOTOR backup')}};r.readAsText(f)}
+function stRestore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=Shubham.parse(r.result);if(!o.org||!o.athletes)throw 0;bmSafeIds(o);confirmBox(`Replace all current data with the backup of “${o.org.name}” (${o.athletes.length} athletes)?`,()=>{db=Object.assign(seed(),o);save();applyBrand();render();toast('Backup restored')})}catch(e){toast('That file is not a BIOMOTOR backup')}};r.readAsText(f)}
 function stDelete(){modal(`<h3 style="margin-top:0;color:var(--bad)">Delete organization</h3><p>This erases <b>all</b> athletes, results, programs, events and settings from this device. Download a backup first.</p><button class="btn" onclick="obBackup()">Download backup</button><p style="margin-top:14px">Type <b>${esc(db.org.name)}</b> to confirm:</p><input id="delC"><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn danger" onclick="if(document.getElementById('delC').value.trim()!==db.org.name){toast('Name does not match');return}db=seed();save();closeModal();applyBrand();go('dashboard');render();toast('Organization deleted')">Delete permanently</button></div>`)}
 
 function restore(){try{const o=Shubham.parse(document.getElementById('restoreT').value);db=Object.assign(seed(),o);save();applyBrand();render();toast('Restored')}catch(e){toast('Invalid BIOMOTOR backup file')}}
@@ -5858,7 +5866,7 @@ P['motion-billing']=()=>{const me=authUser();if(!(me&&me.owner))return head('3D 
  <div><label>GST on bills (%)</label><input type="number" min="0" step="0.5" value="${gstP}" onchange="mcSet(null,'gst',+this.value||0);render()"></div>
  <div><label>Server ON/OFF control URL (optional)</label><input value="${esc(c.hook)}" placeholder="https://…/gpu-control" onchange="mcSet(null,'hook',this.value.trim())"></div></div>
  <p class="muted" style="font-size:12px;margin-bottom:0">Charges: a user who switches a server on pays its running time × rate × (1 + markup). Others who use a running server pay processing time × rate × (1 + markup) + the fee. Processing on their own device is free but counted. The control URL starts and stops the machine (server/README.md).</p></div>
- <div class="card"><h3 style="margin-top:0">Usage by coach / staff · ${mlabel(M.mk)}</h3>${R.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Analyses</th><th>Video min</th><th>GPU min</th><th>CPU min</th><th>Device min</th><th>Server time</th><th>Storage MB</th><th>Amount</th><th>With GST</th><th></th></tr>${R.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.role||'')}</td><td>${r.n}</td><td>${(+r.vid).toFixed(1)}</td><td>${(+r.gpu||0).toFixed(1)}</td><td>${(+r.cpu||0).toFixed(1)}</td><td>${(+r.device||0).toFixed(1)}</td><td>${mcINR(r.ses)}</td><td>${(+r.store).toFixed(1)}</td><td><b>${mcINR(r.amt)}</b></td><td>${mcINR(r.amt*(1+gstP/100))}</td><td><button class="btn sm" onclick="mcBill('${esc(r.uid||r.name)}')">Bill PDF</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No usage this month yet.</p>'}</div>
+ <div class="card"><h3 style="margin-top:0">Usage by coach / staff · ${mlabel(M.mk)}</h3>${R.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Analyses</th><th>Video min</th><th>GPU min</th><th>CPU min</th><th>Device min</th><th>Server time</th><th>Storage MB</th><th>Amount</th><th>With GST</th><th></th></tr>${R.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.role||'')}</td><td>${r.n}</td><td>${(+r.vid).toFixed(1)}</td><td>${(+r.gpu||0).toFixed(1)}</td><td>${(+r.cpu||0).toFixed(1)}</td><td>${(+r.device||0).toFixed(1)}</td><td>${mcINR(r.ses)}</td><td>${(+r.store).toFixed(1)}</td><td><b>${mcINR(r.amt)}</b></td><td>${mcINR(r.amt*(1+gstP/100))}</td><td><button class="btn sm" onclick="mcBill(${jsq(r.uid||r.name)})">Bill PDF</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No usage this month yet.</p>'}</div>
  <div class="card"><h3 style="margin-top:0">By organisation · ${esc(orgName)}</h3><div class="tbl" style="overflow:auto"><table><tr><th>Group</th><th>Accounts</th><th>Analyses</th><th>GPU min</th><th>CPU min</th><th>Amount</th><th>With GST</th></tr>${Object.entries(G).map(([g,x])=>`<tr><td><b>${g}</b></td><td>${x.users}</td><td>${x.n}</td><td>${x.gpu.toFixed(1)}</td><td>${x.cpu.toFixed(1)}</td><td>${mcINR(x.amt)}</td><td>${mcINR(x.amt*(1+gstP/100))}</td></tr>`).join('')}<tr><td><b>${esc(orgName)} — total</b></td><td>${R.length}</td><td>${M.U.filter(u=>u.mode!=='storage').length}</td><td>${R.reduce((a,r)=>a+(r.gpu||0),0).toFixed(1)}</td><td>${R.reduce((a,r)=>a+(r.cpu||0),0).toFixed(1)}</td><td><b>${mcINR(M.charged)}</b></td><td><b>${mcINR(M.charged*(1+gstP/100))}</b></td></tr></table></div>
  <div class="row" style="margin-top:10px"><button class="btn" onclick="mcBill('__org__')">Organisation bill PDF</button></div></div>
  <div class="card"><h3 style="margin-top:0">Server sessions · ${mlabel(M.mk)}</h3>${M.S.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Server</th><th>Started</th><th>Stopped</th><th>Duration</th><th>Rate</th><th>Cost</th><th>Switched on by</th></tr>${M.S.map(s=>`<tr><td>${esc(s.label||mcName(s.mode))}</td><td>${new Date(s.start).toLocaleString('en-IN')}</td><td>${s.end?new Date(s.end).toLocaleString('en-IN')+(s.stop&&s.stop!=='manual'?' ('+esc(s.stop)+')':''):'<b>running</b>'}</td><td>${mcDur((s.end||Date.now())-s.start)}</td><td>${mcINR(s.rate)}/h</td><td><b>${mcINR(mcSessCost(s))}</b></td><td>${esc(s.by||'')} · ${esc(s.how||'')}${s.byOwner?'':' · charged'}</td></tr>`).join('')}</table></div>`:'<p class="muted">No server sessions this month.</p>'}</div>`};
@@ -6240,26 +6248,73 @@ async function cloudPullRaw(){const D={o:location.host||location.origin,app:bmIn
   D.http=r.status;const t=await r.text();D.kb=Math.round(t.length/1024);let j=null;try{j=JSON.parse(t)}catch(e){D.parse='bad'}
   const row=Array.isArray(j)?j[0]:null;let d=row&&row.data;if(typeof d==='string')try{d=Shubham.parse(d)}catch(e){}
   D.ok=d?1:0;return {data:d&&typeof d==='object'?d:null,diag:D}}catch(e){D.err=String(e.message||e).slice(0,80);return {data:null,diag:D}}}
+/* ---- SAFE CLOUD SYNC (audit fix Dec 2026) ----
+   The whole platform is one cloud record. Before, every save replaced it ("last save wins"), so two people working at the
+   same time could silently wipe each other's work, and a cloud update arriving while a form was open made that form's edit vanish.
+   Now: (1) every push checks whether the cloud changed since this device last synced; if yes, the two versions are merged
+   record by record (by id) and only then saved; (2) the save only succeeds if nobody saved in between (compare-and-swap on updated_at);
+   (3) an update from another device never replaces unsaved work or an open form – it is merged; (4) a push that would delete a large
+   part of the data asks first. */
+let CBASE={data:null,ts:null},CDIRTY=false,CPEND=null;
+const cClone=o=>{if(o==null)return o;try{return structuredClone(o)}catch(e){return Shubham.parse(Shubham.stringify(o))}};
+function cEq(a,b){if(a===b)return true;if(typeof a!==typeof b||a==null||b==null||typeof a!=='object')return false;
+ if(Array.isArray(a)!==Array.isArray(b))return false;if(Array.isArray(a)){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(!cEq(a[i],b[i]))return false;return true}
+ const ka=Object.keys(a).filter(k=>a[k]!==undefined),kb=Object.keys(b).filter(k=>b[k]!==undefined);if(ka.length!==kb.length)return false;for(const k of ka)if(!cEq(a[k],b[k]))return false;return true}
+const cIdList=a=>Array.isArray(a)&&a.length>0&&a.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&(typeof x.id==='string'||typeof x.id==='number'));
+/* 3-way merge: b = last synced copy, l = this device, r = cloud now. Changes from both sides are kept; on a true clash this device wins,
+   except that a record edited on one side is never deleted by the other side. */
+function cMerge(b,l,r){if(cEq(l,r))return l;if(cEq(l,b))return r;if(cEq(r,b))return l;
+ if(l===undefined)return r;if(r===undefined)return l;
+ const lo=l&&typeof l==='object',ro=r&&typeof r==='object';
+ if(lo&&ro&&!Array.isArray(l)&&!Array.isArray(r)){const B=(b&&typeof b==='object'&&!Array.isArray(b))?b:{},o={};
+  new Set([...Object.keys(r),...Object.keys(l)]).forEach(k=>{const v=cMerge(B[k],l[k],r[k]);if(v!==undefined)o[k]=v});return o}
+ if((cIdList(l)||!l.length)&&(cIdList(r)||!r.length)&&Array.isArray(l)&&Array.isArray(r)&&(l.length||r.length)){
+  const B=new Map((cIdList(b)?b:[]).map(x=>[String(x.id),x])),L=new Map(l.map(x=>[String(x.id),x])),R=new Map(r.map(x=>[String(x.id),x])),out=[],seen=new Set();
+  const take=id=>{if(seen.has(id))return;seen.add(id);const bi=B.get(id),li=L.get(id),ri=R.get(id);let v;
+   if(li&&ri)v=cMerge(bi,li,ri);else if(li)v=bi?(cEq(li,bi)?undefined:li):li;else if(ri)v=bi?(cEq(ri,bi)?undefined:ri):ri;if(v!==undefined)out.push(v)};
+  l.forEach(x=>take(String(x.id)));r.forEach(x=>take(String(x.id)));return out}
+ return l}
+/* big drop in a list that had data = probably an accident (wrong device, old backup, bug) */
+function cBigLoss(base,now){if(!base||!now)return [];const L=[];Object.keys(base).forEach(k=>{const a=base[k],b=now[k];if(!Array.isArray(a)||a.length<5)return;const m=Array.isArray(b)?b.length:0;if(m<a.length*0.5)L.push(`${k}: ${a.length} → ${m}`)});return L}
+function cSetBase(data,ts){bmSafeIds(data);CBASE={data:cClone(data),ts:ts||null}}
+function cBusy(){const ae=document.activeElement;return document.getElementById('modal').classList.contains('open')||!!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))}
+function cApplyPending(){if(!CPEND||cBusy())return;const r=CPEND;CPEND=null;cApplyRemote(r.data,r.ts)}
+const cTs=t=>t?Date.parse(t)||0:0;
+function cApplyRemote(remote,ts){if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
+ if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
+ else{db=Object.assign(seed(),remote);cSetBase(remote,ts);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
+ CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()}
 async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
-  if(data&&data.data){db=Object.assign(seed(),data.data);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
+  if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
   else if(CME.owner){cPulling=false;await cloudPush(true);return}
   else{const fb=await cloudPullRaw();CDIAG=fb.diag;
-   if(fb.data){db=Object.assign(seed(),fb.data);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
+   if(fb.data){bmSafeIds(fb.data);db=Object.assign(seed(),fb.data);cSetBase(fb.data,null);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
    else CSYNC={state:'Waiting for owner data',at:Date.now(),err:''}}
  }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
-function cloudQueue(){if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
-async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;
- try{const {error}=await SB.from('org_data').upsert({id:'main',data:db,updated_at:new Date().toISOString(),updated_by:CME.id});if(error)throw error;CSYNC={state:'Saved to cloud',at:Date.now(),err:''}}
+function cloudQueue(){CDIRTY=true;if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
+async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
+ try{for(let tries=0;;tries++){if(tries>4)throw new Error('the cloud copy keeps changing – try again in a moment');
+   const {data:head,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();if(he)throw he;
+   if(head&&head.updated_at!==CBASE.ts){const {data:rem,error:re}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(re)throw re;
+    let rd=rem&&rem.data;if(typeof rd==='string')rd=Shubham.parse(rd);
+    if(rd){db=Object.assign(seed(),cMerge(CBASE.data,db,rd));cSetBase(rd,rem.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}continue}}
+   const loss=cBigLoss(CBASE.data,db);if(loss.length&&!cloudPush._ok){CSYNC={state:'Not saved – waiting for your OK',at:Date.now(),err:'large delete'};
+    modal(`<h3 style="margin-top:0">⚠ Large delete – confirm before saving to the cloud</h3><p>This change removes a lot of data for everyone:</p><ul>${loss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="muted">If you did not mean this, choose <b>Keep cloud data</b>: the cloud copy is loaded again and nothing is deleted.</p><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn" onclick="closeModal();CDIRTY=false;cloudPull(true)">Keep cloud data</button><button class="btn pri danger" onclick="closeModal();cloudPush._ok=true;cloudPush(true)">Yes, delete and save</button></div>`);break}
+   const now=new Date().toISOString(),row={id:'main',data:db,updated_at:now,updated_by:CME.id};let res;
+   if(!head)res=await SB.from('org_data').upsert(row).select('updated_at');
+   else res=await SB.from('org_data').update({data:db,updated_at:now,updated_by:CME.id}).eq('id','main').eq('updated_at',head.updated_at).select('updated_at');
+   if(res.error)throw res.error;if(!res.data||!res.data.length)continue;
+   cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};break}}
  catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}
+ cloudPush._run=false;if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}
 function cloudLive(){if(!SB||SB._bmLive)return;SB._bmLive=1;
- SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data||r.updated_by===CME.id)return;
-  db=Object.assign(seed(),r.data);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};
-  const ae=document.activeElement,busy=document.getElementById('modal').classList.contains('open')||ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
-  if(!busy){applyBrand();render()}toast('Updated by another device')}).subscribe()}
+ SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data||(r.updated_at&&CBASE.ts&&cTs(r.updated_at)<=cTs(CBASE.ts)))return;
+  if(cBusy()||cloudPush._run){CPEND={data:r.data,ts:r.updated_at};toast('Another device saved changes – they will be merged when you finish');return}
+  CPEND=null;cApplyRemote(r.data,r.updated_at);toast('Updated by another device')}).subscribe()}
 const cloudDot=()=>CLOUD?`<span id="cloudDot" class="pill p-${CSYNC.err?'bad':'ok'}" title="${esc(CSYNC.err||CLOUD_CFG.url)}" style="cursor:pointer" onclick="cloudPull(true)">☁ ${esc(CSYNC.err?'Offline':CSYNC.state||'Cloud')}</span>`:'';
 /* cloud screens */
 function renderCloudAuth(){closeModal();document.body.classList.add('tvmode');const v=document.getElementById('view');let h='';
@@ -6279,7 +6334,7 @@ function renderCloudAuth(){closeModal();document.body.classList.add('tvmode');co
  v.innerHTML=authShell(h)}
 const cErr=e=>{const m=String(e&&e.message||e||'');return /Invalid login/i.test(m)?'Wrong email or password':/Email not confirmed/i.test(m)?'Please confirm your email first — open the link we sent you':/already registered/i.test(m)?'This email already has an account — sign in instead':/rate limit/i.test(m)?'Too many attempts — wait a minute and try again':m}
 function cLoginHelp(err,e){const m=String(err&&err.message||err||'');
- if(/Email not confirmed/i.test(m))return `Your email <b>${esc(e)}</b> is not confirmed yet. Open the confirmation mail (check Spam / Promotions) and tap the link, then sign in here.<div style="margin-top:8px"><button class="btn sm pri" onclick="cAuthResend('${esc(e)}')">Send the confirmation mail again</button></div><div class="muted" style="margin-top:6px;font-size:12px">No mail? Ask ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to confirm it from Coaches &amp; Users → Accounts.</div>`;
+ if(/Email not confirmed/i.test(m))return `Your email <b>${esc(e)}</b> is not confirmed yet. Open the confirmation mail (check Spam / Promotions) and tap the link, then sign in here.<div style="margin-top:8px"><button class="btn sm pri" onclick="cAuthResend(${jsq(e)})">Send the confirmation mail again</button></div><div class="muted" style="margin-top:6px;font-size:12px">No mail? Ask ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to confirm it from Coaches &amp; Users → Accounts.</div>`;
  if(/Invalid login/i.test(m))return `Wrong email or password. Check the email spelling, or tap <b>Forgot password?</b> below. ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) can also set a new password for you.`;
  return esc(cErr(err))}
 async function cAuthResend(e){const {error}=await SB.auth.resend({type:'signup',email:e,options:{emailRedirectTo:cRedirect()}});if(error){toast(cErr(error));return}AU={view:'sent',msg:'',inv:'',sent:`A new confirmation link is on its way to <b>${esc(e)}</b>. Open it (check Spam too), then sign in.`};renderAuth()}
@@ -8550,7 +8605,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v101-2026-12-01';
+const BM_APP_VER='biomotor-v175-2026-12-11';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
