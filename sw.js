@@ -1,5 +1,5 @@
 /* BIOMOTOR Sport and Fitness — offline support for the installed app */
-const VERSION = 'biomotor-v175-2026-12-11';
+const VERSION = 'biomotor-v176-2026-12-11';
 const SHELL = ['./', './index.html', './download.html', './css/styles.css', './js/app.js', './js/ppd.js', './js/rpe.js', './sk/config.sk', './manifest.webmanifest',
   './assets/bm-logo.png', './assets/bm-mark.png', './assets/bm-fav.png', './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/vendor/pdf-lib.min.js', './vbt/index.html', './motion-lab/', './motion-lab/engine.js','./motion-lab/three.min.js','./motion-lab/bones.js','./motion-lab/mp4-muxer.min.js'];
 const CDN = /^(https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|storage\.googleapis\.com\/mediapipe-models))/;

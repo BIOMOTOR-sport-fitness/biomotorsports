@@ -173,7 +173,7 @@ function delRec(c,id){confirmBox('Delete this record?',()=>{db[c]=db[c].filter(x
 
 /* ============ UI helpers ============ */
 function modal(h){document.getElementById('modalBody').style.width='';document.getElementById('modalBody').innerHTML=h;document.getElementById('modal').classList.add('open')}
-function closeModal(){document.getElementById('modal').classList.remove('open');if(typeof cApplyPending==='function')setTimeout(cApplyPending,0)}
+function closeModal(){const m=document.getElementById('modal');m.classList.remove('open');const ae=document.activeElement;if(ae&&m.contains(ae)&&ae.blur)ae.blur();if(typeof cApplyPending==='function')setTimeout(cApplyPending,0)}
 document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 function confirmBox(msg,yes){modal(`<p style="font-size:16px">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="yesBtn">Yes</button></div>`);document.getElementById('yesBtn').onclick=()=>{closeModal();yes()}}
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
@@ -6278,7 +6278,10 @@ function cMerge(b,l,r){if(cEq(l,r))return l;if(cEq(l,b))return r;if(cEq(r,b))ret
 function cBigLoss(base,now){if(!base||!now)return [];const L=[];Object.keys(base).forEach(k=>{const a=base[k],b=now[k];if(!Array.isArray(a)||a.length<5)return;const m=Array.isArray(b)?b.length:0;if(m<a.length*0.5)L.push(`${k}: ${a.length} → ${m}`)});return L}
 function cSetBase(data,ts){bmSafeIds(data);CBASE={data:cClone(data),ts:ts||null}}
 function cBusy(){const ae=document.activeElement;return document.getElementById('modal').classList.contains('open')||!!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))}
-function cApplyPending(){if(!CPEND||cBusy())return;const r=CPEND;CPEND=null;cApplyRemote(r.data,r.ts)}
+function cApplyPending(){if(cBusy())return;if(CPEND){const r=CPEND;CPEND=null;cApplyRemote(r.data,r.ts);cRefreshView._p=false;return}if(cRefreshView._p)cRefreshView()}
+/* show merged cloud changes on screen – right away if nothing is being edited, otherwise as soon as the form closes */
+function cRefreshView(){if(cBusy()){cRefreshView._p=true;return}cRefreshView._p=false;try{authDb()}catch(e){}try{applyBrand()}catch(e){}render()}
+setInterval(()=>{if((CPEND||cRefreshView._p)&&!cBusy())cApplyPending()},4000);
 const cTs=t=>t?Date.parse(t)||0:0;
 function cApplyRemote(remote,ts){if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
  if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
@@ -6300,7 +6303,7 @@ async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cl
    const {data:head,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();if(he)throw he;
    if(head&&head.updated_at!==CBASE.ts){const {data:rem,error:re}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(re)throw re;
     let rd=rem&&rem.data;if(typeof rd==='string')rd=Shubham.parse(rd);
-    if(rd){db=Object.assign(seed(),cMerge(CBASE.data,db,rd));cSetBase(rd,rem.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}continue}}
+    if(rd){db=Object.assign(seed(),cMerge(CBASE.data,db,rd));cSetBase(rd,rem.updated_at);cloudPush._merged=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}continue}}
    const loss=cBigLoss(CBASE.data,db);if(loss.length&&!cloudPush._ok){CSYNC={state:'Not saved – waiting for your OK',at:Date.now(),err:'large delete'};
     modal(`<h3 style="margin-top:0">⚠ Large delete – confirm before saving to the cloud</h3><p>This change removes a lot of data for everyone:</p><ul>${loss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="muted">If you did not mean this, choose <b>Keep cloud data</b>: the cloud copy is loaded again and nothing is deleted.</p><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn" onclick="closeModal();CDIRTY=false;cloudPull(true)">Keep cloud data</button><button class="btn pri danger" onclick="closeModal();cloudPush._ok=true;cloudPush(true)">Yes, delete and save</button></div>`);break}
    const now=new Date().toISOString(),row={id:'main',data:db,updated_at:now,updated_by:CME.id};let res;
@@ -6309,10 +6312,21 @@ async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cl
    if(res.error)throw res.error;if(!res.data||!res.data.length)continue;
    cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};break}}
  catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}
- cloudPush._run=false;if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
+ cloudPush._run=false;if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}
+/* Safety net for live updates: big records can arrive without their data, and phones/tablets drop the live connection
+   when the screen sleeps. So every 20 s (only while the app is on screen) and whenever the app comes back to the front,
+   ask the cloud for its last-saved time (a tiny request) and load the data only if it changed. */
+async function cCheckRemote(){if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
+ try{const {data:h}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();
+  if(h&&h.updated_at&&h.updated_at!==CBASE.ts&&(!CBASE.ts||cTs(h.updated_at)>cTs(CBASE.ts))){const {data:r}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();
+   let d=r&&r.data;if(typeof d==='string')d=Shubham.parse(d);
+   if(d){if(cBusy()||cloudPush._run)CPEND={data:d,ts:r.updated_at};else{CPEND=null;cApplyRemote(d,r.updated_at);toast('Updated by another device')}}}}
+ catch(e){}finally{cCheckRemote._run=false}}
+setInterval(()=>{if(document.visibilityState==='visible')cCheckRemote()},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(cCheckRemote,500)});
 function cloudLive(){if(!SB||SB._bmLive)return;SB._bmLive=1;
- SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data||(r.updated_at&&CBASE.ts&&cTs(r.updated_at)<=cTs(CBASE.ts)))return;
+ SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data){cCheckRemote();return}if(r.updated_at&&CBASE.ts&&cTs(r.updated_at)<=cTs(CBASE.ts))return;
   if(cBusy()||cloudPush._run){CPEND={data:r.data,ts:r.updated_at};toast('Another device saved changes – they will be merged when you finish');return}
   CPEND=null;cApplyRemote(r.data,r.updated_at);toast('Updated by another device')}).subscribe()}
 const cloudDot=()=>CLOUD?`<span id="cloudDot" class="pill p-${CSYNC.err?'bad':'ok'}" title="${esc(CSYNC.err||CLOUD_CFG.url)}" style="cursor:pointer" onclick="cloudPull(true)">☁ ${esc(CSYNC.err?'Offline':CSYNC.state||'Cloud')}</span>`:'';
@@ -8605,7 +8619,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v175-2026-12-11';
+const BM_APP_VER='biomotor-v176-2026-12-11';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
