@@ -5454,7 +5454,7 @@ function axRank(ids,meId){const per={};ids.forEach(id=>per[id]=axMetrics(id));co
  const mets=Object.keys(keys).filter(k=>keys[k]>=2).map(k=>{const L=ids.filter(id=>per[id][k]).map(id=>({id,m:per[id][k]}));const lo=L[0].m.dir==='lo';L.sort((x,y)=>lo?x.m.val-y.m.val:y.m.val-x.m.val);L.forEach((x,i)=>x.rank=i&&x.m.val===L[i-1].m.val?L[i-1].rank:i+1);return {k,m:L[0].m,L}});
  const sc={};mets.forEach(({L})=>{const n=L.length;L.forEach(x=>{(sc[x.id]=sc[x.id]||[]).push(n>1?(1-(x.rank-1)/(n-1))*100:100)})});
  const ov=Object.entries(sc).map(([id,a])=>({id,s:a.reduce((t,v)=>t+v,0)/a.length,n:a.length})).sort((x,y)=>y.s-x.s);ov.forEach((x,i)=>x.rank=i+1);return {mets,ov}}
-function axRankCard(title,sub,ids,meId){const {mets,ov}=axRank(ids,meId);const nm=id=>(byId('athletes',id)||{}).name||'—';const me=ov.find(x=>x.id===meId);
+function axRankCard(title,sub,ids,meId){const {mets,ov}=axRank(ids,meId);const nm=id=>bmRankNm(id,meId);const me=ov.find(x=>x.id===meId);
  if(!mets.length)return `<div class="card"><h3 style="margin-top:0">${esc(title)}</h3><p class="muted">${ids.length} members · no shared test results yet to compare.</p></div>`;
  return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">${esc(title)}</h3><div class="muted">${esc(sub)} · ${ids.length} members · ${mets.length} tests compared</div></div>${me?`<div class="ac-rank">#${me.rank}<span>of ${ov.length}</span></div>`:''}</div>
  <h4 style="margin:14px 0 6px">Overall fitness ranking</h4><div class="tbl" style="overflow:auto"><table><tr><th>Rank</th><th>Athlete</th><th>Fitness score</th><th>Tests</th></tr>${ov.map(x=>`<tr class="${x.id===meId?'ac-me':''}"><td><b>${x.rank<=3?['🥇','🥈','🥉'][x.rank-1]:'#'+x.rank}</b></td><td>${esc(nm(x.id))}${x.id===meId?' <span class="pill p-blue">You</span>':''}</td><td><div class="ac-bar"><i style="width:${Math.max(3,x.s)}%"></i></div>${Math.round(x.s)}/100</td><td>${x.n}</td></tr>`).join('')}</table></div>
@@ -8589,13 +8589,14 @@ P['my-portal'] = () => { const me = authUser(); const { a } = axCur(me); if (!a)
   const ld = st.find(x => x.l === 'Load'), m = ld && ld.m, W = m && m.lastW, wToday = W && W.date === today();
   const k = (l, v, g) => `<button class="card ac-k" data-ro-ok onclick="go('${g}')"><div class="eyebrow">${l}</div><div style="font-size:28px;font-weight:800">${v}</div></button>`;
   const dayItem = x => `<div class="item"><span><b>${esc(x.title)}</b><div class="muted" style="font-size:12px">${x.date === today() ? 'Today' : fmtDate(x.date)}${x.time ? ' · ' + esc(x.time) : ''}${x.type ? ' · ' + esc(x.type) : ''}</div></span>${x.date > today() ? `<span class="pill">${Math.round((new Date(x.date) - new Date(today())) / 864e5)} d</span>` : ''}</div>`;
-  return axHead(me, me.role === 'Parent' ? esc(a.name) : 'Welcome, ' + esc(a.name.split(' ')[0]), 'Today, your progress, records, goals and recovery – updated by your coach.') +
+  const who = bmPoss(a.name);
+  return axHead(me, me.role === 'Parent' ? esc(a.name) : 'Welcome, ' + esc(a.name.split(' ')[0]), me.role === 'Parent' ? `Today, ${esc(who)} progress, records, goals and recovery – updated by the coach.` : 'Today, your progress, records, goals and recovery – updated by your coach.') +
   `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:14px">${st.map(s => `<button class="card" data-ro-ok onclick="go('${s.go}')" style="margin:0;text-align:left;border:2px solid var(--${s.b === 'blue' ? 'line' : s.b === 'info' ? 'line' : s.b})"><div class="eyebrow">${s.ic} ${esc(s.l)}</div><div style="font-weight:800;font-size:15px">${esc(s.v)}</div></button>`).join('')}</div>
   <div class="card" data-ro-ok><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📅 Today · ${fmtDate(today())}</h3>${me.role === 'Parent' ? '' : `<button class="btn ${wToday ? '' : 'pri'}" data-ro-ok onclick="axdCheckin('${a.id}')">${wToday ? '✓ Checked in · ' + lmWellTot(W) + '/25' : '☀️ Daily check-in'}</button>`}</div>
    ${day.today.length ? day.today.map(dayItem).join('') : '<p class="muted" style="margin:8px 0 0">No session scheduled today.</p>'}
    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-ro-ok onclick="go('my-program')">My program</button>${me.role === 'Parent' ? '' : `<button class="btn sm" data-ro-ok onclick="go('my-load')">Log session RPE</button>`}<button class="btn sm" data-ro-ok onclick="go('calendar')">Calendar</button></div></div>
   ${day.next.length || notes.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px">${day.next.length ? `<div class="card" style="margin:0"><h3 style="margin-top:0">⏳ Coming up</h3>${day.next.map(dayItem).join('')}</div>` : ''}${notes.length ? `<div class="card" style="margin:0"><h3 style="margin-top:0">💬 From your coach</h3>${notes.map(n => `<div class="item" style="font-size:13px"><span><b>${n.d ? fmtDate(String(n.d).slice(0, 10)) : ''}</b> · ${esc(n.src)}${n.by ? ' · ' + esc(n.by) : ''}<br>${esc(n.txt)}</span></div>`).join('')}</div>` : ''}</div>` : ''}
-  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📊 My progress</h3><button class="btn sm" data-ro-ok onclick="go('my-reports')">All results</button></div>
+  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📊 ${me.role === 'Parent' ? esc(who) + ' progress' : 'My progress'}</h3><button class="btn sm" data-ro-ok onclick="go('my-reports')">All results</button></div>
    ${tests.length ? `<div style="margin-top:8px">${tests.slice(0, 8).map(o => { const p = pos['r:' + o.t.id]; const u = esc(o.t.unit || '');
      return `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><div><b>${esc(o.t.name)}</b><div class="muted" style="font-size:12px">${fmtDate(o.last.d)} · best ${o.best} ${u}</div></div><div style="text-align:right;white-space:nowrap"><b style="font-size:17px">${o.last.v}</b> ${u}${o.prev ? ` <span style="color:var(--${o.chg ? (o.good ? 'ok' : 'bad') : 'muted'});font-weight:700;font-size:13px">${o.chg > 0 ? '▲' : o.chg < 0 ? '▼' : '='}${+Math.abs(o.chg).toFixed(2)}</span>` : ''}</div><div>${axdSpark(o.L.slice(-8), o.lo)}</div><div style="text-align:right">${p ? `<span class="pill p-${p.b}">${p.l}</span> <span class="muted" style="font-size:11px">#${p.rank}/${p.n}</span>` : ''}</div></div>`; }).join('')}</div><p class="muted" style="font-size:11px;margin:6px 0 0">Graph line going up = getting better (also for times). ▲▼ green = better than your previous test.${Object.keys(pos).length ? ' Team = your place among team-mates on the latest result (not population norms).' : ''}</p>` : '<p class="muted">No test results yet.</p>'}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:12px">
@@ -8646,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v176-2026-12-11';
+const BM_APP_VER='biomotor-v177-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11480,3 +11481,119 @@ function pgRampPrev(){const el=document.getElementById('rpPrev');if(el)el.innerH
 function pgRampGo(){const p=curP();const s=p&&p.sessions[pgSess];if(!s)return;const L=rampBuild(document.getElementById('rpF').value,document.getElementById('rpL').value);
  const rows=L.map(x=>row(x.name,{sets:x.sets,reps:x.reps||'',work:x.sec||'',notes:RAMP_PH[x.phase]+(x.cue?' · '+x.cue:'')}));s.blocks.warm=document.getElementById('rpM').value==='add'?[...s.blocks.warm,...rows]:rows;save();closeModal();render();toast(`✓ RAMP warm-up added (≈ ${rampMinutes(L)} min)`)}
 (()=>{const _se=secEditor;secEditor=function(p,si,k,l){const h=_se(p,si,k,l);if(k!=='warm')return h;return h.replace(`<button class="btn sm" onclick="addRow('warm')">+ Exercise</button>`,`<span class="row" style="gap:6px"><button class="btn sm pri" onclick="pgRampOpen()">⚡ RAMP warm-up</button><button class="btn sm" onclick="addRow('warm')">+ Exercise</button></span>`)}})();
+
+/* ============ DEC 12 (test project, table mode): delete = archive, Live Speed Track permission, ranking privacy ============
+   The database rules (14_archive_speed_rankings.sql) decide; these screens only show what each role may do.
+   On the live project (old sync) the speed tools stay locked for athletes and parents, and rankings hide
+   the names of team-mates under 18. */
+/* "Rohan Patil" -> "Rohan's" (parent portal wording) */
+function bmPoss(name){const f=String(name||'').trim().split(/\s+/)[0]||'Your child';return /s$/i.test(f)?f+"'":f+"'s"}
+const bmIsTbl=()=>{try{return bmT()&&!!CME}catch(e){return false}};
+const bmErr=e=>String(e&&(e.message||e.error_description||e.code)||e||'error');
+
+/* ---------- 1) Delete athlete = archive for 30 days; only the academy Owner restores ---------- */
+{const _d=delRec;delRec=function(c,id){if(c!=='athletes'||!bmIsTbl())return _d(c,id);const a=byId('athletes',id);if(!a)return;
+ confirmBox(`Delete ${a.name}? The athlete and their records are archived for 30 days and then deleted for good. Only the academy Owner can restore them. This delete is recorded in the audit log.`,
+  ()=>{BMT.dropAthlete(db,id);save();render();toast(`${a.name} archived for 30 days`)})}}
+{const _a=P.athletes;P.athletes=function(){const h=_a();if(!bmIsTbl()||!(CME&&CME.owner))return h;
+ const btn=`<button class="btn" onclick="go('import-data')">⇪ Import</button>`;
+ return h.replace(btn,`<button class="btn" id="bmArchBtn" onclick="bmArchList()">🗄 Archived athletes</button>`+btn)}}
+async function bmArchList(){modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted">Loading…</p>`);
+ let L=[];try{L=await BMT.archived()||[]}catch(e){modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted">Could not load the archive: ${esc(bmErr(e))}</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Close</button></div>`);return}
+ const d=x=>fmtDate(String(x||'').slice(0,10));
+ modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted" style="font-size:13px">A deleted athlete stays here for 30 days with their records, then is deleted for good. Restore brings back the athlete, their records and their team places.</p>
+ ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Athlete</th><th>Deleted by</th><th>Deleted on</th><th>Deleted for good on</th><th></th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.archived_by||'')}</td><td>${d(r.archived_at)}</td><td>${d(r.purge_after)}</td><td><button class="btn sm pri" onclick="bmRestore('${esc(r.id)}')">↺ Restore</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No archived athletes.</p>'}
+ <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
+ window._bmArch=L}
+function bmRestore(id){const r=(window._bmArch||[]).find(x=>x.id===id);if(!r)return;
+ confirmBox(`Restore ${r.name}? The athlete, their records and their team places come back.`,async()=>{
+  try{const ok=await BMT.restore(id);if(!ok){toast('This athlete is no longer in the archive');return}BMT.gone.delete(String(r.app_id));await cloudPull(false);render();toast(`${r.name} restored`)}
+  catch(e){toast('Restore failed: '+bmErr(e))}})}
+
+/* ---------- 2) Live Speed Track: athletes need permission; their sprints wait for a coach ---------- */
+const BM_SPD_TOOLS=['Start live sprint','Video','Record sprint','Use a video from this phone','Stopwatch','Import a file'];
+const bmSpTxt=x=>`${esc(x.drill||'Sprint')}${x.distance?' '+esc(String(dTo(+x.distance)))+' '+SU():''}${x.time?' · '+esc(String(x.time))+' s':x.topSpeed?' · '+esc(String(x.topSpeed))+' m/s':''}${x.method?' ('+esc(x.method)+')':''}`;
+function bmSpCan(me,a){return !!(a&&me&&me.role==='Athlete'&&bmIsTbl()&&BMT.hasPerm(db,a.id))}
+function bmSpMine(me,a){const P0=(db.speedPending||[]).filter(x=>x.athlete===a.id).sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+ const n=(db.speed||[]).filter(x=>x.athlete===a.id).length;
+ return `<div class="card" id="bmSpMine"><h3 style="margin-top:0">${me.role==='Parent'?esc(bmPoss(a.name))+' sprints':'My sprints'}</h3>
+ ${P0.length?P0.map(x=>`<div class="item"><span><b>${bmSpTxt(x)}</b><div class="muted" style="font-size:12px">${fmtDate(x.date)}</div></span><span class="pill ${x.status==='Rejected'?'p-bad':'p-warn'}">${x.status==='Rejected'?'Not approved':'Pending – waiting for coach'}</span></div>`).join(''):''}
+ <p class="muted" style="font-size:13px;margin-bottom:0">${n} approved sprint${n===1?'':'s'}. A sprint counts in reports, progress and rankings only after the coach approves it.</p></div>`}
+{const _s=P['speed-log'];P['speed-log']=function(){const me=authUser();
+ if(!portalUser(me))return _s()+(bmIsTbl()?bmSpStaff():'');
+ const {a}=axCur(me);if(!a)return axHead(me,'Live Speed Track','')+axNone(me);
+ if(bmSpCan(me,a)){const vc=verifyCard;let h='';verifyCard=()=>'';try{h=_s()}finally{verifyCard=vc}
+  return `<div data-ro-ok id="bmSpOpen"><div class="card" style="border:1px solid var(--line)">✅ Your coach has allowed you to record your own sprints. Every sprint you save is sent as <b>Pending</b> and counts only after your coach approves it.</div>${h}</div>`+bmSpMine(me,a)}
+ const msg=me.role==='Parent'?`Only ${esc(a.name.split(' ')[0])} can record sprints, after the coach gives permission.`:'Recording your own sprints is switched off for your account. Your coach, the academy admin or the Owner can switch it on.';
+ return axHead(me,'Live Speed Track','Time sprints with a stopwatch or video and track your bests.')+
+ `<div class="card" id="bmSpLock"><h3 style="margin-top:0">🔒 Ask your coach for permission</h3><p class="muted">${msg}</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap">${BM_SPD_TOOLS.map(t=>`<button class="btn" disabled data-ro-ok title="Ask your coach for permission">🔒 ${t}</button>`).join('')}</div></div>`+bmSpMine(me,a)}}
+// an athlete with permission saves a sprint: send it to the cloud as Pending (nothing else an athlete changes is saved)
+var BM_SENT=new Set();
+{const _sv=save;save=function(){try{const me=authUser();
+  if(portalUser(me)&&db&&db.__sc){const {a}=axCur(me);
+   if(bmSpCan(me,a)){let old=[];try{old=(Shubham.parse(localStorage.getItem(KEY)||'{}')||{}).speed||[]}catch(e){}
+    const seen=new Set(old.map(x=>x&&x.id));const fresh=(db.speed||[]).filter(x=>x&&x.athlete===a.id&&x.id&&!seen.has(x.id)&&!BM_SENT.has(x.id));
+    if(fresh.length){AX_TT=Date.now();fresh.forEach(x=>BM_SENT.add(x.id));bmSpSend(fresh.map(x=>cClone(x)))}}}}catch(e){console.error('BIOMOTOR sprint',e)}
+ return _sv.apply(this,arguments)}}
+async function bmSpSend(L){let ok=0,why='';for(const x of L){try{await BMT.submitSprint(x);ok++}catch(e){why=bmErr(e);BM_SENT.delete(x.id)}}
+ toast(ok?`Sent to your coach: ${ok} sprint${ok>1?'s':''} pending approval`:'Not sent: '+(/permission/i.test(why)?'Ask your coach for permission':why));
+ try{await cloudPull(false)}catch(e){}render()}
+// staff: sprints waiting for approval, and who may record their own sprints
+function bmSpCanSet(aid){if(!CME)return false;if(isAdmin(CME))return true;
+ return (db.coachAsg||[]).some(c=>c.coach===CME.id&&c.athlete===aid&&c.status==='Active')}
+function bmSpStaff(){const P0=(db.speedPending||[]).filter(x=>x.status==='Pending'&&byId('athletes',x.athlete)).sort((x,y)=>String(x.date||'').localeCompare(String(y.date||'')));
+ const ath=db.athletes.filter(a=>a.status!=='Inactive'&&bmSpCanSet(a.id)).sort((x,y)=>x.name.localeCompare(y.name));
+ return `<div class="card" id="bmSpPend"><h3 style="margin-top:0">Athlete sprints waiting for approval</h3>
+ ${P0.length?P0.map(x=>`<div class="item"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${bmSpTxt(x)}</span></span><span class="row"><button class="btn sm pri" onclick="bmSpReview('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="bmSpReview('${esc(x.id)}',0)">Reject</button></span></div>`).join(''):'<p class="muted" style="margin:0">Nothing waiting.</p>'}
+ <p class="muted" style="font-size:12px;margin-bottom:0">An athlete's sprint counts in reports, progress and rankings only after it is approved. Every approval is recorded in the audit log.</p></div>
+ <div class="card" id="bmSpPerm"><h3 style="margin-top:0">Who may record their own sprints</h3><p class="muted" style="font-size:13px">Off by default. ${isAdmin(CME)?'You can switch it for every athlete.':'You can switch it for the athletes assigned to you.'} Every change is recorded in the audit log.</p>
+ ${ath.length?ath.map(a=>{const on=BMT.hasPerm(db,a.id);return `<div class="item"><span><b>${esc(a.name)}</b></span><button class="btn sm ${on?'pri':''}" onclick="bmSpPerm('${esc(a.id)}',${on?0:1})">${on?'On – switch off':'Off – switch on'}</button></div>`}).join(''):'<p class="muted" style="margin:0">No athletes you can change.</p>'}</div>`}
+function bmSpReview(id,ok){const i=(db.speedPending||[]).findIndex(x=>x.id===id);if(i<0)return;const x=db.speedPending[i];
+ if(ok){db.speedPending.splice(i,1);db.speed.push(Object.assign({},x,{status:'Approved'}))}else x.status='Rejected';
+ save();render();toast(ok?'Approved – the sprint now counts':'Rejected')}
+async function bmSpPerm(aid,on){const a=byId('athletes',aid);try{await BMT.setPerm(aid,!!on);await cloudPull(false);render();toast(`${a?a.name:'Athlete'}: recording own sprints switched ${on?'on':'off'}`)}
+ catch(e){toast('Not changed: '+bmErr(e))}}
+
+/* ---------- 3) Team rankings privacy ---------- */
+// old (live) sync: on the athlete / parent pages, a team-mate's name shows only if they are 18+ (or a parent allowed it)
+function bmRankNm(id,meId){const a=byId('athletes',id)||{};let me=null;try{me=authUser()}catch(e){}
+ if(!(me&&portalUser(me))||id===meId)return a.name||'—';return BMT.nameShown(db,a)?(a.name||'—'):'Team-mate'}
+var RKS={aid:'',at:0,data:null,err:'',busy:false};
+function bmRankLoad(aid){RKS.aid=aid;RKS.at=Date.now();RKS.busy=true;RKS.err='';
+ BMT.rankings(aid).then(d=>{RKS.data=d;RKS.busy=false;if(cur()==='my-team')render()}).catch(e=>{RKS.data=null;RKS.busy=false;RKS.err='Rankings could not be loaded: '+bmErr(e);if(cur()==='my-team')render()})}
+function bmRankPrivacy(me,a){const adult=BMT.isAdult(a.dob),shown=BMT.nameShown(db,a),first=esc(a.name.split(' ')[0]);
+ let body='';
+ if(me.role==='Athlete'&&adult)body=`<p class="muted" style="margin:0 0 8px">You are 18 or older, so you decide whether team-mates see your name next to your rank.</p><button class="btn ${shown?'pri':''}" onclick="bmRankName('${esc(a.id)}',${shown?0:1})">Show my name in rankings: ${shown?'On':'Off'}</button>`;
+ else if(me.role==='Athlete')body=`<p class="muted" style="margin:0">You are under 18, so team-mates see only your rank and result, not your name${shown?'. Your parent has allowed your name to be shown.':'. A parent can allow your name to be shown.'}</p>`;
+ else if(adult)body=`<p class="muted" style="margin:0">${first} is 18 or older and decides whether team-mates see their name.</p>`;
+ else body=`<p class="muted" style="margin:0 0 8px">${first} is under 18, so team-mates see only ${esc(bmPoss(a.name))} rank and result, not the name, unless you allow it.</p><button class="btn ${shown?'pri':''}" onclick="bmRankName('${esc(a.id)}',${shown?0:1})">Show ${esc(bmPoss(a.name))} name in rankings: ${shown?'On':'Off'}</button>`;
+ return `<div class="card" data-ro-ok id="bmRankPriv"><h3 style="margin-top:0">Name in team rankings</h3>${body}</div>`}
+async function bmRankName(aid,show){try{await BMT.setRankName(aid,!!show);await cloudPull(false);RKS.at=0;render();toast(show?'Name shown in team rankings':'Name hidden in team rankings')}catch(e){toast('Not changed: '+bmErr(e))}}
+function bmRankTeam(t){const tests=(t.tests||[]).filter(x=>(x.rows||[]).length>=2);
+ if(!tests.length)return `<div class="card"><h3 style="margin-top:0">${esc(t.team_name||'Team')}</h3><p class="muted">${t.members||0} members · no shared test results yet to compare.</p></div>`;
+ const sc={},nm={};let meK='';
+ tests.forEach(x=>{const n=x.rows.length;x.rows.forEach(r=>{(sc[r.k]=sc[r.k]||[]).push(n>1?(1-(r.rank-1)/(n-1))*100:100);if(r.name)nm[r.k]=r.name;if(r.me)meK=r.k})});
+ const ov=Object.entries(sc).map(([k,v])=>({k,s:v.reduce((a,b)=>a+b,0)/v.length,n:v.length})).sort((x,y)=>y.s-x.s);ov.forEach((x,i)=>x.rank=i+1);
+ const who=k=>k===meK?`${esc(nm[k]||'You')} <span class="pill p-blue">You</span>`:nm[k]?esc(nm[k]):'<span class="muted">Team-mate</span>';
+ const mine=ov.find(x=>x.k===meK);const f=v=>String(+(+v).toFixed(2));
+ return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">${esc(t.team_name||'Team')}</h3><div class="muted">${esc(t.sport||'Team')} · ${t.members||0} members · ${tests.length} tests compared</div></div>${mine?`<div class="ac-rank">#${mine.rank}<span>of ${ov.length}</span></div>`:''}</div>
+ <h4 style="margin:14px 0 6px">Overall fitness ranking</h4><div class="tbl" style="overflow:auto"><table><tr><th>Rank</th><th>Athlete</th><th>Fitness score</th><th>Tests</th></tr>${ov.map(x=>`<tr class="${x.k===meK?'ac-me':''}"><td><b>${x.rank<=3?['🥇','🥈','🥉'][x.rank-1]:'#'+x.rank}</b></td><td>${who(x.k)}</td><td><div class="ac-bar"><i style="width:${Math.max(3,x.s)}%"></i></div>${Math.round(x.s)}/100</td><td>${x.n}</td></tr>`).join('')}</table></div>
+ <p class="muted" style="font-size:12px">Fitness score = average team position across all shared tests (100 = best in the team on every test). Latest result of each test is used. Names of team-mates under 18 are hidden unless a parent allows them.</p>
+ <h4 style="margin:14px 0 6px">Test by test</h4>${tests.map(x=>{const me=x.rows.find(r=>r.me);const u=x.unit&&x.unit!=='ratio'?' '+x.unit:'';
+  return `<details class="ac-met"><summary><b>${esc(x.name||'Test')}</b> <span class="muted">${me?`· your rank <b>#${me.rank}</b> of ${x.rows.length} · ${f(me.value)}${esc(u)}`:`· ${x.rows.length} athletes`} · team best ${f(x.rows[0].value)}${esc(u)}</span></summary>
+  <div class="tbl" style="overflow:auto;margin-top:6px"><table><tr><th>Rank</th><th>Athlete</th><th>Result</th><th>Date</th></tr>${x.rows.map(r=>`<tr class="${r.me?'ac-me':''}"><td>#${r.rank}</td><td>${who(r.k)}</td><td><b>${f(r.value)}</b>${esc(u)}</td><td>${fmtDate(String(r.date||'').slice(0,10))}</td></tr>`).join('')}</table></div></details>`}).join('')}</div>`}
+{const _mt2=P['my-team'];P['my-team']=function(){const me=authUser();if(!bmIsTbl()||!portalUser(me))return _mt2();
+ const {a}=axCur(me);if(!a)return axHead(me,'Team Rankings','')+axNone(me);
+ if(!RKS.busy&&(RKS.aid!==a.id||Date.now()-RKS.at>60000))bmRankLoad(a.id);
+ const h=axHead(me,'Team Rankings','Fitness ranking and test-by-test comparison with your team-mates.')+bmRankPrivacy(me,a);
+ const D=RKS.aid===a.id?RKS.data:null;
+ if(!D)return h+`<div class="card"><p class="muted" style="margin:0">${RKS.err?esc(RKS.err):'Loading rankings…'}</p></div>`;
+ if(D.enabled===false)return h+`<div class="card" id="bmRankOff"><h3 style="margin-top:0">Team rankings are switched off</h3><p class="muted" style="margin:0">Your academy has switched team rankings off for now.</p></div>`;
+ const T=D.teams||[];return h+(T.length?T.map(bmRankTeam).join(''):`<div class="card"><p class="muted" style="margin:0">${esc(a.name)} is not in a team yet. The coach adds athletes to teams in Athletes → Teams.</p></div>`)}}
+// academy switch (Owner, Organization Admin, Head Coach, Coach) on the Teams page
+function bmRankAcademyCard(){if(!bmIsTbl()||!CME||!['Owner','Organization Admin','Head Coach','Coach'].includes(CME.role))return '';const on=BMT.rankingsOn(db);
+ return `<div class="card" id="bmRankAcad"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">Team rankings for athletes and parents</h3><div class="muted" style="font-size:13px">${on?'On: athletes see their place in each team. Names of team-mates under 18 stay hidden unless a parent allows them.':'Off: athletes and parents do not see team rankings.'}</div></div><button class="btn ${on?'':'pri'}" onclick="bmRankAcademy(${on?0:1})">${on?'Switch rankings off':'Switch rankings on'}</button></div></div>`}
+async function bmRankAcademy(on){try{await BMT.setAcademyRankings(!!on);await cloudPull(false);render();toast(`Team rankings switched ${on?'on':'off'} for the academy`)}catch(e){toast('Not changed: '+bmErr(e))}}
+{const _t=P.teams;P.teams=function(){const h=_t();const c=bmRankAcademyCard();if(!c)return h;const k='</div></div></div>',i=h.indexOf(k,Math.max(0,h.indexOf('class="pagehead"')));
+ return i<0?h+c:h.slice(0,i+k.length)+c+h.slice(i+k.length)}}

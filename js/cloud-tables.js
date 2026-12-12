@@ -21,6 +21,13 @@
    - Messages, announcements and motion-lab billing (Stage 4).
    - meal_logs / hr_logs keep their own old tables.
 
+   DEC 12 RULES (need 14_archive_speed_rankings.sql on the test project)
+   - Delete athlete = archive for 30 days: the athlete and the records removed in the same save get
+     deleted_at; their team places stay, so an Owner restore brings everything back.
+   - Sprints an athlete records are saved as "Pending" (db.speedPending) and count in reports, progress
+     and rankings (db.speed) only after a coach approves them.
+   - athPerms, rankPrefs and rankings are read only here; they change through the server functions below.
+
    This file is loaded before js/app.js. It only defines BMT; it touches nothing until app.js calls it. */
 (function(){
 'use strict';
@@ -32,7 +39,9 @@ const ORG_LISTS=['testlib','sessions','programs','events','facilities','equipmen
  'tickets','schedule','medDoctors','nutFoods','fitConsults','pdPrograms','sportTests'];
 const PEOPLE_RO=['users','invites','coachAsg','athLinks','parentLinks'];          // read from tables, not written yet
 const LOCAL_ONLY=['profile','__sc','messages','motionAccess','motionUsage'];       // never written by table mode
-const HANDLED=new Set([...SET_KEYS,...ORG_LISTS,...PEOPLE_RO,...LOCAL_ONLY,'teams','athletes','results','payments','comms','rc']);
+const RO_KEYS=['athPerms','rankPrefs','rankings'];                                 // read only: changed through server functions
+const HANDLED=new Set([...SET_KEYS,...ORG_LISTS,...PEOPLE_RO,...LOCAL_ONLY,...RO_KEYS,'teams','athletes','results','payments','comms','rc','speedPending']);
+const PENDING=['Pending','Rejected'];                                              // sprint status that does not count yet
 const KIND={testlib:'test',sessions:'session',programs:'program',events:'event',weighins:'weighin',speed:'sprint',lifts:'lift',
  workouts:'workout',assignments:'assignment',loadLogs:'load',loadWell:'wellness',hrSessions:'hr',hrvTests:'hrv',checkins:'checkin',
  submissions:'submission',vbNotes:'vbNote'};
@@ -101,12 +110,12 @@ function toRows(d,ctx){
     r:{team:o.team!=null&&teamIds.has(s(o.team))?s(o.team):null}})})});
  // test results
  arr(d.results).forEach(x=>{const id=idOf(x);if(!id)return;const v=num(x.value);
-  if(!athIds.has(s(x.athlete))||v==null){bad.push({coll:'results',id,why:v==null?'value is not a number':'athlete not found'});return}
+  if(!athIds.has(s(x.athlete))||v==null){bad.push({coll:'results',id,ath:s(x.athlete),why:v==null?'value is not a number':'athlete not found'});return}
   put('test_results|'+id,{t:'test_results',id,c:{value:v,test_date:dt(x.date)||T,data:omit(x,['id','athlete','value','date'])},
    r:{athlete:s(x.athlete),test:x.test?s(x.test):null,session:x.session?s(x.session):null}})});
  // payments / fees
  arr(d.payments).forEach(x=>{const id=idOf(x);if(!id)return;
-  if(!athIds.has(s(x.athlete))){bad.push({coll:'payments',id,why:'athlete not found'});return}
+  if(!athIds.has(s(x.athlete))){bad.push({coll:'payments',id,ath:s(x.athlete),why:'athlete not found'});return}
   put('payments|'+id,{t:'payments',id,c:{amount:num(x.amount)??0,paid_on:dt(x.paidOn)||dt(x.paid)||(x.status==='Paid'?dt(x.date):null),
    status:s(x.status)||'Due',data:omit(x,['id','athlete','amount','status'])},r:{athlete:s(x.athlete)}})});
  // settings objects
@@ -117,13 +126,17 @@ function toRows(d,ctx){
    if(!athIds.has(aid)){bad.push({coll:'rc.prof',id:aid,why:'athlete not found'});return}
    put('athlete_records|recruiting|prof:'+aid,{t:'athlete_records',id:'prof:'+aid,c:{kind:'recruiting',record_date:T,data:v},r:{athlete:aid}})});
   put('org_settings|rc',{t:'org_settings',c:{key:'rc',value:omit(d.rc,['prof']),members_can_read:false},r:{}})}
+ // sprints waiting for a coach: same table and kind as approved sprints
+ arr(d.speedPending).forEach(x=>{const id=idOf(x);if(!id)return;const ath=s(x.athlete);
+  if(!athIds.has(ath)){bad.push({coll:'speedPending',id,ath,why:'athlete not found'});return}
+  put('athlete_records|sprint|'+id,{t:'athlete_records',id,c:{kind:'sprint',record_date:dt(first(x.date,x.at))||T,data:x},r:{athlete:ath}})});
  // everything else, by shape
  Object.keys(d).forEach(k=>{if(HANDLED.has(k))return;const v=d[k];if(v===undefined||v===null)return;const kind=kindOf(k);
   if(Array.isArray(v)){
    v.forEach(x=>{const o=isObj(x)?x:null;const ath=o?(o.athlete!=null?s(o.athlete):o.aid!=null?s(o.aid):''):'';
     const id=idOf(x)||scalarKey(ctx,kind,x);
     if(ath!==''){
-     if(!athIds.has(ath)){bad.push({coll:k,id,why:'athlete not found'});return}
+     if(!athIds.has(ath)){bad.push({coll:k,id,ath,why:'athlete not found'});return}
      put('athlete_records|'+kind+'|'+id,{t:'athlete_records',id,c:{kind,record_date:dt(first(o.date,o.start,o.at))||T,data:x},r:{athlete:ath}})}
     else put('org_records|'+kind+'|'+id,{t:'org_records',id,c:{kind,name:s(first(o&&o.name,o&&o.title,'')),record_date:dt(o?first(o.date,o.at):null),
      visibility:'staff',data:x},r:{team:null}})});
@@ -177,6 +190,9 @@ function fromRows(T){
   add(collOf(r.kind),x,r)});
  Object.keys(lists).forEach(c=>{d[c]=lists[c].sort((a,b)=>byTime(a.r,b.r)).map(e=>e.item)});
  Object.keys(keyed).forEach(c=>{d[c]=keyed[c]});
+ // a sprint counts only when it is not waiting for (or refused by) a coach
+ d.speedPending=arr(d.speed).filter(x=>isObj(x)&&PENDING.includes(x.status));
+ if(d.speed)d.speed=d.speed.filter(x=>!(isObj(x)&&PENDING.includes(x.status)));
  const orAppId=id=>ctx.orecApp[id]||null;
  d.results=arr(T.test_results).filter(live).slice().sort((a,b)=>String(a.test_date).localeCompare(String(b.test_date))||byTime(a,b))
   .map(r=>{const x=Object.assign({id:appId(r),athlete:ctx.athApp[r.athlete_id],value:Number(r.value),date:String(r.test_date).slice(0,10)},r.data||{});
@@ -200,6 +216,12 @@ function fromRows(T){
  const links=arr(T.athlete_links).filter(l=>ctx.athApp[l.athlete_id]).map(l=>({id:l.id,user:l.user_id,athlete:ctx.athApp[l.athlete_id],
   rel:l.relation,status:l.status,date:String(l.created_at||'').slice(0,10)}));
  d.athLinks=links.filter(l=>l.rel==='self');d.parentLinks=links.filter(l=>l.rel!=='self');
+ // read only (Dec 12): who may record sprints, and whose name team-mates may see in rankings
+ d.athPerms=arr(T.athlete_permissions).filter(p=>ctx.athApp[p.athlete_id]).map(p=>({id:'perm:'+ctx.athApp[p.athlete_id]+':'+p.perm,
+  athlete:ctx.athApp[p.athlete_id],perm:p.perm,enabled:!!p.enabled,setAt:String(p.set_at||'').slice(0,19)}));
+ d.rankPrefs=arr(T.ranking_prefs).filter(p=>ctx.athApp[p.athlete_id]).map(p=>({id:'rp:'+ctx.athApp[p.athlete_id],athlete:ctx.athApp[p.athlete_id],
+  show:!!p.show_name,setRole:p.set_role||''}));
+ if(d.rankings!==undefined&&!isObj(d.rankings))delete d.rankings;
  return {data:d,ctx}}
 
 /* =====================================================================
@@ -253,9 +275,12 @@ async function writeRows(sb,org,base,now,ctx){
    // one row of the batch was refused: send them one by one so the others are still saved
    for(const it of chunk){const r1=await send(t,[it]);if(r1.error)(denyErr(r1.error)?out.denied:out.failed).push({key:it.row.key,why:r1.error.message});
     else{remember(t,r1.data);out.written++}}}}
- // 3) removed records (children first)
+ // 3) removed records (children first). An athlete removed in this save is archived, not deleted:
+ //    keep their team places so a restore brings them back (readers skip archived athletes).
+ const gone=new Set(del.filter(x=>x.t==='athletes').map(x=>x.id));
  for(const t of ORDER.slice().reverse()){
   for(const row of del.filter(x=>x.t===t)){let q,expect=true;
+   if(t==='team_members'&&gone.has(row.r.athlete))continue;
    if(t==='team_members'){const a=aid(row.r.athlete),b=tid(row.r.team);if(!a||!b)continue;q=sb.from(t).delete().eq('team_id',b).eq('athlete_id',a).select('team_id')}
    else if(t==='org_settings')q=sb.from(t).delete().eq('org_id',org).eq('key',row.c.key).select('key');
    else if(t==='teams')q=sb.from(t).delete().eq('org_id',org).eq('legacy_id',row.id).select('id');
@@ -273,6 +298,9 @@ async function readAll(sb,org){
  const page=async(t,cols,order,f)=>{const all=[];for(let from=0;;from+=1000){let q=sb.from(t).select(cols);if(org&&t!=='profiles')q=q.eq('org_id',org);
   if(f)q=f(q);const {data,error}=await q.order(order).range(from,from+999);if(error)throw error;all.push(...arr(data));if(arr(data).length<1000)break}return all};
  const live=q=>q.is('deleted_at',null);
+ // tables added on Dec 12 (14_archive_speed_rankings.sql): read as empty if that file was not run yet
+ const opt=(t,o)=>page(t,'*',o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?[]:Promise.reject(e));
+ const [athlete_permissions,ranking_prefs]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id')]);
  const [teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links]=await Promise.all([
   page('teams','*','id'),page('athletes','*','id',live),page('team_members','team_id,athlete_id,added_at','athlete_id'),
   page('test_results','*','id',live),page('payments','*','id',live),page('athlete_records','*','id',live),page('org_records','*','id',live),
@@ -280,9 +308,9 @@ async function readAll(sb,org){
   page('invites','*','id'),page('coach_assignments','*','id'),page('athlete_links','*','id')]);
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs}}
 
-const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
+const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
 BMT.flag=()=>{try{return globalThis.localStorage&&localStorage.getItem('bm_tables')==='1'}catch(e){return false}};
 BMT.on=()=>{try{return BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&!!CLOUD_CFG.url&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url))}catch(e){return false}};
@@ -301,7 +329,8 @@ async function load(){
  if(db&&isObj(db.comms))data.comms=Object.assign(omit(cClone(db.comms),['prefs']),data.comms||{});
  bmSafeIds(data);return {remote:data,ver}}
 // people are read only in this slice: always show what the tables say
-function peopleFrom(remote){PEOPLE_RO.forEach(k=>{db[k]=cClone(remote[k]||[])})}
+function peopleFrom(remote){PEOPLE_RO.forEach(k=>{db[k]=cClone(remote[k]||[])});
+ RO_KEYS.forEach(k=>{if(remote[k]===undefined)delete db[k];else db[k]=cClone(remote[k])})}
 function keepLocal(){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
 const ust={Active:'Active',Pending:'Pending',Disabled:'Disabled',Removed:'Disabled'};
 
@@ -358,13 +387,14 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org)ret
    // 4) read back: refused changes are undone here; records that cannot be stored stay on this device
    const {remote,ver}=await load();const during=!cEq(snap,db);
    db=Object.assign(seed(),cMerge(snap,db,remote));peopleFrom(remote);
-   nowT.bad.forEach(b=>{const L=snap[b.coll];if(!Array.isArray(L)||!Array.isArray(db[b.coll]))return;
+   nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath))).forEach(b=>{const L=snap[b.coll];if(!Array.isArray(L)||!Array.isArray(db[b.coll]))return;
     if(!db[b.coll].some(x=>idOf(x)===b.id)){const x=L.find(y=>idOf(y)===b.id);if(x)db[b.coll].push(x)}});
    cSetBase(remote,ver);CDIRTY=during;cloudPush._ok=false;keepLocal();cloudPush._merged=true;
    const parts=[];
    if(res.denied.length)parts.push(`${res.denied.length} change(s) not allowed for your role – undone`);
    if(res.failed.length)parts.push(`${res.failed.length} change(s) failed`);
-   if(nowT.bad.length)parts.push(`${nowT.bad.length} record(s) kept on this device only (${nowT.bad[0].why})`);
+   const kept=nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath)));
+   if(kept.length)parts.push(`${kept.length} record(s) kept on this device only (${kept[0].why})`);
    if(peopleChanged)note='People and invite changes are not saved in table mode yet';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
    BMT.last=res;if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
@@ -380,7 +410,8 @@ BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudP
 
 BMT.live=function(){if(!SB||SB._bmLive||!BMT.org)return;SB._bmLive=1;let t=null;const kick=()=>{clearTimeout(t);t=setTimeout(()=>cCheckRemote(),800)};
  const ch=SB.channel('bm_tables_'+BMT.org);
- ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links']
+ ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links',
+  'athlete_permissions','ranking_prefs']
   .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},kick));
  ch.subscribe()};
 
@@ -399,6 +430,46 @@ BMT.profUpd=async function(id,patch,msg){const m={};if(patch.role)m.role=patch.r
  const pf=omit(patch,['role','status']);
  if(Object.keys(pf).length){const {error}=await SB.from('profiles').update(pf).eq('id',id);if(error){toast(cErr(error));return false}}
  const a=CPROF.find(x=>x.id===id);if(a)Object.assign(a,patch);if(msg)toast(msg);return true};
+
+/* =====================================================================
+   Dec 12: archive, Live Speed Track permission and approval, ranking privacy.
+   The server functions check the role; the app only shows the buttons that make sense.
+   ===================================================================== */
+BMT.gone=new Set();                                          // athletes archived on this device since the page opened
+const sbc=()=>BMT.sb||SB;                                     // BMT.sb: local tests only
+const athUuid=a=>(BMT.ctx&&BMT.ctx.ath[String(a)])||null;
+async function rpc(fn,args){const {data,error}=await sbc().rpc(fn,args);if(error)throw error;
+ if(typeof data==='string'){try{return JSON.parse(data)}catch(e){}}return data}
+// remove an athlete and everything recorded for them from db (in table mode this archives them on save)
+BMT.dropAthlete=function(d,aid){aid=String(aid);const ids=new Set(arr(d.athletes).map(idOf).filter(Boolean));
+ d.athletes=arr(d.athletes).filter(a=>idOf(a)!==aid);
+ arr(d.teams).forEach(t=>{if(Array.isArray(t.members))t.members=t.members.filter(m=>String(m)!==aid)});
+ Object.keys(d).forEach(k=>{if(['athletes','teams','rc','comms'].includes(k)||SET_KEYS.includes(k)||ORG_LISTS.includes(k)||PEOPLE_RO.includes(k)||RO_KEYS.includes(k)||LOCAL_ONLY.includes(k))return;
+  const v=d[k];
+  if(Array.isArray(v)){d[k]=v.filter(x=>!(isObj(x)&&(s(x.athlete)===aid||(x.athlete==null&&s(x.aid)===aid))));return}
+  const ents=isObj(v)?Object.entries(v):[];
+  if(ents.length&&ents.every(([key,x])=>isObj(x)&&ids.has(key.split('|')[0])))ents.forEach(([key])=>{if(key.split('|')[0]===aid)delete v[key]})});
+ if(isObj(d.rc)&&isObj(d.rc.prof))delete d.rc.prof[aid];
+ BMT.gone.add(aid);return d};
+BMT.archived=()=>rpc('archived_athletes',{p_org:BMT.org});
+BMT.restore=id=>rpc('restore_athlete',{p_id:id});                                   // id = row uuid from BMT.archived()
+BMT.setPerm=(aid,on)=>{const u=athUuid(aid);if(!u)return Promise.reject(new Error('Athlete not found'));
+ return rpc('set_athlete_permission',{p_athlete:u,p_perm:'speed_record',p_on:!!on})};
+BMT.hasPerm=(d,aid)=>arr(d&&d.athPerms).some(p=>p.athlete===String(aid)&&p.perm==='speed_record'&&p.enabled);
+// an athlete sends one sprint: always "Pending" until a coach approves it (the server forces this too)
+BMT.submitSprint=async function(rec){const u=athUuid(rec.athlete);if(!u)throw new Error('Athlete not found');
+ const x=Object.assign({},rec,{status:'Pending'});delete x.approvedBy;delete x.reviewedBy;
+ const {error}=await sbc().from('athlete_records').upsert({org_id:BMT.org,legacy_id:String(rec.id),athlete_id:u,kind:'sprint',
+  record_date:dt(first(rec.date,rec.at))||today(),data:x},{onConflict:'org_id,kind,legacy_id',ignoreDuplicates:true});
+ if(error)throw error;return true};
+BMT.rankings=aid=>{const u=athUuid(aid);if(!u)return Promise.reject(new Error('Athlete not found'));return rpc('team_rankings_for',{p_athlete:u})};
+BMT.setRankName=(aid,show)=>{const u=athUuid(aid);if(!u)return Promise.reject(new Error('Athlete not found'));return rpc('set_ranking_name',{p_athlete:u,p_show:!!show})};
+BMT.setAcademyRankings=on=>rpc('set_academy_rankings',{p_org:BMT.org,p_on:!!on});
+BMT.rankingsOn=d=>!(d&&isObj(d.rankings)&&d.rankings.enabled===false);
+// 18 or older today (no date of birth = treated as under 18, same as the server)
+BMT.isAdult=function(dob){const t=dt(dob);if(!t)return false;const n=new Date();const y=n.getFullYear()-18;
+ const lim=`${y}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;return t<=lim};
+BMT.nameShown=(d,a)=>{const p=arr(d&&d.rankPrefs).find(x=>x.athlete===String(a&&a.id));return p?!!p.show:BMT.isAdult(a&&a.dob)};
 
 globalThis.BMT=BMT;
 globalThis.bmtOn=BMT.on;
