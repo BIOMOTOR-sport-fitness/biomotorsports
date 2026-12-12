@@ -8688,7 +8688,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v187-2026-12-12';
+const BM_APP_VER='biomotor-v188-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11532,10 +11532,10 @@ function bmPoss(name){const f=String(name||'').trim().split(/\s+/)[0]||'Your chi
 const bmIsTbl=()=>{try{return bmT()&&!!CME}catch(e){return false}};
 const bmErr=e=>String(e&&(e.message||e.error_description||e.code)||e||'error');
 
-/* ---------- 1) Delete athlete = archive for 30 days; only the academy Owner restores ---------- */
+/* ---------- 1) Delete athlete = archive for 30 days; the academy Owner or an Organization Admin restores ---------- */
 {const _d=delRec;delRec=function(c,id){if(c!=='athletes'||!bmIsTbl())return _d(c,id);const a=byId('athletes',id);if(!a)return;
  if(athRO(a)){toast(`${a.name} is inactive: view only. Only the Owner or an Organization Admin can change this athlete.`);return}
- confirmBox(`Delete (archive) ${a.name}? The athlete and their records are archived for 30 days and then deleted for good. Coaches, the athlete and parents no longer see them; only the Owner and Organization Admins see the Archived athletes list. Only the academy Owner can restore them. This delete is recorded in the audit log.`,
+ confirmBox(`Delete (archive) ${a.name}? The athlete and their records are archived for 30 days and then deleted for good. Coaches, the athlete and parents no longer see them; only the Owner and Organization Admins see the Archived athletes list. Only the academy Owner or an Organization Admin can restore them. This delete is recorded in the audit log.`,
   ()=>{BMT.dropAthlete(db,id);save();render();toast(`${a.name} archived for 30 days`)})}}
 /* an inactive athlete is view only for coaches; only Owner / Organization Admin pick Inactive in the form */
 {const _o=openForm;openForm=function(c,id,preset){if(c!=='athletes'||!bmIsTbl()||isAdmin(CME))return _o(c,id,preset);
@@ -11548,7 +11548,7 @@ async function bmArchList(){modal(`<h3 style="margin-top:0">Archived athletes</h
  let L=[];try{L=await BMT.archived()||[]}catch(e){modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted">Could not load the archive: ${esc(bmErr(e))}</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Close</button></div>`);return}
  const d=x=>fmtDate(String(x||'').slice(0,10));
  modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted" style="font-size:13px">A deleted athlete stays here for 30 days with their records, then is deleted for good. Restore brings back the athlete, their records and their team places.</p>
- ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Athlete</th><th>Deleted by</th><th>Deleted on</th><th>Deleted for good on</th><th></th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.archived_by||'')}</td><td>${d(r.archived_at)}</td><td>${d(r.purge_after)}</td><td>${CME&&CME.owner?`<button class="btn sm pri" onclick="bmRestore('${esc(r.id)}')">↺ Restore</button>`:'<span class="muted" style="font-size:12px">Owner restores</span>'}</td></tr>`).join('')}</table></div>`:'<p class="muted">No archived athletes.</p>'}
+ ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Athlete</th><th>Deleted by</th><th>Deleted on</th><th>Deleted for good on</th><th></th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.archived_by||'')}</td><td>${d(r.archived_at)}</td><td>${d(r.purge_after)}</td><td><button class="btn sm pri" onclick="bmRestore('${esc(r.id)}')">↺ Restore</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No archived athletes.</p>'}
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
  window._bmArch=L}
 function bmRestore(id){const r=(window._bmArch||[]).find(x=>x.id===id);if(!r)return;
