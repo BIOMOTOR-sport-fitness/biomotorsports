@@ -1459,7 +1459,7 @@ function verifyCard(){const on=!!db.meta.selfRec;const subs=(db.submissions||[])
  <label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" style="width:auto;transform:scale(1.3)" ${on?'checked':''} onchange="db.meta.selfRec=this.checked;save();render()"> <b>Let athletes record and submit</b></label>
  <p class="muted">${on?'Athlete recording is on. Athletes (or you, on their phone) can submit below; nothing counts until you verify it.':'Athlete recording is off. Turn it on to let athletes send sprints and jumps for you to verify.'}</p>
  ${on?`<button class="btn" onclick="subForm()">+ Athlete submission</button>`:''}
- ${subs.map(s=>`<div class="item"><div><b>${esc(nameOf(byId('athletes',s.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(s.date)} · ${s.kind==='jump'?`CMJ ${s.height} cm`:`${esc(s.drill)} ${s.distance?dTo(s.distance)+' '+SU():''} · ${s.time} s (${s.method})`}${s.note?' · '+esc(s.note):''}</span></div><div class="row"><button class="btn sm pri" onclick="subVerify('${s.id}',1)">✓ Verify</button><button class="btn sm ghost danger" onclick="subVerify('${s.id}',0)">Reject</button></div></div>`).join('')}
+ ${subs.map(s=>`<div class="item"><div><b>${esc(nameOf(byId('athletes',s.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(s.date)} · ${s.kind==='jump'?`CMJ ${s.height} cm`:`${esc(s.drill)} ${s.distance?dTo(s.distance)+' '+SU():''} · ${s.time} s (${s.method})`}${s.note?' · '+esc(s.note):''}</span></div><div class="row"><button class="btn sm pri" onclick="athSubVerify('${s.id}',1)">✓ Verify</button><button class="btn sm ghost danger" onclick="athSubVerify('${s.id}',0)">Reject</button></div></div>`).join('')}
  ${on&&!subs.length?'<p class="muted" style="font-size:13px">Nothing waiting.</p>':''}</div>`}
 function subForm(){modal(`<h3 style="margin-top:0">Athlete submission</h3><form id="sbF" class="form"><div><label>Athlete</label><select name="athlete" required>${athOpts()}</select></div><div><label>Type</label><select name="kind" onchange="document.getElementById('sbS').style.display=this.value==='sprint'?'contents':'none';document.getElementById('sbJ').style.display=this.value==='jump'?'contents':'none'"><option value="sprint">Sprint</option><option value="jump">Jump (CMJ)</option></select></div>
  <div id="sbS" style="display:contents"><div><label>Drill</label><select name="drill">${DRILLS.map(([d])=>`<option ${sl.drill===d?'selected':''}>${d}</option>`).join('')}</select></div><div><label>Distance (${SU()})</label><input name="distance" type="number" step="0.1" value="${esc(sl.dist)}"></div><div><label>Time (s)</label><input name="time" type="number" step="0.01"></div><div><label>Timed with</label><select name="method"><option>Stopwatch</option><option>Video</option><option>Freelap</option><option>Timing gates</option></select></div></div>
@@ -1467,7 +1467,8 @@ function subForm(){modal(`<h3 style="margin-top:0">Athlete submission</h3><form 
  <div class="full"><label>Note / video link</label><input name="note"></div><div class="full row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn pri">Submit for verification</button></div></form>`);
  document.getElementById('sbF').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(d.kind==='sprint'&&!(+d.time>0)||d.kind==='jump'&&!(+d.height>0)){toast('Enter a time or height');return}
   db.submissions=db.submissions||[];db.submissions.push({id:uid('sb'),status:'Pending',date:today(),athlete:d.athlete,kind:d.kind,drill:d.drill,distance:d.distance?dFrom(+d.distance):'',time:+d.time||'',method:d.method,height:+d.height||'',note:d.note});save();closeModal();render();toast('Submitted — waiting for coach')}}
-function subVerify(id,ok){const s=db.submissions.find(x=>x.id===id);s.status=ok?'Verified':'Rejected';
+// athlete submissions (named apart from the payment subVerify further down, which used to replace this one)
+function athSubVerify(id,ok){const s=(db.submissions||[]).find(x=>x.id===id);if(!s)return;s.status=ok?'Verified':'Rejected';
  if(ok){if(s.kind==='jump'){if(!byId('testlib','tl_cmj'))db.testlib.push({id:'tl_cmj',name:'Countermovement Jump (CMJ)',unit:'cm',category:'Power',better:'Higher',desc:''});db.results.push({id:uid('re'),athlete:s.athlete,test:'tl_cmj',session:'',value:s.height,date:s.date})}
   else db.speed.push({id:uid('sp'),athlete:s.athlete,date:s.date,drill:s.drill,distance:['5-10-5 Pro Agility','L-Drill','T-Test','505 Agility'].includes(s.drill)?'':s.distance,time:s.time,method:s.method,type:/fly/i.test(s.drill)?'Flying':'Standing',t:Date.now(),selfRec:true})}
  save();render();toast(ok?'Verified — now counts':'Rejected')}
@@ -8688,7 +8689,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v189-2026-12-12';
+const BM_APP_VER='biomotor-v190-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11590,11 +11591,24 @@ function bmSpCanSet(aid){if(!CME)return false;if(isAdmin(CME))return true;
  return (db.coachAsg||[]).some(c=>c.coach===CME.id&&c.athlete===aid&&c.status==='Active')}
 function bmSpStaff(){const P0=(db.speedPending||[]).filter(x=>x.status==='Pending'&&byId('athletes',x.athlete)).sort((x,y)=>String(x.date||'').localeCompare(String(y.date||'')));
  const ath=db.athletes.filter(a=>a.status!=='Inactive'&&bmSpCanSet(a.id)).sort((x,y)=>x.name.localeCompare(y.name));
+ const OLD=bmSpOld();
  return `<div class="card" id="bmSpPend"><h3 style="margin-top:0">Athlete sprints waiting for approval</h3>
- ${P0.length?P0.map(x=>`<div class="item"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${bmSpTxt(x)}</span></span><span class="row"><button class="btn sm pri" onclick="bmSpReview('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="bmSpReview('${esc(x.id)}',0)">Reject</button></span></div>`).join(''):'<p class="muted" style="margin:0">Nothing waiting.</p>'}
+ ${P0.length?P0.map(x=>`<div class="item"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${bmSpTxt(x)}</span></span><span class="row"><button class="btn sm pri" onclick="bmSpReview('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="bmSpReview('${esc(x.id)}',0)">Reject</button></span></div>`).join(''):''}
+ ${OLD.map(x=>`<div class="item bmSpOld"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="pill p-warn" style="font-size:11px">Older submission</span> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${x.kind==='jump'?`CMJ ${esc(String(x.height))} cm`:`${esc(x.drill||'Sprint')}${x.distance?' '+esc(String(dTo(+x.distance)))+' '+SU():''} · ${esc(String(x.time))} s${x.method?' ('+esc(x.method)+')':''}`}${x.note?' · '+esc(x.note):''}</span></span><span class="row"><button class="btn sm pri" onclick="athSubVerify('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="athSubVerify('${esc(x.id)}',0)">Reject</button></span></div>`).join('')}
+ ${!P0.length&&!OLD.length?'<p class="muted" style="margin:0">Nothing waiting.</p>':''}
  <p class="muted" style="font-size:12px;margin-bottom:0">An athlete's sprint counts in reports, progress and rankings only after it is approved. Every approval is recorded in the audit log.</p></div>
  <div class="card" id="bmSpPerm"><h3 style="margin-top:0">Who may record their own sprints</h3><p class="muted" style="font-size:13px">Off by default. ${isAdmin(CME)?'You can switch it for every athlete.':'You can switch it for the athletes assigned to you.'} Every change is recorded in the audit log.</p>
  ${ath.length?ath.map(a=>{const on=BMT.hasPerm(db,a.id);return `<div class="item"><span><b>${esc(a.name)}</b></span><button class="btn sm ${on?'pri':''}" onclick="bmSpPerm('${esc(a.id)}',${on?0:1})">${on?'On – switch off':'Off – switch on'}</button></div>`}).join(''):'<p class="muted" style="margin:0">No athletes you can change.</p>'}</div>`}
+// older athlete submissions from the old "To verify" card (before 43_move_old_submissions.sql moves the sprints)
+function bmSpOld(){return (db.submissions||[]).filter(x=>x&&x.status==='Pending'&&byId('athletes',x.athlete)).sort((x,y)=>String(x.date||'').localeCompare(String(y.date||'')))}
+// table mode: the old academy-wide "To verify" card (and its "Let athletes record and submit" box) is replaced by the
+// per-athlete permission and the "waiting for approval" list above
+{const _vc=verifyCard;verifyCard=function(){return bmIsTbl()?'':_vc.apply(this,arguments)}}
+// an athlete or parent without permission: no live sprint card, and its buttons do nothing even if called
+function bmSpLocked(){let me=null;try{me=authUser()}catch(e){}if(!portalUser(me))return false;const {a}=axCur(me);return !bmSpCan(me,a)}
+{const _mi=mlInject;mlInject=function(p){if(p==='speed-log'&&bmSpLocked()){const c=document.getElementById('mlSpCard');if(c)c.remove();return}return _mi.apply(this,arguments)}}
+{const _mo=mlOpen;mlOpen=function(mode){if(mode==='sprint'&&bmSpLocked()){toast('Ask your coach for permission');return}return _mo.apply(this,arguments)}}
+{const _bc=btCheck;btCheck=function(){if(cur()==='speed-log'&&bmSpLocked()){toast('Ask your coach for permission');return}return _bc.apply(this,arguments)}}
 function bmSpReview(id,ok){const i=(db.speedPending||[]).findIndex(x=>x.id===id);if(i<0)return;const x=db.speedPending[i];
  if(ok){db.speedPending.splice(i,1);db.speed.push(Object.assign({},x,{status:'Approved'}))}else x.status='Rejected';
  save();render();toast(ok?'Approved – the sprint now counts':'Rejected')}
