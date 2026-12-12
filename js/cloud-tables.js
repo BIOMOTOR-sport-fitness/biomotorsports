@@ -99,7 +99,9 @@ function toRows(d,ctx){
   if(s(a.height).trim()!==''&&ht==null)data._raw_height=a.height;
   put('athletes|'+id,{t:'athletes',id,c:{name:s(a.name).trim()||'(no name)',sport:s(a.sport),position:s(a.position),pos_group:s(a.posGroup),
    school:s(a.school),batch_year:yr==null?null:Math.round(yr),dob,gender:s(a.gender),height_cm:ht,email:s(a.email),phone:s(a.phone),
-   parent_name:s(a.parent),parent_phone:s(a.parentPhone),parent_email:s(a.parentEmail),status:st,medical:s(a.medical),notes:s(a.notes),data},r:{}});
+   parent_name:s(a.parent),parent_phone:s(a.parentPhone),parent_email:s(a.parentEmail),status:st,...(ctx&&ctx.priv?{}:{medical:s(a.medical),notes:s(a.notes)}),data},r:{}});
+  // Dec 12 part 3 (21_athlete_private_notes.sql): medical / injury notes and notes are saved in the staff-only table
+  if(ctx&&ctx.priv)put('athlete_private|'+id,{t:'athlete_private',id,c:{medical:s(a.medical),notes:s(a.notes)},r:{athlete:id}});
   if(a.team!=null&&teamIds.has(s(a.team)))tm.add(s(a.team)+'|'+id)});
  tm.forEach(k=>{const [team,ath]=k.split('|');put('team_members|'+k,{t:'team_members',c:{},r:{team,athlete:ath}})});
  // academy lists
@@ -158,7 +160,8 @@ function toRows(d,ctx){
    Returns {data, ctx}. ctx keeps the uuid of every row, needed when saving.
    ===================================================================== */
 function fromRows(T){
- const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{}};
+ const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private)};
+ const priv={};arr(T.athlete_private).forEach(p=>{priv[p.athlete_id]=p});
  const d={};
  const byTime=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.legacy_id||a.id).localeCompare(String(b.legacy_id||b.id));
  const appId=r=>r.legacy_id||r.id;
@@ -174,7 +177,8 @@ function fromRows(T){
   r.data||{},{members:members[r.id]||[]}));
  d.athletes=athletes.map(r=>{const x=Object.assign(clean({id:appId(r),name:r.name,sport:r.sport,position:r.position,posGroup:r.pos_group,school:r.school,
   year:r.batch_year==null?null:Number(r.batch_year),dob:r.dob?String(r.dob).slice(0,10):null,gender:r.gender,height:r.height_cm==null?null:Number(r.height_cm),
-  email:r.email,phone:r.phone,parent:r.parent_name,parentPhone:r.parent_phone,parentEmail:r.parent_email,status:r.status,medical:r.medical,notes:r.notes}),r.data||{});
+  email:r.email,phone:r.phone,parent:r.parent_name,parentPhone:r.parent_phone,parentEmail:r.parent_email,status:r.status,
+  medical:ctx.priv?(priv[r.id]||{}).medical:r.medical,notes:ctx.priv?(priv[r.id]||{}).notes:r.notes}),r.data||{});
   if(x.legacy_status!==undefined){x.status=x.legacy_status;delete x.legacy_status}
   ['year','dob','height'].forEach(k=>{if(x['_raw_'+k]!==undefined){x[k]=x['_raw_'+k];delete x['_raw_'+k]}});return x});
  const live=r=>!r.deleted_at&&ctx.athApp[r.athlete_id]!==undefined;
@@ -234,10 +238,10 @@ function fromRows(T){
    Write the differences between two row sets.  sb = Supabase client, org = academy id.
    Returns {written, denied:[{key,why}], failed:[{key,why}]}.
    ===================================================================== */
-const ORDER=['teams','athletes','team_members','org_records','test_results','payments','athlete_records','org_settings'];
+const ORDER=['teams','athletes','athlete_private','team_members','org_records','test_results','payments','athlete_records','org_settings'];
 const SOFT=['athletes','test_results','payments','athlete_records','org_records'];   // these get deleted_at, not removed
 const WITH_ATH=['test_results','payments','athlete_records'];
-const CONFLICT={teams:'org_id,legacy_id',athletes:'org_id,legacy_id',team_members:'team_id,athlete_id',org_records:'org_id,kind,legacy_id',
+const CONFLICT={teams:'org_id,legacy_id',athletes:'org_id,legacy_id',athlete_private:'athlete_id',team_members:'team_id,athlete_id',org_records:'org_id,kind,legacy_id',
  test_results:'org_id,legacy_id',payments:'org_id,legacy_id',athlete_records:'org_id,kind,legacy_id',org_settings:'org_id,key'};
 const denyErr=e=>e&&(e.code==='42501'||/row-level security|permission denied/i.test(String(e.message||'')));
 function diffRows(base,now){const up=[],del=[];
@@ -254,6 +258,7 @@ async function writeRows(sb,org,base,now,ctx){
   switch(row.t){
    case 'teams':return Object.assign(o,{legacy_id:row.id},c);
    case 'athletes':return Object.assign(o,{legacy_id:row.id},c,{deleted_at:null});
+   case 'athlete_private':return Object.assign(o,{athlete_id:aid(row.r.athlete)},c);
    case 'team_members':return Object.assign(o,{team_id:tid(row.r.team),athlete_id:aid(row.r.athlete)});
    case 'org_records':return Object.assign(o,{legacy_id:row.id},c,{team_id:tid(row.r.team),deleted_at:null});
    case 'test_results':return Object.assign(o,{legacy_id:row.id,athlete_id:aid(row.r.athlete),test_id:orid('test',row.r.test),
@@ -261,7 +266,7 @@ async function writeRows(sb,org,base,now,ctx){
    case 'payments':return Object.assign(o,{legacy_id:row.id,athlete_id:aid(row.r.athlete)},c,{deleted_at:null});
    case 'athlete_records':return Object.assign(o,{legacy_id:row.id,athlete_id:aid(row.r.athlete)},c,{deleted_at:null});
    case 'org_settings':return Object.assign(o,c)}};
- const missingRef=(row,p)=>(row.t==='team_members'&&(!p.team_id||!p.athlete_id))||(WITH_ATH.includes(row.t)&&!p.athlete_id);
+ const missingRef=(row,p)=>(row.t==='team_members'&&(!p.team_id||!p.athlete_id))||(row.t==='athlete_private'&&!p.athlete_id)||(WITH_ATH.includes(row.t)&&!p.athlete_id);
  const remember=(t,rows)=>arr(rows).forEach(r=>{if(t==='teams'){ctx.team[r.legacy_id]=r.id;ctx.teamApp[r.id]=r.legacy_id}
   else if(t==='athletes'){ctx.ath[r.legacy_id]=r.id;ctx.athApp[r.id]=r.legacy_id}else if(t==='org_records'){ctx.orec[r.kind+'|'+r.legacy_id]=r.id;ctx.orecApp[r.id]=r.legacy_id}});
  const sel={teams:'id,legacy_id',athletes:'id,legacy_id',org_records:'id,kind,legacy_id'};
@@ -285,6 +290,7 @@ async function writeRows(sb,org,base,now,ctx){
  //    keep their team places so a restore brings them back (readers skip archived athletes).
  const gone=new Set(del.filter(x=>x.t==='athletes').map(x=>x.id));
  for(const t of ORDER.slice().reverse()){
+  if(t==='athlete_private')continue;   // goes with the athlete (archived athletes keep their notes)
   for(const row of del.filter(x=>x.t===t)){let q,expect=true;
    if(t==='team_members'&&gone.has(row.r.athlete))continue;
    if(t==='team_members'){const a=aid(row.r.athlete),b=tid(row.r.team);if(!a||!b)continue;q=sb.from(t).delete().eq('team_id',b).eq('athlete_id',a).select('team_id')}
@@ -307,6 +313,8 @@ async function readAll(sb,org){
  // tables added on Dec 12 (14_archive_speed_rankings.sql): read as empty if that file was not run yet
  const opt=(t,o)=>page(t,'*',o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?[]:Promise.reject(e));
  const [athlete_permissions,ranking_prefs,record_shares]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id'),opt('record_shares','record_id')]);
+ // Dec 12 part 3 (21_athlete_private_notes.sql): staff-only notes; null = that file was not run yet (notes stay on the athlete row)
+ const athlete_private=await page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
  const portal=await Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
  const [teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links]=await Promise.all([
@@ -319,7 +327,7 @@ async function readAll(sb,org){
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
@@ -422,7 +430,7 @@ BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudP
 BMT.live=function(){if(!SB||SB._bmLive||!BMT.org)return;SB._bmLive=1;let t=null;const kick=()=>{clearTimeout(t);t=setTimeout(()=>cCheckRemote(),800)};
  const ch=SB.channel('bm_tables_'+BMT.org);
  ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links',
-  'athlete_permissions','ranking_prefs','record_shares']
+  'athlete_permissions','ranking_prefs','record_shares','athlete_private']
   .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},kick));
  ch.subscribe()};
 
