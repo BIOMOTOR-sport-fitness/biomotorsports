@@ -8647,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v182-2026-12-12';
+const BM_APP_VER='biomotor-v183-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11624,10 +11624,12 @@ function bmShareTgl(kind,r){let c=null;try{c=bmShareCan(kind,r)}catch(e){c=null}
    the server already has (a second switch of the same report on the page) sends nothing. */
 const BM_SHARE_BUSY=new Set();
 function bmShareLock(rid,on){try{document.querySelectorAll('input[data-share]').forEach(x=>{if(x.getAttribute('data-share')===String(rid))x.disabled=!!on})}catch(e){}}
-async function bmShare(kind,rid,on,el){const k=kind+'|'+rid;const want=!!on;
+const BM_TAB=(()=>{try{return Math.random().toString(36).slice(2,7)}catch(e){return 'tab'}})();let BM_SHARE_N=0;
+async function bmShare(kind,rid,on,el){const k=kind+'|'+rid;const want=on===1||on===true;
  if(BM_SHARE_BUSY.has(k)){if(el)el.checked=!want;return}
  const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!want;toast('Pick the athlete in the report first');return}
  if(BMT.isShared(db,kind,rid)===want){render();return}
  BM_SHARE_BUSY.add(k);bmShareLock(rid,true);
- try{await BMT.setShare(kind,rid,want,r.athlete?null:a.id);await cloudPull(false);BM_SHARE_BUSY.delete(k);render();toast(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
+ const req=`p-${BM_TAB}-${++BM_SHARE_N}-${Date.now().toString(36)}`;const src=`press tab ${BM_TAB} ${String(BM_APP_VER).replace(/^biomotor-/,'').replace(/-\d{4}-\d{2}-\d{2}$/,'')}`;
+ try{await BMT.setShare(kind,rid,want,r.athlete?null:a.id,req,src);await cloudPull(false);BM_SHARE_BUSY.delete(k);render();toast(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
  catch(e){BM_SHARE_BUSY.delete(k);if(el)el.checked=!want;bmShareLock(rid,false);toast('Not changed: '+bmErr(e))}}

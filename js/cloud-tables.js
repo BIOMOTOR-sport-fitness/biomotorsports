@@ -494,8 +494,14 @@ BMT.restore=id=>rpc('restore_athlete',{p_id:id});                               
 BMT.setPerm=(aid,on)=>{const u=athUuid(aid);if(!u)return Promise.reject(new Error('Athlete not found'));
  return rpc('set_athlete_permission',{p_athlete:u,p_perm:'speed_record',p_on:!!on})};
 // "Share with athlete" for one Sports Specific Test / Fitness Consultation report (Owner, Org Admin or the athlete's coach)
-BMT.setShare=(kind,rid,on,aid)=>{const c=BMT.ctx||{};const u=c.orec&&c.orec[kind+'|'+rid];if(!u)return Promise.reject(new Error('Save this report first'));
- const a=aid?athUuid(aid):null;return rpc('set_record_share',Object.assign({p_record:u,p_on:!!on},a?{p_athlete:a}:{}))};
+/* Dec 12 part 6: the call always SETS the value (shared = true or false), never flips it. Each press has its own request id
+   (req): the server ignores the same request sent again. src says which tab and app version sent it (kept in the audit line).
+   A test project that has not run 30_share_one_line.sql yet does not know req/src: then the same call goes without them. */
+BMT.setShare=async(kind,rid,on,aid,req,src)=>{const c=BMT.ctx||{};const u=c.orec&&c.orec[kind+'|'+rid];if(!u)throw new Error('Save this report first');
+ const a=aid?athUuid(aid):null;const base=Object.assign({p_record:u,p_on:on===true},a?{p_athlete:a}:{});
+ if(!req)return rpc('set_record_share',base);
+ try{return await rpc('set_record_share',Object.assign({},base,{p_req:String(req),p_src:String(src||'')}))}
+ catch(e){if(/PGRST202|Could not find the function|does not exist|42883/i.test(String(e&&e.message||'')+' '+String(e&&e.code||'')))return rpc('set_record_share',base);throw e}};
 BMT.shareReady=()=>!!(BMT.ctx&&BMT.ctx.shareReady);
 BMT.isShared=(d,kind,rid)=>arr(d&&d.recShares).some(x=>x.kind===kind&&x.record===String(rid));
 BMT.hasPerm=(d,aid)=>arr(d&&d.athPerms).some(p=>p.athlete===String(aid)&&p.perm==='speed_record'&&p.enabled);
