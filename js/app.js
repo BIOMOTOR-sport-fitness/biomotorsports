@@ -8647,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v177-2026-12-12';
+const BM_APP_VER='biomotor-v178-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11597,3 +11597,29 @@ function bmRankAcademyCard(){if(!bmIsTbl()||!CME||!['Owner','Organization Admin'
 async function bmRankAcademy(on){try{await BMT.setAcademyRankings(!!on);await cloudPull(false);render();toast(`Team rankings switched ${on?'on':'off'} for the academy`)}catch(e){toast('Not changed: '+bmErr(e))}}
 {const _t=P.teams;P.teams=function(){const h=_t();const c=bmRankAcademyCard();if(!c)return h;const k='</div></div></div>',i=h.indexOf(k,Math.max(0,h.indexOf('class="pagehead"')));
  return i<0?h+c:h.slice(0,i+k.length)+c+h.slice(i+k.length)}}
+
+/* =====================================================================
+   DEC 12, part 2 (test project, table mode, needs 18_share_reports_programs.sql):
+   "Share with athlete" for Sports Specific Test and Fitness Consultation reports.
+   Off by default. Owner / Organization Admin / the athlete's coach switch it per report.
+   The athlete and parent then read a view-only copy without coach notes, test notes or medical notes.
+   ===================================================================== */
+const BM_SHARE={sportTests:{label:'Sports Specific Test',page:'sports-tests'},fitConsults:{label:'Fitness Consultation',page:'fitness-consultation'}};
+function bmShareName(kind,r){return kind==='fitConsults'?String(r&&r.demo&&r.demo.name||''):String(r&&r.name||'')}
+function bmShareAth(kind,r){if(!r)return null;if(r.athlete){return byId('athletes',r.athlete)||null}
+ const n=axNm(bmShareName(kind,r));if(!n)return null;const M=db.athletes.filter(a=>axNm(a.name)===n);return M.length===1?M[0]:null}
+function bmShareCard(kind){if(!bmIsTbl()||!CME||!(STAFF(CME.role)||CME.owner))return '';
+ let L=(db[kind]||[]).slice();
+ if(kind==='sportTests'){if(ST.sid)L=L.filter(r=>r.id===ST.sid);else if(ST.sport)L=L.filter(r=>r.sport===ST.sport)}
+ if(kind==='fitConsults'&&FC.id)L=L.filter(r=>r.id===FC.id);
+ L.sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+ const rows=[],free=[];L.forEach(r=>{const a=bmShareAth(kind,r);if(!a){free.push(r);return}if(bmSpCanSet(a.id))rows.push([r,a])});
+ if(!rows.length&&!free.length)return '';
+ return `<div class="card" id="bmShare"><h3 style="margin-top:0">Share with athlete</h3><p class="muted" style="font-size:13px;margin-top:0">Off by default. When it is on, the athlete and their parent can read this ${esc(BM_SHARE[kind].label)} report, view only. Coach notes, test notes and medical notes are never shared. Every change is recorded in the audit log.</p>
+ ${rows.map(([r,a])=>{const on=BMT.isShared(db,kind,r.id);return `<div class="item"><span><b>${esc(a.name)}</b> <span class="muted" style="font-size:12px">${esc(fmtDate(r.date))}${r.status?' · '+esc(r.status):''}</span></span><button class="btn sm ${on?'pri':''}" data-share="${esc(r.id)}" onclick="bmShare('${kind}','${esc(r.id)}',${on?0:1})">${on?'Shared with athlete: On – switch off':'Shared with athlete: Off – switch on'}</button></div>`}).join('')}
+ ${free.length?`<p class="muted" style="font-size:12px;margin:8px 0 0">${free.length} report${free.length>1?'s are':' is'} not linked to one athlete, so ${free.length>1?'they':'it'} cannot be shared. Pick the athlete in the report first.</p>`:''}</div>`}
+async function bmShare(kind,rid,on){const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){toast('Pick the athlete in the report first');return}
+ try{await BMT.setShare(kind,rid,!!on,r.athlete?null:a.id);await cloudPull(false);render();toast(on?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
+ catch(e){toast('Not changed: '+bmErr(e))}}
+{const _fc=P['fitness-consultation'];P['fitness-consultation']=function(){const h=_fc();return h+bmShareCard('fitConsults')}}
+{const _st=P['sports-tests'];P['sports-tests']=function(){const h=_st();return h+bmShareCard('sportTests')}}

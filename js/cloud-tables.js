@@ -26,7 +26,9 @@
      deleted_at; their team places stay, so an Owner restore brings everything back.
    - Sprints an athlete records are saved as "Pending" (db.speedPending) and count in reports, progress
      and rankings (db.speed) only after a coach approves them.
-   - athPerms, rankPrefs and rankings are read only here; they change through the server functions below.
+   - athPerms, rankPrefs, rankings and recShares are read only here; they change through the server functions below.
+   - An athlete or parent also gets view-only copies of reports shared with them and of their own programs
+     (portal_records); they never write those back (same rows in, same rows out).
 
    This file is loaded before js/app.js. It only defines BMT; it touches nothing until app.js calls it. */
 (function(){
@@ -39,7 +41,7 @@ const ORG_LISTS=['testlib','sessions','programs','events','facilities','equipmen
  'tickets','schedule','medDoctors','nutFoods','fitConsults','pdPrograms','sportTests'];
 const PEOPLE_RO=['users','invites','coachAsg','athLinks','parentLinks'];          // read from tables, not written yet
 const LOCAL_ONLY=['profile','__sc','messages','motionAccess','motionUsage'];       // never written by table mode
-const RO_KEYS=['athPerms','rankPrefs','rankings'];                                 // read only: changed through server functions
+const RO_KEYS=['athPerms','rankPrefs','rankings','recShares'];                                 // read only: changed through server functions
 const HANDLED=new Set([...SET_KEYS,...ORG_LISTS,...PEOPLE_RO,...LOCAL_ONLY,...RO_KEYS,'teams','athletes','results','payments','comms','rc','speedPending']);
 const PENDING=['Pending','Rejected'];                                              // sprint status that does not count yet
 const KIND={testlib:'test',sessions:'session',programs:'program',events:'event',weighins:'weighin',speed:'sprint',lifts:'lift',
@@ -222,6 +224,10 @@ function fromRows(T){
  d.rankPrefs=arr(T.ranking_prefs).filter(p=>ctx.athApp[p.athlete_id]).map(p=>({id:'rp:'+ctx.athApp[p.athlete_id],athlete:ctx.athApp[p.athlete_id],
   show:!!p.show_name,setRole:p.set_role||''}));
  if(d.rankings!==undefined&&!isObj(d.rankings))delete d.rankings;
+ // read only (Dec 12 part 2): reports shared with an athlete (staff see this list; changed only by set_record_share)
+ d.recShares=arr(T.record_shares).filter(x=>ctx.orecApp[x.record_id]&&ctx.athApp[x.athlete_id]).map(x=>{
+  const o=arr(T.org_records).find(r=>r.id===x.record_id);return {id:'rs:'+x.record_id,kind:o?o.kind:'',record:ctx.orecApp[x.record_id],
+  athlete:ctx.athApp[x.athlete_id],at:String(x.shared_at||'').slice(0,19)}});
  return {data:d,ctx}}
 
 /* =====================================================================
@@ -300,15 +306,20 @@ async function readAll(sb,org){
  const live=q=>q.is('deleted_at',null);
  // tables added on Dec 12 (14_archive_speed_rankings.sql): read as empty if that file was not run yet
  const opt=(t,o)=>page(t,'*',o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?[]:Promise.reject(e));
- const [athlete_permissions,ranking_prefs]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id')]);
+ const [athlete_permissions,ranking_prefs,record_shares]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id'),opt('record_shares','record_id')]);
+ // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
+ const portal=await Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
  const [teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links]=await Promise.all([
   page('teams','*','id'),page('athletes','*','id',live),page('team_members','team_id,athlete_id,added_at','athlete_id'),
   page('test_results','*','id',live),page('payments','*','id',live),page('athlete_records','*','id',live),page('org_records','*','id',live),
   page('org_settings','key,value,members_can_read','key'),page('org_members','user_id,role,status,display_name,joined_at','user_id'),
   page('invites','*','id'),page('coach_assignments','*','id'),page('athlete_links','*','id')]);
+ const seen=new Set(org_records.map(r=>r.id));
+ portal.forEach(r=>{if(r&&!seen.has(r.id)&&(!org||r.org_id===org)){seen.add(r.id);org_records.push({id:r.id,org_id:r.org_id,kind:r.kind,name:r.name||'',record_date:r.record_date,
+  legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
@@ -411,7 +422,7 @@ BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudP
 BMT.live=function(){if(!SB||SB._bmLive||!BMT.org)return;SB._bmLive=1;let t=null;const kick=()=>{clearTimeout(t);t=setTimeout(()=>cCheckRemote(),800)};
  const ch=SB.channel('bm_tables_'+BMT.org);
  ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links',
-  'athlete_permissions','ranking_prefs']
+  'athlete_permissions','ranking_prefs','record_shares']
   .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},kick));
  ch.subscribe()};
 
@@ -455,6 +466,10 @@ BMT.archived=()=>rpc('archived_athletes',{p_org:BMT.org});
 BMT.restore=id=>rpc('restore_athlete',{p_id:id});                                   // id = row uuid from BMT.archived()
 BMT.setPerm=(aid,on)=>{const u=athUuid(aid);if(!u)return Promise.reject(new Error('Athlete not found'));
  return rpc('set_athlete_permission',{p_athlete:u,p_perm:'speed_record',p_on:!!on})};
+// "Share with athlete" for one Sports Specific Test / Fitness Consultation report (Owner, Org Admin or the athlete's coach)
+BMT.setShare=(kind,rid,on,aid)=>{const c=BMT.ctx||{};const u=c.orec&&c.orec[kind+'|'+rid];if(!u)return Promise.reject(new Error('Save this report first'));
+ const a=aid?athUuid(aid):null;return rpc('set_record_share',Object.assign({p_record:u,p_on:!!on},a?{p_athlete:a}:{}))};
+BMT.isShared=(d,kind,rid)=>arr(d&&d.recShares).some(x=>x.kind===kind&&x.record===String(rid));
 BMT.hasPerm=(d,aid)=>arr(d&&d.athPerms).some(p=>p.athlete===String(aid)&&p.perm==='speed_record'&&p.enabled);
 // an athlete sends one sprint: always "Pending" until a coach approves it (the server forces this too)
 BMT.submitSprint=async function(rec){const u=athUuid(rec.athlete);if(!u)throw new Error('Athlete not found');
