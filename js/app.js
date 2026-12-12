@@ -8647,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v181-2026-12-12';
+const BM_APP_VER='biomotor-v182-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11619,7 +11619,15 @@ function bmShareTgl(kind,r){let c=null;try{c=bmShareCan(kind,r)}catch(e){c=null}
 (function(){try{if(document.getElementById('bmSwCss'))return;const st=document.createElement('style');st.id='bmSwCss';
  st.textContent='.bm-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;vertical-align:middle;margin-left:6px;white-space:nowrap;user-select:none;position:relative}.bm-sw input{position:absolute;opacity:0;width:1px;height:1px}.bm-sw-k{width:30px;height:17px;border-radius:9px;background:var(--line,#ccc);position:relative;transition:background .15s;flex:none}.bm-sw-k:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}.bm-sw.on .bm-sw-k{background:var(--accent,#c8102e)}.bm-sw.on .bm-sw-k:after{left:15px}.bm-sw.dis{opacity:.55;cursor:not-allowed}.bm-sw input:focus-visible+.bm-sw-k{outline:2px solid var(--accent,#c8102e);outline-offset:2px}';
  document.head.appendChild(st)}catch(e){}})();
-async function bmShare(kind,rid,on,el){const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!on;toast('Pick the athlete in the report first');return}
- if(el)el.disabled=true;
- try{await BMT.setShare(kind,rid,!!on,r.athlete?null:a.id);await cloudPull(false);render();toast(on?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
- catch(e){if(el){el.checked=!on;el.disabled=false}toast('Not changed: '+bmErr(e))}}
+/* Dec 12 part 6: the switch changes only on a press. One press = one call = one audit line.
+   While a change is on its way, every switch of that report is locked, and a press that asks for the state
+   the server already has (a second switch of the same report on the page) sends nothing. */
+const BM_SHARE_BUSY=new Set();
+function bmShareLock(rid,on){try{document.querySelectorAll('input[data-share]').forEach(x=>{if(x.getAttribute('data-share')===String(rid))x.disabled=!!on})}catch(e){}}
+async function bmShare(kind,rid,on,el){const k=kind+'|'+rid;const want=!!on;
+ if(BM_SHARE_BUSY.has(k)){if(el)el.checked=!want;return}
+ const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!want;toast('Pick the athlete in the report first');return}
+ if(BMT.isShared(db,kind,rid)===want){render();return}
+ BM_SHARE_BUSY.add(k);bmShareLock(rid,true);
+ try{await BMT.setShare(kind,rid,want,r.athlete?null:a.id);await cloudPull(false);BM_SHARE_BUSY.delete(k);render();toast(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
+ catch(e){BM_SHARE_BUSY.delete(k);if(el)el.checked=!want;bmShareLock(rid,false);toast('Not changed: '+bmErr(e))}}
