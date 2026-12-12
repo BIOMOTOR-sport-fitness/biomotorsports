@@ -6079,7 +6079,14 @@ function lnAccs(){let A=[];try{A=(typeof accs==='function'?accs():[])||[]}catch(
  const seen=new Set(A.map(a=>normEmail(a.email||'')));
  (db.users||[]).filter(u=>['Athlete','Parent'].includes(u.role)&&u.email&&u.status!=='Archived'&&!seen.has(normEmail(u.email))).forEach(u=>A.push({id:'u_'+u.id,name:uName(u),email:u.email,role:u.role,status:u.status||'Active'}));
  return A.filter(a=>['Athlete','Parent'].includes(a.role)&&a.email)}
-function lnLinked(a){const em=normEmail(a.email);return db.athletes.filter(x=>a.role==='Athlete'?normEmail(x.email||'')===em:[x.parentEmail,x.guardianEmail].filter(Boolean).map(normEmail).includes(em))}
+// the login's user ids: the account id and any academy member with the same email (table mode: the login id)
+function lnUids(a){const em=normEmail(a.email||''),s=new Set();const id=String(a.id||'');s.add(id.startsWith('u_')?id.slice(2):(a.user||id));
+ (db.users||[]).forEach(u=>{if(u&&em&&normEmail(u.email||'')===em)s.add(u.id)});return s}
+function lnLinked(a){const em=normEmail(a.email);const U=lnUids(a);
+ const ids=new Set(((a.role==='Athlete'?db.athLinks:db.parentLinks)||[]).filter(l=>l&&l.status==='Active'&&U.has(l.user)).map(l=>l.athlete));
+ return db.athletes.filter(x=>ids.has(x.id)||(a.role==='Athlete'?normEmail(x.email||'')===em:[x.parentEmail,x.guardianEmail].filter(Boolean).map(normEmail).includes(em)))}
+// table mode: the portal reads athlete_links on the server, so Link / Unlink here also writes the link (saved with save_people)
+function lnUser(a){const U=lnUids(a);return (db.users||[]).find(u=>u&&U.has(u.id)&&u.role===a.role&&u.status!=='Archived')}
 function lnCard(){const me=authUser();if(!isAdmin(me))return '';const A=lnAccs();
  const rows=A.map((a,i)=>{const L=lnLinked(a);return `<tr><td><b>${esc(a.name||a.email)}</b><div class="muted" style="font-size:12px">${esc(a.email)}</div></td><td><span class="pill ${a.role==='Parent'?'p-blue':'p-ok'}">${esc(a.role)}</span>${a.status!=='Active'?` <span class="pill">${esc(a.status)}</span>`:''}</td>
  <td>${L.length?L.map(x=>`✅ ${esc(x.name)} <button class="btn sm ghost" title="Unlink" onclick="lnUnlink(${i},'${x.id}')">✕</button>`).join('<br>'):'<span style="color:var(--bad)">Not linked</span>'}</td>
@@ -6088,10 +6095,17 @@ function lnCard(){const me=authUser();if(!isAdmin(me))return '';const A=lnAccs()
  <p class="muted" style="margin:0 0 10px;font-size:13px">Choose the athlete profile for each login and press <b>Link</b>. The athlete (or parent) then taps ⟳ and sees their own dashboard. Approve the account first if it is Pending.</p>
  ${A.length?`<div style="overflow:auto"><table class="st-nt"><thead><tr><th>Login</th><th>Role</th><th>Linked to</th><th>Link to profile</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No athlete or parent logins yet.</p>'}</div>`}
 function lnLink(i){const a=lnAccs()[i];const id=(document.getElementById('lnSel'+i)||{}).value;if(!a||!id){toast('Choose an athlete profile first');return}const x=byId('athletes',id);if(!x)return;
+ if(typeof bmT==='function'&&bmT()){const u=lnUser(a);if(!u){toast('This login is not a member of the academy yet: approve it first');return}
+  const ath=a.role==='Athlete',L=ath?(db.athLinks=db.athLinks||[]):(db.parentLinks=db.parentLinks||[]);
+  if(!L.some(l=>l.user===u.id&&l.athlete===id&&l.status==='Active')){
+   if(ath){const o=db.athLinks.find(l=>l.athlete===id&&l.status==='Active');if(o){toast('This athlete profile is already linked to '+uName(byId('users',o.user))+': unlink that login first');return}
+    const o2=db.athLinks.find(l=>l.user===u.id&&l.status==='Active');if(o2){toast('This login is already linked to '+nameOf(byId('athletes',o2.athlete))+': unlink it first');return}u.athlete=id}
+   L.push({id:uid(ath?'al':'pl'),user:u.id,athlete:id,rel:ath?'self':'parent',status:'Active',date:today()})}}
  if(a.role==='Athlete'){const other=db.athletes.find(y=>y.id!==id&&normEmail(y.email||'')===normEmail(a.email));if(other)other.email='';x.email=a.email}
  else{if(!x.parentEmail||normEmail(x.parentEmail)===normEmail(a.email))x.parentEmail=a.email;else x.guardianEmail=a.email}
  save();render();toast(`${a.name||a.email} linked to ${x.name} — ask them to tap ⟳`)}
 function lnUnlink(i,id){const a=lnAccs()[i],x=byId('athletes',id);if(!a||!x)return;const em=normEmail(a.email);
+ if(typeof bmT==='function'&&bmT()){const U=lnUids(a);((a.role==='Athlete'?db.athLinks:db.parentLinks)||[]).forEach(l=>{if(l&&l.status==='Active'&&l.athlete===id&&U.has(l.user)){l.status='Archived';const u=byId('users',l.user);if(u&&a.role==='Athlete'&&u.athlete===id)u.athlete=''}})}
  if(normEmail(x.email||'')===em)x.email='';if(normEmail(x.parentEmail||'')===em)x.parentEmail='';if(normEmail(x.guardianEmail||'')===em)x.guardianEmail='';save();render();toast('Unlinked')}
 {const _cu=P['coaches-users'];if(_cu)P['coaches-users']=function(){const h=_cu.apply(this,arguments);try{return lnCard()+h}catch(e){return h}}}
 
@@ -8657,7 +8671,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v185-2026-12-12';
+const BM_APP_VER='biomotor-v186-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
