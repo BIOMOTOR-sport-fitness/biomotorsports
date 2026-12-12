@@ -355,7 +355,24 @@ function peopleFrom(remote){PEOPLE_RO.forEach(k=>{db[k]=cClone(remote[k]||[])});
 function keepLocal(){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
 const ust={Active:'Active',Pending:'Pending',Disabled:'Disabled',Removed:'Disabled'};
 
-BMT.me=async function(){
+/* Dec 12 part 5: a tab works only for the login it was opened with. All tabs of one browser share one sign-in, so when another tab
+   signs in to a different account (or signs out), this tab stops syncing instead of showing or saving that account's data. */
+BMT.stopped=false;
+async function sameUser(){if(BMT.stopped)return false;if(typeof CME==='undefined'||!CME||!CME.id)return true;let u=null;
+ try{const {data}=await SB.auth.getSession();u=data&&data.session&&data.session.user?data.session.user.id:null}catch(e){return true}
+ if(u===CME.id)return true;BMT.switched(u);return false}
+BMT.sameUser=sameUser;
+BMT.switched=function(){if(BMT.stopped)return;BMT.stopped=true;try{clearTimeout(cPushT)}catch(e){}
+ CSYNC={state:'Stopped',at:Date.now(),err:'This browser is now signed in to another account'};
+ try{modal(`<h3 style="margin-top:0">Signed in to another account in this browser</h3><p>Another tab of this browser signed in to a different account, or signed out. This tab has stopped syncing, so it does not show or save that account's data. Nothing was changed.</p><p class="muted">To test several roles at the same time, use a separate browser or a private window for each login.</p><div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="location.reload()">Reload</button></div>`)}catch(e){}
+ try{const el=document.getElementById('cloudDot');if(el&&typeof cloudDot==='function')el.outerHTML=cloudDot()}catch(e){}};
+// signing out in this tab: forget the last sync, so the next login never merges with the previous login's data
+BMT.reset=function(){CBASE={data:null,ts:null};CDIRTY=false;CPEND=null;try{clearTimeout(cPushT)}catch(e){}
+ if(typeof SC!=='undefined'){SC.full=null;SC.on=false}BMT.ctx=null;BMT.org=null;BMT.stopped=false};
+
+BMT.me=async function(){BMT.stopped=false;
+ if(!SB._bmAuthWatch&&SB.auth&&typeof SB.auth.onAuthStateChange==='function'){SB._bmAuthWatch=1;
+  SB.auth.onAuthStateChange((ev,ses)=>{if(ev==='INITIAL_SESSION'||!CME||!CME.id||(typeof bmT==='function'&&!bmT()))return;const u=ses&&ses.user?ses.user.id:null;if(u!==CME.id)setTimeout(()=>{sameUser()},0)})}
  const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
  const uid_=u.user.id;let tok='';try{tok=localStorage.getItem('bm_inv')||''}catch(e){}
  if(tok){try{await SB.rpc('accept_invite',{tok})}catch(e){}try{localStorage.removeItem('bm_inv')}catch(e){}}
@@ -379,24 +396,24 @@ BMT.me=async function(){
  await cloudPull();cloudLive();
  if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
 
-BMT.pull=async function(rerender){if(!SB||!CME)return;if(!BMT.org)BMT.org=CME.org;cPulling=true;CSYNC.state='Syncing…';
- try{const {remote,ver}=await load();
+BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
+ try{const {remote,ver}=await load();if(!(await sameUser())){cPulling=false;return}
   if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,remote));else db=Object.assign(seed(),remote);
   peopleFrom(remote);cSetBase(remote,ver);keepLocal();CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
  catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}};
 
-BMT.apply=function(remote,ts){if(!remote||typeof remote!=='object')return;bmSafeIds(remote);
+BMT.apply=function(remote,ts){if(!remote||typeof remote!=='object'||BMT.stopped)return;bmSafeIds(remote);
  if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ts);CDIRTY=true;keepLocal();cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);keepLocal()}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()};
 
-BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org)return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
+BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BMT.stopped)return;if(cloudPush._run){cloudPush._again=true;return}if(!(await sameUser()))return;cloudPush._run=true;
  let note='';
  try{
   // 1) someone else saved since our last sync: merge their changes in first
   const v0=await version();
-  if(v0!==CBASE.ts){const {remote,ver}=await load();db=Object.assign(seed(),cMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ver);cloudPush._merged=true;keepLocal()}
+  if(v0!==CBASE.ts){const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');db=Object.assign(seed(),cMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ver);cloudPush._merged=true;keepLocal()}
   // 2) a big drop in a list is probably an accident: ask first (same as before)
   const loss=cBigLoss(CBASE.data,db);
   if(loss.length&&!cloudPush._ok){CSYNC={state:'Not saved – waiting for your OK',at:Date.now(),err:'large delete'};
@@ -404,9 +421,9 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org)ret
   else{
    // 3) write only what changed
    const snap=cClone(db);const peopleChanged=PEOPLE_RO.some(k=>!cEq(CBASE.data&&CBASE.data[k],snap[k]));
-   const nowT=toRows(snap,BMT.ctx);const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
+   const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
    // 4) read back: refused changes are undone here; records that cannot be stored stay on this device
-   const {remote,ver}=await load();const during=!cEq(snap,db);
+   const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');const during=!cEq(snap,db);
    db=Object.assign(seed(),cMerge(snap,db,remote));peopleFrom(remote);
    nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath))).forEach(b=>{const L=snap[b.coll];if(!Array.isArray(L)||!Array.isArray(db[b.coll]))return;
     if(!db[b.coll].some(x=>idOf(x)===b.id)){const x=L.find(y=>idOf(y)===b.id);if(x)db[b.coll].push(x)}});
@@ -419,13 +436,13 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org)ret
    if(peopleChanged)note='People and invite changes are not saved in table mode yet';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
    BMT.last=res;if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
- catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}
+ catch(e){if(!BMT.stopped){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}}
  cloudPush._run=false;if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);
  if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()};
 
-BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudPush._run||BMT.check._run||OFF.on)return;BMT.check._run=true;
- try{const v=await version();if(v&&v!==CBASE.ts){const {remote,ver}=await load();
+BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudPush._run||BMT.check._run||OFF.on||BMT.stopped)return;BMT.check._run=true;
+ try{if(!(await sameUser()))return;const v=await version();if(v&&v!==CBASE.ts){const {remote,ver}=await load();if(!(await sameUser()))return;
   if(cBusy()||cloudPush._run)CPEND={data:remote,ts:ver};else{CPEND=null;cApplyRemote(remote,ver);toast('Updated by another device')}}}
  catch(e){}finally{BMT.check._run=false}};
 
