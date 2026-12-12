@@ -15,9 +15,14 @@
    - Then the tables are read again. A change the security rules refused is undone on this device and
      reported in the sync status.
 
+   PEOPLE (Stage 3b, needs 32_save_people.sql on the test project)
+   - Members (role, status, name), invites, coach assignments and athlete / parent links are saved with one
+     server call (save_people) per save. The server decides who may change what and writes the audit lines.
+   - A brand-new person is not added from here: they need a login, so they join with the invite link.
+   - Account approve / role / status on the accounts panel is saved straight away, as before.
+
    NOT IN THIS SLICE (kept on this device only, not written to the cloud)
-   - People: users, invites, coach assignments, athlete / parent links are READ from the tables but
-     changes to them are not saved yet. Account approve / role / status on the accounts panel IS saved.
+   - Member details other than name, role and status (title, bio, phone, photo).
    - Messages, announcements and motion-lab billing (Stage 4).
    - meal_logs / hr_logs keep their own old tables.
 
@@ -39,10 +44,10 @@ const BMT_TEST_REFS=['lzcwwynjszrkbhlppoeh'];   // Supabase project refs where t
 const SET_KEYS=['org','brand','meta','defaults','anCfg','subs','motionPrefs','ppdTpl','fcNormEdits','fcNormCustom','motionCompute','xp'];
 const ORG_LISTS=['testlib','sessions','programs','events','facilities','equipment','protocols','exlib','goalTpls','imports','imMaps',
  'tickets','schedule','medDoctors','nutFoods','fitConsults','pdPrograms','sportTests'];
-const PEOPLE_RO=['users','invites','coachAsg','athLinks','parentLinks'];          // read from tables, not written yet
+const PEOPLE=['users','invites','coachAsg','athLinks','parentLinks'];             // Stage 3b: written with save_people (32_save_people.sql)
 const LOCAL_ONLY=['profile','__sc','messages','motionAccess','motionUsage'];       // never written by table mode
 const RO_KEYS=['athPerms','rankPrefs','rankings','recShares'];                                 // read only: changed through server functions
-const HANDLED=new Set([...SET_KEYS,...ORG_LISTS,...PEOPLE_RO,...LOCAL_ONLY,...RO_KEYS,'teams','athletes','results','payments','comms','rc','speedPending']);
+const HANDLED=new Set([...SET_KEYS,...ORG_LISTS,...PEOPLE,...LOCAL_ONLY,...RO_KEYS,'teams','athletes','results','payments','comms','rc','speedPending']);
 const PENDING=['Pending','Rejected'];                                              // sprint status that does not count yet
 const KIND={testlib:'test',sessions:'session',programs:'program',events:'event',weighins:'weighin',speed:'sprint',lifts:'lift',
  workouts:'workout',assignments:'assignment',loadLogs:'load',loadWell:'wellness',hrSessions:'hr',hrvTests:'hrv',checkins:'checkin',
@@ -208,18 +213,19 @@ function fromRows(T){
  // settings
  arr(T.org_settings).forEach(r=>{if(r.key==='comms.prefs')d.comms={prefs:r.value};else if(r.key==='rc')d.rc=Object.assign({},isObj(r.value)?r.value:{});else d[r.key]=r.value});
  if(d.rc||Object.keys(prof).length){d.rc=d.rc||{};d.rc.prof=prof}
- // people (read only in this slice). App user id = login id.
+ // people (Stage 3b: written back with save_people). App user id = login id.
  const prof2={};arr(T.profiles).forEach(p=>prof2[p.id]=p);
- const ust={Active:'Active',Pending:'Invited',Disabled:'Archived',Removed:'Archived'};
+ const ust={Active:'Active',Pending:'Invited',Disabled:'Disabled',Removed:'Archived'};
  d.users=arr(T.org_members).slice().sort((a,b)=>String(a.joined_at||'').localeCompare(String(b.joined_at||''))).map(m=>{const p=prof2[m.user_id]||{};
   const nm=m.display_name||p.name||p.email||'';const pp=nm.split(/\s+/);
   return clean({id:m.user_id,authId:m.user_id,name:nm,first:pp[0],last:pp.slice(1).join(' '),email:String(p.email||'').toLowerCase(),phone:p.phone,
    role:m.role,status:ust[m.status]||'Archived',joined:String(m.joined_at||'').slice(0,10)})});
- d.invites=arr(T.invites).map(i=>clean({id:i.legacy_id||i.id,email:i.email,role:i.role,token:i.token,status:i.status,expires:i.expires_on,
-  athlete:i.athlete_id?ctx.athApp[i.athlete_id]:null,coach:i.coach_id,date:String(i.created_at||'').slice(0,10)}));
- d.coachAsg=arr(T.coach_assignments).filter(c=>ctx.athApp[c.athlete_id]).map(c=>({id:c.id,coach:c.coach_id,athlete:ctx.athApp[c.athlete_id],
+ d.invites=arr(T.invites).map(i=>{const x=isObj(i.data)?i.data:{};return clean({id:i.legacy_id||i.id,email:i.email,role:i.role,token:i.token,status:i.status,
+  expires:i.expires_on?String(i.expires_on).slice(0,10):null,athlete:i.athlete_id?ctx.athApp[i.athlete_id]:null,coach:i.coach_id,
+  first:x.first,last:x.last,notes:x.notes,accepted:x.accepted,date:String(i.created_at||'').slice(0,10),created:String(i.created_at||'').slice(0,10)})});
+ d.coachAsg=arr(T.coach_assignments).filter(c=>ctx.athApp[c.athlete_id]).map(c=>({id:c.legacy_id||c.id,coach:c.coach_id,athlete:ctx.athApp[c.athlete_id],
   status:c.status,notes:c.notes||'',date:c.assigned_on?String(c.assigned_on).slice(0,10):''}));
- const links=arr(T.athlete_links).filter(l=>ctx.athApp[l.athlete_id]).map(l=>({id:l.id,user:l.user_id,athlete:ctx.athApp[l.athlete_id],
+ const links=arr(T.athlete_links).filter(l=>ctx.athApp[l.athlete_id]).map(l=>({id:l.legacy_id||l.id,user:l.user_id,athlete:ctx.athApp[l.athlete_id],
   rel:l.relation,status:l.status,date:String(l.created_at||'').slice(0,10)}));
  d.athLinks=links.filter(l=>l.rel==='self');d.parentLinks=links.filter(l=>l.rel!=='self');
  // read only (Dec 12): who may record sprints, and whose name team-mates may see in rankings
@@ -331,7 +337,7 @@ async function readAll(sb,org){
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
  return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready}}
 
-const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
+const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE,PEOPLE_RO:PEOPLE,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
 BMT.flag=()=>{try{return globalThis.localStorage&&localStorage.getItem('bm_tables')==='1'}catch(e){return false}};
 BMT.on=()=>{try{return BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&!!CLOUD_CFG.url&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url))}catch(e){return false}};
@@ -349,9 +355,67 @@ async function load(){
  LOCAL_ONLY.forEach(k=>{if(k!=='__sc'&&db&&db[k]!==undefined)data[k]=cClone(db[k])});
  if(db&&isObj(db.comms))data.comms=Object.assign(omit(cClone(db.comms),['prefs']),data.comms||{});
  bmSafeIds(data);return {remote:data,ver}}
-// people are read only in this slice: always show what the tables say
-function peopleFrom(remote){PEOPLE_RO.forEach(k=>{db[k]=cClone(remote[k]||[])});
- RO_KEYS.forEach(k=>{if(remote[k]===undefined)delete db[k];else db[k]=cClone(remote[k])})}
+// lists that only change through server functions: always show what the tables say.
+// (Stage 3b: people are merged like any other list now, so an unsaved local change is not lost when someone else saves.)
+function peopleFrom(remote){RO_KEYS.forEach(k=>{if(remote[k]===undefined)delete db[k];else db[k]=cClone(remote[k])})}
+
+/* ---------- Stage 3b: people changes -> one save_people call ---------- */
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isU=v=>UUID_RE.test(String(v==null?'':v));
+const USTW={Active:'Active',Invited:'Pending',Pending:'Pending',Inactive:'Disabled',Disabled:'Disabled',Archived:'Removed',Removed:'Removed'};
+const INV_ST=['Pending','Accepted','Expired','Revoked'];
+const M_KEYS=['id','authId','role','status','name','first','last','display','joined'];   // what a member row holds in table mode (email comes from the login)
+const noBlank=o=>{const r={};Object.keys(o).forEach(k=>{if(o[k]!==undefined&&o[k]!==null&&o[k]!=='')r[k]=o[k]});return r};
+const uDisp=u=>String(u&&(u.display||[u.first,u.last].filter(Boolean).join(' ')||u.name)||'').trim();
+function peopleChanges(base,now,ctx){
+ const out={changes:[],local:[],extra:0};const B=isObj(base)?base:{},N=isObj(now)?now:{};
+ const ath=a=>a==null||a===''?null:(ctx&&ctx.ath&&ctx.ath[String(a)])||null;
+ const byId=L=>{const m=new Map();arr(L).forEach(x=>{const k=idOf(x);if(k)m.set(k,x)});return m};
+ const each=(k,fn)=>{const b=byId(B[k]),n=byId(N[k]);
+  n.forEach((x,id)=>{const o=b.get(id);if(!o)fn('add',id,x,null);else if(!same(o,x))fn('change',id,x,o)});
+  b.forEach((o,id)=>{if(!n.has(id))fn('remove',id,null,o)})};
+ const push=(t,op,id,row)=>out.changes.push({t,op,id,row:row||{}});
+ // members: role, status and name of people who already have a login
+ each('users',(op,id,x,o)=>{
+  if(!isU(id)){if(op!=='remove')out.local.push({coll:'users',id,why:'needs a login: send an invite'});return}
+  if(op==='remove'){push('member','remove',id);return}
+  const row={};
+  if(!o||x.role!==o.role)row.role=x.role;
+  if(!o||x.status!==o.status)row.status=USTW[x.status]||'Disabled';
+  if(!o||uDisp(x)!==uDisp(o))row.display_name=uDisp(x);
+  const blank=v=>v==null||v==='';
+  if(o&&Object.keys(Object.assign({},x,o)).some(k=>!M_KEYS.includes(k)&&!same(x[k],o[k])&&!(blank(x[k])&&blank(o[k]))))out.extra++;
+  if(Object.keys(row).length)push('member',op==='add'?'change':op,id,row)});
+ // invites
+ const invRow=x=>{const r={email:String(x.email||'').trim().toLowerCase(),role:x.role,status:INV_ST.includes(x.status)?x.status:'Pending',
+  athlete_id:ath(x.athlete),coach_id:isU(x.coach)?x.coach:null,data:noBlank({first:x.first,last:x.last,notes:x.notes,accepted:x.accepted})};
+  const e=dt(x.expires);if(e)r.expires_on=e;return r};
+ each('invites',(op,id,x,o)=>{if(op==='remove'){push('invite','remove',id);return}
+  if(x.athlete&&!ath(x.athlete)){out.local.push({coll:'invites',id,why:'its athlete is not saved yet, or you cannot see it'});return}
+  const r=invRow(x);const tk=String(x.token||'');if(op==='add'||tk!==String(o.token||''))r.token=tk;else if(same(invRow(o),r))return;
+  push('invite',op,id,r)});
+ // coach assignments
+ const caRow=x=>{const r={coach_id:x.coach,athlete_id:ath(x.athlete),status:x.status==='Active'?'Active':'Archived',notes:String(x.notes||'')};
+  const d=dt(x.date);if(d)r.assigned_on=d;return r};
+ each('coachAsg',(op,id,x,o)=>{if(op==='remove'){push('coach','remove',id);return}
+  const r=caRow(x);
+  if(op==='add'&&(!isU(x.coach)||!r.athlete_id)){out.local.push({coll:'coachAsg',id,why:!isU(x.coach)?'the coach needs a login':'its athlete is not saved yet, or you cannot see it'});return}
+  if(op==='change'&&same(caRow(o),r))return;
+  push('coach',op,id,r)});
+ // athlete links (login = this athlete) and parent links (login = parent of this athlete)
+ ['athLinks','parentLinks'].forEach(k=>each(k,(op,id,x,o)=>{if(op==='remove'){push('link','remove',id);return}
+  const r={user_id:x.user,athlete_id:ath(x.athlete),relation:k==='athLinks'?'self':(x.rel==='guardian'?'guardian':'parent'),status:x.status==='Active'?'Active':'Archived'};
+  if(op==='add'&&(!isU(x.user)||!r.athlete_id)){out.local.push({coll:k,id,why:!isU(x.user)?'the login does not exist yet: send an invite':'its athlete is not saved yet, or you cannot see it'});return}
+  if(op==='change'&&(o.status==='Active')===(x.status==='Active'))return;
+  push('link',op,id,r)}));
+ // removes first, then changes (an archive frees the place), then adds; members before the links that need their role
+ const R={remove:0,change:1,add:2},T={member:0,invite:1,coach:2,link:3};
+ out.changes.sort((a,b)=>R[a.op]-R[b.op]||T[a.t]-T[b.t]);
+ return out}
+BMT.peopleChanges=peopleChanges;
+async function savePeople(changes){
+ const {data,error}=await SB.rpc('save_people',{p_org:BMT.org,p_changes:{changes}});if(error)throw error;
+ let d=data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return arr(d)}
 function keepLocal(){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
 const ust={Active:'Active',Pending:'Pending',Disabled:'Disabled',Removed:'Disabled'};
 
@@ -420,8 +484,12 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    modal(`<h3 style="margin-top:0">⚠ Large delete – confirm before saving to the cloud</h3><p>This change removes a lot of data for everyone:</p><ul>${loss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="muted">If you did not mean this, choose <b>Keep cloud data</b>: the cloud copy is loaded again and nothing is deleted.</p><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn" onclick="closeModal();CDIRTY=false;cloudPull(true)">Keep cloud data</button><button class="btn pri danger" onclick="closeModal();cloudPush._ok=true;cloudPush(true)">Yes, delete and save</button></div>`)}
   else{
    // 3) write only what changed
-   const snap=cClone(db);const peopleChanged=PEOPLE_RO.some(k=>!cEq(CBASE.data&&CBASE.data[k],snap[k]));
+   const snap=cClone(db);
    const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
+   // 3b) people: one server call; the server checks the role and writes the audit lines (after the athletes above, so new athletes have their id)
+   const pc=peopleChanges(CBASE.data,snap,BMT.ctx);let pres=[],perr=null;
+   if(pc.changes.length){try{pres=await savePeople(pc.changes)}catch(e){perr=e}}
+   BMT.lastPeople={sent:pc.changes,res:pres,local:pc.local,err:perr?String(perr.message||perr.code||perr):''};
    // 4) read back: refused changes are undone here; records that cannot be stored stay on this device
    const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');const during=!cEq(snap,db);
    db=Object.assign(seed(),cMerge(snap,db,remote));peopleFrom(remote);
@@ -433,7 +501,14 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    if(res.failed.length)parts.push(`${res.failed.length} change(s) failed`);
    const kept=nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath)));
    if(kept.length)parts.push(`${kept.length} record(s) kept on this device only (${kept[0].why})`);
-   if(peopleChanged)note='People and invite changes are not saved in table mode yet';
+   if(perr&&/PGRST202|Could not find the function/i.test(String(perr.code||'')+' '+String(perr.message||'')))parts.push('People changes were not saved: run 32_save_people.sql on the test project');
+   else if(perr)parts.push('People changes failed: '+String(perr.message||perr));
+   const pn=r=>pres.filter(x=>x&&x.result===r);
+   if(pn('denied').length)parts.push(`${pn('denied').length} people change(s) not allowed for your role – undone`);
+   if(pn('failed').length)parts.push(`${pn('failed').length} people change(s) failed (${pn('failed')[0].why||'error'})`);
+   const nl=pc.local.length+pn('skipped').length;
+   if(nl)parts.push(`${nl} new people change(s) not saved: ${(pc.local[0]||pn('skipped')[0]).why}`);
+   if(pc.extra)note='Saved. Only the name, role and status of a member are kept in table mode (title, bio, phone and photo stay on this device)';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
    BMT.last=res;if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
  catch(e){if(!BMT.stopped){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}}
@@ -482,7 +557,7 @@ async function rpc(fn,args){const {data,error}=await sbc().rpc(fn,args);if(error
 BMT.dropAthlete=function(d,aid){aid=String(aid);const ids=new Set(arr(d.athletes).map(idOf).filter(Boolean));
  d.athletes=arr(d.athletes).filter(a=>idOf(a)!==aid);
  arr(d.teams).forEach(t=>{if(Array.isArray(t.members))t.members=t.members.filter(m=>String(m)!==aid)});
- Object.keys(d).forEach(k=>{if(['athletes','teams','rc','comms'].includes(k)||SET_KEYS.includes(k)||ORG_LISTS.includes(k)||PEOPLE_RO.includes(k)||RO_KEYS.includes(k)||LOCAL_ONLY.includes(k))return;
+ Object.keys(d).forEach(k=>{if(['athletes','teams','rc','comms'].includes(k)||SET_KEYS.includes(k)||ORG_LISTS.includes(k)||PEOPLE.includes(k)||RO_KEYS.includes(k)||LOCAL_ONLY.includes(k))return;
   const v=d[k];
   if(Array.isArray(v)){d[k]=v.filter(x=>!(isObj(x)&&(s(x.athlete)===aid||(x.athlete==null&&s(x.aid)===aid))));return}
   const ents=isObj(v)?Object.entries(v):[];
