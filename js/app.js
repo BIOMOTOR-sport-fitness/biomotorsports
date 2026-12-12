@@ -4285,7 +4285,7 @@ function fcList(){const q=FC.q.toLowerCase();const L=fcDb().slice().sort((a,b)=>
   <td><b>${esc(C.client)}</b>${r.athlete?'<div class="muted" style="font-size:12px">Athlete profile linked</div>':''}</td><td>${fmtDate(r.date)}</td><td>${esc(r.staffName||'—')}<div class="muted" style="font-size:12px">${esc(C.staffRole)}</div></td>
   <td><span class="pill ${C.riskTotal>=2?'p-warn':'p-ok'}">${C.riskTotal} · ${C.riskLevel}</span></td><td>${C.clear?`<span class="pill ${C.clear==='Required'?'p-bad':'p-ok'}">${C.clear}</span>`:'<span class="muted">—</span>'}</td>
   <td><span class="pill ${r.status==='Completed'?'p-ok':'p-blue'}">${r.status}</span></td>
-  <td style="white-space:nowrap;text-align:right"><button class="btn sm" onclick="fcOpen('${r.id}')">${r.status==='Completed'?'Open':'Continue'}</button> <button class="btn sm pri" onclick="fcPdf('${r.id}')">⬇ PDF</button> <button class="btn sm" title="Delete" onclick="fcDel('${r.id}')">🗑</button></td></tr>`}).join('')}</tbody></table></div>`
+  <td style="white-space:nowrap;text-align:right"><button class="btn sm" onclick="fcOpen('${r.id}')">${r.status==='Completed'?'Open':'Continue'}</button> <button class="btn sm pri" onclick="fcPdf('${r.id}')">⬇ PDF</button>${bmShareTgl('fitConsults',r)} <button class="btn sm" title="Delete" onclick="fcDel('${r.id}')">🗑</button></td></tr>`}).join('')}</tbody></table></div>`
  :`<div style="text-align:center;padding:28px 10px"><div style="font-size:40px">🫀</div><h3 style="margin:8px 0 4px">No consultations yet</h3><p class="muted" style="margin:0 0 14px">Start one for a new client or for an athlete on your roster.</p><button class="btn pri" onclick="fcNew()">＋ New consultation</button></div>`}</div>`}
 function fcNew(){const r=fcBlank();fcDb().unshift(r);save();FC.id=r.id;FC.step=0;render();window.scrollTo(0,0)}
 function fcOpen(id){FC.id=id;FC.step=0;render();window.scrollTo(0,0)}
@@ -4298,7 +4298,7 @@ function fcPickAthlete(id){const r=fcRec();r.athlete=id;const a=byId('athletes',
   if(!r.report.clientName)r.report.clientName=a.name}fcSave(r);render()}
 function fcWizard(){const r=fcRec(),C=fcCalc(r),i=FC.step;
  const steps=`<div class="fc-steps">${FCSTEPS.map((s,k)=>`<button class="${k===i?'on':k<i?'done':''}" onclick="fcGo(${k})"><span>${k+1}</span>${s}</button>`).join('')}</div>`;
- const top=`<div class="pagehead"><div><div class="eyebrow">Fitness Consultation · ${esc(r.status)}</div><h2>${esc(C.client)}</h2><div class="muted" data-calc="hdr">${fmtDate(r.date)} · by ${esc(C.staffRole)}${r.staffName?': '+esc(r.staffName):''}</div></div><div class="row"><button class="btn" onclick="fcClose()">← All consultations</button><button class="btn pri" onclick="fcPdf('${r.id}')">⬇ Download PDF</button></div></div>`;
+ const top=`<div class="pagehead"><div><div class="eyebrow">Fitness Consultation · ${esc(r.status)}</div><h2>${esc(C.client)}</h2><div class="muted" data-calc="hdr">${fmtDate(r.date)} · by ${esc(C.staffRole)}${r.staffName?': '+esc(r.staffName):''}</div></div><div class="row"><button class="btn" onclick="fcClose()">← All consultations</button><button class="btn pri" onclick="fcPdf('${r.id}')">⬇ Download PDF</button>${bmShareTgl('fitConsults',r)}</div></div>`;
  const nav=`<div class="row" style="justify-content:space-between;margin-top:18px;flex-wrap:wrap;gap:10px"><button class="btn" ${i?'':'disabled'} onclick="fcGo(${i-1})">← Back</button><span class="muted">Step ${i+1} of ${FCSTEPS.length}</span>${i<FCSTEPS.length-1?`<button class="btn pri" onclick="fcGo(${i+1})">Next: ${FCSTEPS[i+1]} →</button>`:`<button class="btn pri" onclick="fcFinish()">✓ Complete & download PDF</button>`}</div>`;
  const body=[fcS0,fcS1,fcS2,fcS3,fcS4,fcS5,fcS6,fcS7,fcS8,fcS9,fcS10][i](r,C);
  setTimeout(()=>{fcLive();const o=document.querySelector('.fc-steps .on');if(o&&o.scrollIntoView)o.scrollIntoView({inline:'center',block:'nearest'})},0);
@@ -4980,7 +4980,7 @@ P['sports-tests']=()=>{stDb();const me=authUser()||{};const staff=!me.role||STAF
 function stFolder(sid,staff){const S=stSport(sid);if(!S){ST.sport=null;return P['sports-tests']()}const[id,n,ic,ts]=S;const sess=stDb().filter(x=>x.sport===id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return `<div class="pagehead"><div><div class="eyebrow">Sports Specific Test</div><h2>${ic} ${esc(n)}</h2><div class="muted">${ts.length} test protocols with templates, normative data and interpretation</div></div><div class="row"><button class="btn" onclick="ST.sport=null;render()">← All sports</button>${staff?`<button class="btn pri" onclick="stNew('${id}')">＋ New test session</button>`:''}</div></div>
  ${sess.length?`<div class="card"><h3 style="margin-top:0">Test sessions (${sess.length})</h3><div style="overflow:auto"><table><thead><tr><th>Athlete</th><th>Date</th><th>Tests</th><th>Tested by</th><th></th></tr></thead><tbody>${sess.map(x=>`<tr><td><b>${esc(x.name||'—')}</b><div class="muted" style="font-size:12px">${esc([x.gender,x.age?x.age+' y':'',x.level].filter(Boolean).join(' · '))}</div></td><td>${fmtDate(x.date)}</td><td>${(x.tests||[]).filter(e=>stVal(STT[e.t]||{},e)).length}/${(x.tests||[]).length}</td><td>${esc(x.staffName||'—')}<div class="muted" style="font-size:12px">${esc(x.staffRole||'')}</div></td>
-  <td style="white-space:nowrap;text-align:right">${staff?`<button class="btn sm" onclick="ST.sid='${x.id}';render();window.scrollTo(0,0)">Open</button> `:''}<button class="btn sm pri" onclick="stPdf('${x.id}')">⬇ PDF</button>${staff?` <button class="btn sm" title="Delete" onclick="stDel('${x.id}')">🗑</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  <td style="white-space:nowrap;text-align:right">${staff?`<button class="btn sm" onclick="ST.sid='${x.id}';render();window.scrollTo(0,0)">Open</button> `:''}<button class="btn sm pri" onclick="stPdf('${x.id}')">⬇ PDF</button>${bmShareTgl('sportTests',x)}${staff?` <button class="btn sm" title="Delete" onclick="stDel('${x.id}')">🗑</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
  ${typeof roUser==='function'&&roUser(authUser())?`<h3>Tests in this folder</h3><div class="row" style="gap:8px">${ts.map(t=>STT[t]?`<span class="pill p-blue">${esc(STT[t].n)}</span>`:'').join('')}</div><p class="muted">Test protocols are visible to coaches only.</p>`:`<h3>Test protocols</h3>${ts.map(t=>stProtoCard(t)).join('')}`}`}
 function stProtoCard(tid){const t=STT[tid];if(!t)return '';const N=t.nid?stNorm(t.nid):null;const P=t.p;
  return `<details class="card st-proto"><summary><span class="pill p-blue">${esc(STQ[t.q])}</span> <b>${esc(t.n)}</b> <span class="muted">· ${esc(t.u)}${N?' · normative table':' · progress tracking'}</span></summary>
@@ -5001,7 +5001,7 @@ function stResHtml(r,e,o){const{t,V,N,R,prev}=o;if(!V)return '<span class="muted
  {const I=stInterp(r,e,o);if(I)h+=`<div class="st-rec" style="margin-top:6px">💡 ${esc(I.rec)}</div>`}
  return h}
 function stSession(){const r=stRec();const S=stSport(r.sport)||['','Sport','🏅',[]];
- const top=`<div class="pagehead"><div><div class="eyebrow">Sports Specific Test · ${esc(S[1])}</div><h2>${S[2]} ${esc(r.name||'New test session')}</h2></div><div class="row"><button class="btn" onclick="save();ST.sid=null;render()">← ${esc(S[1])}</button><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button></div></div>`;
+ const top=`<div class="pagehead"><div><div class="eyebrow">Sports Specific Test · ${esc(S[1])}</div><h2>${S[2]} ${esc(r.name||'New test session')}</h2></div><div class="row"><button class="btn" onclick="save();ST.sid=null;render()">← ${esc(S[1])}</button><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button>${bmShareTgl('sportTests',r)}</div></div>`;
  const f=(k,l,t='text',x='')=>`<div><label>${l}</label><input type="${t}" data-p="${k}" value="${esc(r[k]??'')}" oninput="stIn(this)" ${x}></div>`;
  const info=`<div class="card"><h3 style="margin-top:0">Athlete & session</h3><div class="fc-g" style="grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))">
  <div><label>Athlete on roster</label><select onchange="stPickAth(this.value)"><option value="">— Type below —</option>${db.athletes.map(a=>`<option value="${a.id}" ${a.id===r.athlete?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div>
@@ -5025,7 +5025,7 @@ function stSession(){const r=stRec();const S=stSport(r.sport)||['','Sport','🏅
  const add=`<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 16px"><select id="stAdd" style="max-width:360px"><option value="">＋ Add a test from the library…</option>${STQ.map((q,qi)=>`<optgroup label="${esc(q)}">${L.filter(k=>STT[k].q===qi).map(k=>`<option value="${k}">${esc(STT[k].n)}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn sm" onclick="stAdd(document.getElementById('stAdd').value)">Add</button></div>`;
  const fin=`<div class="card"><h3 style="margin-top:0">Interpretation & recommendations</h3><label>Summary</label><textarea id="stSum" data-p="summary" rows="5" oninput="stIn(this)">${esc(r.summary)}</textarea><button class="btn sm" style="margin:6px 0 12px" onclick="stAuto()">↻ Write from the results</button>
  <label>Recommendations</label><textarea id="stRecs" data-p="recs" rows="5" oninput="stIn(this)">${esc(r.recs)}</textarea></div>`;
- return top+info+`<h3>Tests (${r.tests.length})</h3>`+tests+add+fin+`<div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button></div>`}
+ return top+info+`<h3>Tests (${r.tests.length})</h3>`+tests+add+fin+`<div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button>${bmShareTgl('sportTests',r)}</div>`}
 function stPickAth(id){const r=stRec();r.athlete=id;const a=byId('athletes',id);if(a){const w=(db.weighins||[]).filter(x=>x.athlete===id&&+x.weight>0).sort((x,y)=>String(y.date).localeCompare(String(x.date)))[0];if(w)r.bm=String(w.weight);if(a.height&&!r.ht)r.ht=String(a.height);r.name=a.name;r.gender=a.gender||r.gender;r.position=a.position||r.position;if(a.dob){const d=new Date(a.dob),n=new Date(r.date||today());let y=n.getFullYear()-d.getFullYear();if(n<new Date(n.getFullYear(),d.getMonth(),d.getDate()))y--;r.age=String(y)}}stxLink(r);save();render()}
 function stMove(i,d){const r=stRec();[r.tests[i],r.tests[i+d]]=[r.tests[i+d],r.tests[i]];save();render()}
 function stRemove(i){const r=stRec();r.tests.splice(i,1);save();render()}
@@ -8647,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v179-2026-12-12';
+const BM_APP_VER='biomotor-v180-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11604,22 +11604,22 @@ async function bmRankAcademy(on){try{await BMT.setAcademyRankings(!!on);await cl
    Off by default. Owner / Organization Admin / the athlete's coach switch it per report.
    The athlete and parent then read a view-only copy without coach notes, test notes or medical notes.
    ===================================================================== */
-const BM_SHARE={sportTests:{label:'Sports Specific Test',page:'sports-tests'},fitConsults:{label:'Fitness Consultation',page:'fitness-consultation'}};
+var BM_SHARE={sportTests:{label:'Sports Specific Test',page:'sports-tests'},fitConsults:{label:'Fitness Consultation',page:'fitness-consultation'}};
 function bmShareName(kind,r){return kind==='fitConsults'?String(r&&r.demo&&r.demo.name||''):String(r&&r.name||'')}
 function bmShareAth(kind,r){if(!r)return null;if(r.athlete){return byId('athletes',r.athlete)||null}
  const n=axNm(bmShareName(kind,r));if(!n)return null;const M=db.athletes.filter(a=>axNm(a.name)===n);return M.length===1?M[0]:null}
-function bmShareCard(kind){if(!bmIsTbl()||!CME||!(STAFF(CME.role)||CME.owner))return '';
- let L=(db[kind]||[]).slice();
- if(kind==='sportTests'){if(ST.sid)L=L.filter(r=>r.id===ST.sid);else if(ST.sport)L=L.filter(r=>r.sport===ST.sport)}
- if(kind==='fitConsults'&&FC.id)L=L.filter(r=>r.id===FC.id);
- L.sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
- const rows=[],free=[];L.forEach(r=>{const a=bmShareAth(kind,r);if(!a){free.push(r);return}if(bmSpCanSet(a.id))rows.push([r,a])});
- if(!rows.length&&!free.length)return '';
- return `<div class="card" id="bmShare"><h3 style="margin-top:0">Share with athlete</h3><p class="muted" style="font-size:13px;margin-top:0">Off by default. When it is on, the athlete and their parent can read this ${esc(BM_SHARE[kind].label)} report, view only. Coach notes, test notes and medical notes are never shared. Every change is recorded in the audit log.</p>
- ${rows.map(([r,a])=>{const on=BMT.isShared(db,kind,r.id);return `<div class="item"><span><b>${esc(a.name)}</b> <span class="muted" style="font-size:12px">${esc(fmtDate(r.date))}${r.status?' · '+esc(r.status):''}</span></span><button class="btn sm ${on?'pri':''}" data-share="${esc(r.id)}" onclick="bmShare('${kind}','${esc(r.id)}',${on?0:1})">${on?'Shared with athlete: On – switch off':'Shared with athlete: Off – switch on'}</button></div>`}).join('')}
- ${free.length?`<p class="muted" style="font-size:12px;margin:8px 0 0">${free.length} report${free.length>1?'s are':' is'} not linked to one athlete, so ${free.length>1?'they':'it'} cannot be shared. Pick the athlete in the report first.</p>`:''}</div>`}
-async function bmShare(kind,rid,on){const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){toast('Pick the athlete in the report first');return}
+// who sees the switch: Owner / Organization Admin, or the coach the report's athlete is assigned to (the server checks the same).
+// Table mode on the test project only; everyone else (other staff, athletes, parents) sees nothing.
+function bmShareCan(kind,r){if(!r||!BM_SHARE[kind]||typeof bmIsTbl!=='function'||!bmIsTbl()||!CME)return null;const a=bmShareAth(kind,r);
+ if(a)return bmSpCanSet(a.id)?{a,why:BMT.shareReady()?'':'Run 18_share_reports_programs.sql on the test project first'}:null;
+ return isAdmin(CME)?{a:null,why:'Pick the athlete in this report first, then it can be shared'}:null}
+function bmShareTgl(kind,r){let c=null;try{c=bmShareCan(kind,r)}catch(e){c=null}if(!c)return '';const on=!c.why&&BMT.isShared(db,kind,r.id);const id=esc(r.id);
+ const tip=c.why||(on?`Shared with ${c.a.name} (view only). Switch off to hide it.`:`Off: only staff can see this report. Switch on to let ${c.a.name} and their parent read it (view only, without coach or medical notes).`);
+ return ` <label class="bm-sw${on?' on':''}${c.why?' dis':''}" data-share-for="${id}" title="${esc(tip)}" onclick="event.stopPropagation()"><input type="checkbox" role="switch" aria-checked="${on}" data-share="${id}"${on?' checked':''}${c.why?' disabled':''} onchange="bmShare('${kind}','${id}',this.checked?1:0,this)"><span class="bm-sw-k"></span><span>Share with athlete: ${on?'On':'Off'}</span></label>`}
+(function(){try{if(document.getElementById('bmSwCss'))return;const st=document.createElement('style');st.id='bmSwCss';
+ st.textContent='.bm-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;vertical-align:middle;margin-left:6px;white-space:nowrap;user-select:none;position:relative}.bm-sw input{position:absolute;opacity:0;width:1px;height:1px}.bm-sw-k{width:30px;height:17px;border-radius:9px;background:var(--line,#ccc);position:relative;transition:background .15s;flex:none}.bm-sw-k:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}.bm-sw.on .bm-sw-k{background:var(--accent,#c8102e)}.bm-sw.on .bm-sw-k:after{left:15px}.bm-sw.dis{opacity:.55;cursor:not-allowed}.bm-sw input:focus-visible+.bm-sw-k{outline:2px solid var(--accent,#c8102e);outline-offset:2px}';
+ document.head.appendChild(st)}catch(e){}})();
+async function bmShare(kind,rid,on,el){const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!on;toast('Pick the athlete in the report first');return}
+ if(el)el.disabled=true;
  try{await BMT.setShare(kind,rid,!!on,r.athlete?null:a.id);await cloudPull(false);render();toast(on?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
- catch(e){toast('Not changed: '+bmErr(e))}}
-{const _fc=P['fitness-consultation'];P['fitness-consultation']=function(){const h=_fc();return h+bmShareCard('fitConsults')}}
-{const _st=P['sports-tests'];P['sports-tests']=function(){const h=_st();return h+bmShareCard('sportTests')}}
+ catch(e){if(el){el.checked=!on;el.disabled=false}toast('Not changed: '+bmErr(e))}}

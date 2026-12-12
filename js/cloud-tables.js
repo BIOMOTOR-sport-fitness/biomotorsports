@@ -160,7 +160,7 @@ function toRows(d,ctx){
    Returns {data, ctx}. ctx keeps the uuid of every row, needed when saving.
    ===================================================================== */
 function fromRows(T){
- const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private)};
+ const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private),shareReady:T.share_ready===true};
  const priv={};arr(T.athlete_private).forEach(p=>{priv[p.athlete_id]=p});
  const d={};
  const byTime=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.legacy_id||a.id).localeCompare(String(b.legacy_id||b.id));
@@ -313,6 +313,8 @@ async function readAll(sb,org){
  // tables added on Dec 12 (14_archive_speed_rankings.sql): read as empty if that file was not run yet
  const opt=(t,o)=>page(t,'*',o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?[]:Promise.reject(e));
  const [athlete_permissions,ranking_prefs,record_shares]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id'),opt('record_shares','record_id')]);
+ // is 18_share_reports_programs.sql on this project? (record_shares readable; staff only see rows, so ask the table, not the rows)
+ const share_ready=await (async()=>{try{let qq=sb.from('record_shares').select('record_id');if(qq&&typeof qq.limit==='function')qq=qq.limit(1);const {error}=await qq;return !error||!/does not exist|schema cache|42P01|PGRST20/i.test(String(error.message||'')+' '+String(error.code||''))}catch(e){return false}})();
  // Dec 12 part 3 (21_athlete_private_notes.sql): staff-only notes; null = that file was not run yet (notes stay on the athlete row)
  const athlete_private=await page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
@@ -327,7 +329,7 @@ async function readAll(sb,org){
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE_RO,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
@@ -477,6 +479,7 @@ BMT.setPerm=(aid,on)=>{const u=athUuid(aid);if(!u)return Promise.reject(new Erro
 // "Share with athlete" for one Sports Specific Test / Fitness Consultation report (Owner, Org Admin or the athlete's coach)
 BMT.setShare=(kind,rid,on,aid)=>{const c=BMT.ctx||{};const u=c.orec&&c.orec[kind+'|'+rid];if(!u)return Promise.reject(new Error('Save this report first'));
  const a=aid?athUuid(aid):null;return rpc('set_record_share',Object.assign({p_record:u,p_on:!!on},a?{p_athlete:a}:{}))};
+BMT.shareReady=()=>!!(BMT.ctx&&BMT.ctx.shareReady);
 BMT.isShared=(d,kind,rid)=>arr(d&&d.recShares).some(x=>x.kind===kind&&x.record===String(rid));
 BMT.hasPerm=(d,aid)=>arr(d&&d.athPerms).some(p=>p.athlete===String(aid)&&p.perm==='speed_record'&&p.enabled);
 // an athlete sends one sprint: always "Pending" until a coach approves it (the server forces this too)
