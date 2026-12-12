@@ -399,7 +399,7 @@ BMT.me=async function(){BMT.stopped=false;
 BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
  try{const {remote,ver}=await load();if(!(await sameUser())){cPulling=false;return}
   if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,remote));else db=Object.assign(seed(),remote);
-  peopleFrom(remote);cSetBase(remote,ver);keepLocal();CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
+  peopleFrom(remote);cSetBase(remote,ver);CPEND=null;keepLocal();CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}   // v184: a fresh read replaces any older waiting copy
  catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}};
 
@@ -501,7 +501,10 @@ BMT.setShare=async(kind,rid,on,aid,req,src)=>{const c=BMT.ctx||{};const u=c.orec
  const a=aid?athUuid(aid):null;const base=Object.assign({p_record:u,p_on:on===true},a?{p_athlete:a}:{});
  if(!req)return rpc('set_record_share',base);
  try{return await rpc('set_record_share',Object.assign({},base,{p_req:String(req),p_src:String(src||'')}))}
- catch(e){if(/PGRST202|Could not find the function|does not exist|42883/i.test(String(e&&e.message||'')+' '+String(e&&e.code||'')))return rpc('set_record_share',base);throw e}};
+ catch(e){if(/PGRST202|Could not find the function/i.test(String(e&&e.message||'')+' '+String(e&&e.code||'')))return rpc('set_record_share',base);throw e}};
+// after a press: put the server's answer into this device's copy straight away (the read back may come later or fail)
+BMT.markShared=(d,kind,rid,on,aid)=>{if(!d)return;const c=BMT.ctx||{};const u=c.orec&&c.orec[kind+'|'+rid];const L=arr(d.recShares).filter(x=>!(x.kind===kind&&x.record===String(rid)));
+ if(on)L.push({id:'rs:'+(u||rid),kind,record:String(rid),athlete:aid||'',at:new Date().toISOString().slice(0,19)});d.recShares=L};
 BMT.shareReady=()=>!!(BMT.ctx&&BMT.ctx.shareReady);
 BMT.isShared=(d,kind,rid)=>arr(d&&d.recShares).some(x=>x.kind===kind&&x.record===String(rid));
 BMT.hasPerm=(d,aid)=>arr(d&&d.athPerms).some(p=>p.athlete===String(aid)&&p.perm==='speed_record'&&p.enabled);

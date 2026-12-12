@@ -8647,7 +8647,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v183-2026-12-12';
+const BM_APP_VER='biomotor-v184-2026-12-12';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11620,16 +11620,23 @@ function bmShareTgl(kind,r){let c=null;try{c=bmShareCan(kind,r)}catch(e){c=null}
  st.textContent='.bm-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;vertical-align:middle;margin-left:6px;white-space:nowrap;user-select:none;position:relative}.bm-sw input{position:absolute;opacity:0;width:1px;height:1px}.bm-sw-k{width:30px;height:17px;border-radius:9px;background:var(--line,#ccc);position:relative;transition:background .15s;flex:none}.bm-sw-k:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}.bm-sw.on .bm-sw-k{background:var(--accent,#c8102e)}.bm-sw.on .bm-sw-k:after{left:15px}.bm-sw.dis{opacity:.55;cursor:not-allowed}.bm-sw input:focus-visible+.bm-sw-k{outline:2px solid var(--accent,#c8102e);outline-offset:2px}';
  document.head.appendChild(st)}catch(e){}})();
 /* Dec 12 part 6: the switch changes only on a press. One press = one call = one audit line.
-   While a change is on its way, every switch of that report is locked, and a press that asks for the state
-   the server already has (a second switch of the same report on the page) sends nothing. */
+   While a change is on its way, every switch of that report is locked.
+   Dec 12 part 7 (v184): a press is never decided by this device's copy of the data. That copy can be a moment old
+   (a sync that was waiting while the switch had focus), so v183 could skip a real press and show On while the server
+   stayed Off. Now every press goes to the server with the value the switch shows; the server decides whether
+   anything changes and writes the audit line in the same step. The switch then shows the server's answer. */
 const BM_SHARE_BUSY=new Set();
 function bmShareLock(rid,on){try{document.querySelectorAll('input[data-share]').forEach(x=>{if(x.getAttribute('data-share')===String(rid))x.disabled=!!on})}catch(e){}}
 const BM_TAB=(()=>{try{return Math.random().toString(36).slice(2,7)}catch(e){return 'tab'}})();let BM_SHARE_N=0;
 async function bmShare(kind,rid,on,el){const k=kind+'|'+rid;const want=on===1||on===true;
- if(BM_SHARE_BUSY.has(k)){if(el)el.checked=!want;return}
+ if(BM_SHARE_BUSY.has(k)){if(el)el.checked=!want;toast('Wait a moment: the last change of this switch is still being saved');return}
  const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!want;toast('Pick the athlete in the report first');return}
- if(BMT.isShared(db,kind,rid)===want){render();return}
- BM_SHARE_BUSY.add(k);bmShareLock(rid,true);
+ BM_SHARE_BUSY.add(k);bmShareLock(rid,true);CPEND=null;
  const req=`p-${BM_TAB}-${++BM_SHARE_N}-${Date.now().toString(36)}`;const src=`press tab ${BM_TAB} ${String(BM_APP_VER).replace(/^biomotor-/,'').replace(/-\d{4}-\d{2}-\d{2}$/,'')}`;
- try{await BMT.setShare(kind,rid,want,r.athlete?null:a.id,req,src);await cloudPull(false);BM_SHARE_BUSY.delete(k);render();toast(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`)}
+ try{const res=await BMT.setShare(kind,rid,want,r.athlete?null:a.id,req,src);const now=(res===true||res===false)?res:want;
+  BMT.markShared(db,kind,rid,now,a.id);CPEND=null;
+  try{await cloudPull(false)}catch(e){}
+  if(CSYNC.state!=='Synced')BMT.markShared(db,kind,rid,now,a.id);   // the read back failed: show what the server answered
+  CPEND=null;BM_SHARE_BUSY.delete(k);render();
+  toast(now!==want?'Not changed: the server kept it '+(now?'On':'Off'):(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`))}
  catch(e){BM_SHARE_BUSY.delete(k);if(el)el.checked=!want;bmShareLock(rid,false);toast('Not changed: '+bmErr(e))}}
