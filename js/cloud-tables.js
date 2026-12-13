@@ -22,7 +22,8 @@
    - Account approve / role / status on the accounts panel is saved straight away, as before.
 
    NOT IN THIS SLICE (kept on this device only, not written to the cloud)
-   - Member details other than name, role and status (title, bio, phone, photo).
+   - Member photos (Stage 4 step 2). Title, bio, phone and the other profile fields are saved with
+     save_member_details once 47_member_details.sql is on the test project (Stage 4 step 1).
    - Messages, announcements and motion-lab billing (Stage 4).
    - meal_logs / hr_logs keep their own old tables.
 
@@ -165,7 +166,7 @@ function toRows(d,ctx){
    Returns {data, ctx}. ctx keeps the uuid of every row, needed when saving.
    ===================================================================== */
 function fromRows(T){
- const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private),shareReady:T.share_ready===true};
+ const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private),shareReady:T.share_ready===true,details:Array.isArray(T.member_details)};
  const priv={};arr(T.athlete_private).forEach(p=>{priv[p.athlete_id]=p});
  const d={};
  const byTime=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.legacy_id||a.id).localeCompare(String(b.legacy_id||b.id));
@@ -215,11 +216,15 @@ function fromRows(T){
  if(d.rc||Object.keys(prof).length){d.rc=d.rc||{};d.rc.prof=prof}
  // people (Stage 3b: written back with save_people). App user id = login id.
  const prof2={};arr(T.profiles).forEach(p=>prof2[p.id]=p);
+ // Stage 4 step 1: title, bio, profile fields and phone from member_details / member_contacts (47); phone falls back to the login profile
+ const mdet={},mcon={};arr(T.member_details).forEach(r=>mdet[r.user_id]=r);arr(T.member_contacts).forEach(r=>mcon[r.user_id]=r);ctx.detIds=[...new Set([...Object.keys(mdet),...Object.keys(mcon)])];
+ const memberDetails=uid=>{if(!ctx.details)return {};const r=mdet[uid]||{},x=isObj(r.data)?r.data:{},o={};
+  if(r.title)o.title=r.title;if(r.bio)o.bio=r.bio;D_DATA.forEach(k=>{if(x[k])o[k]=x[k]});if(mcon[uid]&&mcon[uid].phone)o.phone=mcon[uid].phone;return o};
  const ust={Active:'Active',Pending:'Invited',Disabled:'Disabled',Removed:'Archived'};
  d.users=arr(T.org_members).slice().sort((a,b)=>String(a.joined_at||'').localeCompare(String(b.joined_at||''))).map(m=>{const p=prof2[m.user_id]||{};
   const nm=m.display_name||p.name||p.email||'';const pp=nm.split(/\s+/);
   return clean({id:m.user_id,authId:m.user_id,name:nm,first:pp[0],last:pp.slice(1).join(' '),email:String(p.email||'').toLowerCase(),phone:p.phone,
-   role:m.role,status:ust[m.status]||'Archived',joined:String(m.joined_at||'').slice(0,10)})});
+   role:m.role,status:ust[m.status]||'Archived',joined:String(m.joined_at||'').slice(0,10),...memberDetails(m.user_id)})});
  d.invites=arr(T.invites).map(i=>{const x=isObj(i.data)?i.data:{};return clean({id:i.legacy_id||i.id,email:i.email,role:i.role,token:i.token,status:i.status,
   expires:i.expires_on?String(i.expires_on).slice(0,10):null,athlete:i.athlete_id?ctx.athApp[i.athlete_id]:null,coach:i.coach_id,
   first:x.first,last:x.last,notes:x.notes,accepted:x.accepted,date:String(i.created_at||'').slice(0,10),created:String(i.created_at||'').slice(0,10)})});
@@ -322,6 +327,9 @@ async function readAll(sb,org){
  // is 18_share_reports_programs.sql on this project? (record_shares readable; staff only see rows, so ask the table, not the rows)
  const share_ready=await (async()=>{try{let qq=sb.from('record_shares').select('record_id');if(qq&&typeof qq.limit==='function')qq=qq.limit(1);const {error}=await qq;return !error||!/does not exist|schema cache|42P01|PGRST20/i.test(String(error.message||'')+' '+String(error.code||''))}catch(e){return false}})();
  // Dec 12 part 3 (21_athlete_private_notes.sql): staff-only notes; null = that file was not run yet (notes stay on the athlete row)
+ // Stage 4 step 1 (47_member_details.sql): member title, bio, profile fields and phone; null = that file was not run yet
+ const optN=(t,cols,o)=>page(t,cols,o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
+ const [member_details,member_contacts]=await Promise.all([optN('member_details','user_id,title,bio,data','user_id'),optN('member_contacts','user_id,phone','user_id')]);
  const athlete_private=await page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
  const portal=await Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
@@ -335,7 +343,7 @@ async function readAll(sb,org){
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready,member_details,member_contacts}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE,PEOPLE_RO:PEOPLE,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
@@ -354,6 +362,12 @@ async function load(){
  ORG_LISTS.forEach(k=>{if(data[k]===undefined)data[k]=[]});
  LOCAL_ONLY.forEach(k=>{if(k!=='__sc'&&db&&db[k]!==undefined)data[k]=cClone(db[k])});
  if(db&&isObj(db.comms))data.comms=Object.assign(omit(cClone(db.comms),['prefs']),data.comms||{});
+ // Stage 4 step 1: "My profile" shows this login's saved details (title, bio, phone ...), so every device shows the same
+ if(ctx.details&&typeof CME!=='undefined'&&CME&&CME.id){const mine=arr(data.users).find(u=>u&&u.id===CME.id);
+  if(mine){const pr=data.profile=Object.assign({},isObj(data.profile)?data.profile:{});
+   // who I am comes from my login and my member row, not from this device
+   pr.first=mine.first||'';pr.last=mine.last||'';pr.pref='';pr.name=mine.name||pr.name||'';pr.email=CME.email||pr.email||'';pr.role=mine.role||CME.role||pr.role;
+   if(arr(ctx.detIds).includes(CME.id))D_KEYS.forEach(k=>{pr[k]=mine[k]||''})}}
  bmSafeIds(data);return {remote:data,ver}}
 // lists that only change through server functions: always show what the tables say.
 // (Stage 3b: people are merged like any other list now, so an unsaved local change is not lost when someone else saves.)
@@ -365,10 +379,12 @@ const isU=v=>UUID_RE.test(String(v==null?'':v));
 const USTW={Active:'Active',Invited:'Pending',Pending:'Pending',Inactive:'Disabled',Disabled:'Disabled',Archived:'Removed',Removed:'Removed'};
 const INV_ST=['Pending','Accepted','Expired','Revoked'];
 const M_KEYS=['id','authId','role','status','name','first','last','display','joined'];   // what a member row holds in table mode (email comes from the login)
+const D_DATA=['dept','certs','spec','sports','groups','contact','avail'];               // Stage 4 step 1 (47): saved in member_details.data
+const D_KEYS=['title','bio','phone',...D_DATA];                                          // saved with save_member_details
 const noBlank=o=>{const r={};Object.keys(o).forEach(k=>{if(o[k]!==undefined&&o[k]!==null&&o[k]!=='')r[k]=o[k]});return r};
 const uDisp=u=>String(u&&(u.display||[u.first,u.last].filter(Boolean).join(' ')||u.name)||'').trim();
 function peopleChanges(base,now,ctx){
- const out={changes:[],local:[],extra:0};const B=isObj(base)?base:{},N=isObj(now)?now:{};
+ const out={changes:[],local:[],extra:0,details:[]};const det=!!(ctx&&ctx.details);const B=isObj(base)?base:{},N=isObj(now)?now:{};
  const ath=a=>a==null||a===''?null:(ctx&&ctx.ath&&ctx.ath[String(a)])||null;
  const byId=L=>{const m=new Map();arr(L).forEach(x=>{const k=idOf(x);if(k)m.set(k,x)});return m};
  const each=(k,fn)=>{const b=byId(B[k]),n=byId(N[k]);
@@ -384,7 +400,9 @@ function peopleChanges(base,now,ctx){
   if(!o||x.status!==o.status)row.status=USTW[x.status]||'Disabled';
   if(!o||uDisp(x)!==uDisp(o))row.display_name=uDisp(x);
   const blank=v=>v==null||v==='';
-  if(o&&Object.keys(Object.assign({},x,o)).some(k=>!M_KEYS.includes(k)&&!same(x[k],o[k])&&!(blank(x[k])&&blank(o[k]))))out.extra++;
+  if(det){const d={user_id:id},dd={};D_KEYS.forEach(k=>{const a=o?o[k]:undefined,b=x[k];if(same(a,b)||(blank(a)&&blank(b)))return;
+    const v=b==null?'':String(b);if(D_DATA.includes(k))dd[k]=v;else d[k]=v});if(Object.keys(dd).length)d.data=dd;if(Object.keys(d).length>1)out.details.push(d)}
+  if(o&&Object.keys(Object.assign({},x,o)).some(k=>!M_KEYS.includes(k)&&!(det&&D_KEYS.includes(k))&&!same(x[k],o[k])&&!(blank(x[k])&&blank(o[k]))))out.extra++;
   if(Object.keys(row).length)push('member',op==='add'?'change':op,id,row)});
  // invites
  const invRow=x=>{const r={email:String(x.email||'').trim().toLowerCase(),role:x.role,status:INV_ST.includes(x.status)?x.status:'Pending',
@@ -413,6 +431,9 @@ function peopleChanges(base,now,ctx){
  out.changes.sort((a,b)=>R[a.op]-R[b.op]||T[a.t]-T[b.t]);
  return out}
 BMT.peopleChanges=peopleChanges;
+async function saveDetails(rows){
+ const {data,error}=await SB.rpc('save_member_details',{p_org:BMT.org,p_rows:rows});if(error)throw error;
+ let d=data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return arr(d)}
 async function savePeople(changes){
  const {data,error}=await SB.rpc('save_people',{p_org:BMT.org,p_changes:{changes}});if(error)throw error;
  let d=data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return arr(d)}
@@ -489,7 +510,8 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    // 3b) people: one server call; the server checks the role and writes the audit lines (after the athletes above, so new athletes have their id)
    const pc=peopleChanges(CBASE.data,snap,BMT.ctx);let pres=[],perr=null;
    if(pc.changes.length){try{pres=await savePeople(pc.changes)}catch(e){perr=e}}
-   BMT.lastPeople={sent:pc.changes,res:pres,local:pc.local,err:perr?String(perr.message||perr.code||perr):''};
+   let dres=[],derr=null;if(pc.details.length){try{dres=await saveDetails(pc.details)}catch(e){derr=e}}
+   BMT.lastPeople={sent:pc.changes,res:pres,local:pc.local,err:perr?String(perr.message||perr.code||perr):'',details:pc.details,dres,derr:derr?String(derr.message||derr.code||derr):''};
    // 4) read back: refused changes are undone here; records that cannot be stored stay on this device
    const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');const during=!cEq(snap,db);
    db=Object.assign(seed(),cMerge(snap,db,remote));peopleFrom(remote);
@@ -508,7 +530,12 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    if(pn('failed').length)parts.push(`${pn('failed').length} people change(s) failed (${pn('failed')[0].why||'error'})`);
    const nl=pc.local.length+pn('skipped').length;
    if(nl)parts.push(`${nl} new people change(s) not saved: ${(pc.local[0]||pn('skipped')[0]).why}`);
-   if(pc.extra)note='Saved. Only the name, role and status of a member are kept in table mode (title, bio, phone and photo stay on this device)';
+   if(derr&&/PGRST202|Could not find the function/i.test(String(derr.code||'')+' '+String(derr.message||'')))parts.push('Member details were not saved: run 47_member_details.sql on the test project');
+   else if(derr)parts.push('Member details failed: '+String(derr.message||derr));
+   const dn=r=>dres.filter(x=>x&&x.result===r);
+   if(dn('denied').length)parts.push(`${dn('denied').length} member detail change(s) not allowed for your role – undone`);
+   if(dn('failed').length)parts.push(`${dn('failed').length} member detail change(s) failed (${dn('failed')[0].why||'error'})`);
+   if(pc.extra)note=BMT.ctx&&BMT.ctx.details?'Saved. The photo stays on this device for now (photos move to the cloud in the next step)':'Saved. Title, bio, phone and photo stay on this device until 47_member_details.sql is run on the test project';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
    BMT.last=res;if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
  catch(e){if(!BMT.stopped){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}}
@@ -524,7 +551,7 @@ BMT.check=async function(){if(!SB||!CME||CME.status!=='Active'||!BMT.org||cloudP
 BMT.live=function(){if(!SB||SB._bmLive||!BMT.org)return;SB._bmLive=1;let t=null;const kick=()=>{clearTimeout(t);t=setTimeout(()=>cCheckRemote(),800)};
  const ch=SB.channel('bm_tables_'+BMT.org);
  ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links',
-  'athlete_permissions','ranking_prefs','record_shares','athlete_private']
+  'athlete_permissions','ranking_prefs','record_shares','athlete_private','member_details','member_contacts']
   .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},kick));
  ch.subscribe()};
 
