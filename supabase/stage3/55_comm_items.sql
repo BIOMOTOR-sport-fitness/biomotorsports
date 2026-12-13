@@ -277,17 +277,41 @@ grant execute on function public.comm_staff(uuid), public.comm_can_see(uuid, tex
 --    private chat between athletes / parents, and every athlete under 18
 --    has a linked parent (who is added to it). Any other old conversation
 --    is copied for the Owner / Organization Admin only: it shows in the
---    Review tab, read-only, with each message's old sender name.
+--    Review tab, read-only, named after its people (or "Unknown (old)"),
+--    with each message's old sender name.
 --    Old scheduled messages are copied as "held": they are not sent until
 --    someone opens them, checks the recipients and schedules them again.
 --    Run it again: nothing is copied twice.
 -- ---------------------------------------------------------------------
+-- The title of an old conversation kept for review: the names of the people in it
+-- (old members and old senders, from the backup, else their academy name), or "Unknown (old)".
+create or replace function public.bm_old_title(p_org uuid, t jsonb, kn jsonb, km jsonb) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare k text; nm text; names text[] := '{}'; seen text[] := '{}'; known int := 0;
+begin
+  for k in select v from jsonb_array_elements_text(coalesce(t -> 'members', '[]')) v
+           union all select coalesce(e ->> 'from', 'me') from jsonb_array_elements(coalesce(t -> 'messages', '[]')) e loop
+    continue when k is null or k = 'me' or k = any(seen);
+    seen := seen || k;
+    nm := nullif(btrim(coalesce(kn ->> k, '')), '');
+    if nm is null and km ? k then
+      select nullif(btrim(display_name), '') into nm from org_members where org_id = p_org and user_id = (km ->> k)::uuid;
+    end if;
+    if nm is not null then known := known + 1; end if;
+    names := names || coalesce(nm, 'Unknown');
+  end loop;
+  if known = 0 then return 'Unknown (old)'; end if;
+  return left(case when coalesce(btrim(t ->> 'name'), '') <> '' then btrim(t ->> 'name') || ': ' || array_to_string(names, ', ')
+                   else array_to_string(names, ' & ') end, 110) || ' (old)';
+end $$;
+revoke all on function public.bm_old_title(uuid, jsonb, jsonb, jsonb) from public, anon, authenticated;
+
 create or replace function public.bm_copy_old_messages(p_org uuid default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_org uuid; p jsonb; c jsonb; v_owner uuid; t jsonb; m jsonb; a jsonb; it jsonb;
         km jsonb := '{}'::jsonb; kn jsonb := '{}'::jsonb; keys text[]; k text; u uuid; mem uuid[]; ok boolean; why text;
         th uuid; v_first timestamptz; v_last timestamptz; aud text[]; x text; nm text; v_kind text; v_list text;
-        n_conv int := 0; n_rev int := 0; n_ann int := 0; n_items int := 0; n_skip int := 0; i int;
+        n_conv int := 0; n_rev int := 0; n_fix int := 0; n_ann int := 0; n_items int := 0; n_skip int := 0; i int;
 begin
   if auth.uid() is not null then raise exception 'run this from the SQL Editor only' using errcode = '42501'; end if;
   select coalesce(p_org, org_id), payload into v_org, p from legacy_import
@@ -319,7 +343,15 @@ begin
   for t in select * from jsonb_array_elements(coalesce(c -> 'threads', '[]')) loop
     continue when jsonb_typeof(t) <> 'object' or coalesce(t ->> 'id', '') = ''
                or not exists (select 1 from jsonb_array_elements(coalesce(t -> 'messages', '[]')) e where coalesce(btrim(e ->> 'body'), '') <> '');
-    if exists (select 1 from msg_threads where org_id = v_org and legacy_id = t ->> 'id') then n_skip := n_skip + 1; continue; end if;
+    select id into th from msg_threads where org_id = v_org and legacy_id = t ->> 'id';
+    if th is not null then
+      -- copied before: a conversation kept for review gets the names of its people (run 55 again to fix the old titles)
+      if not exists (select 1 from msg_members where thread_id = th) then
+        update msg_threads set title = bm_old_title(v_org, t, kn, km) where id = th and title is distinct from bm_old_title(v_org, t, kn, km);
+        if found then n_fix := n_fix + 1; end if;
+      end if;
+      n_skip := n_skip + 1; continue;
+    end if;
     select array_agg(v) into keys from jsonb_array_elements_text(coalesce(t -> 'members', '[]')) v;
     mem := array[v_owner]; ok := true;
     foreach k in array coalesce(keys, '{}') loop
@@ -344,7 +376,7 @@ begin
     v_kind := case when t ->> 'type' = 'group' or coalesce(array_length(keys, 1), 0) > 1 then 'group' else 'direct' end;
     insert into msg_threads (org_id, kind, title, created_by, created_at, last_at, legacy_id)
     values (v_org, v_kind,
-            left(case when ok then coalesce(t ->> 'name', '') else btrim(coalesce(nullif(t ->> 'name', ''), 'Old conversation') || ' (old, kept for review)') end, 120),
+            left(case when ok then coalesce(t ->> 'name', '') else bm_old_title(v_org, t, kn, km) end, 120),
             v_owner, coalesce(v_first, now()), coalesce(v_last, v_first, now()), t ->> 'id')
     returning id into th;
     if ok then
@@ -417,7 +449,7 @@ begin
   end loop;
 
   return jsonb_build_object('org_id', v_org, 'conversations', n_conv, 'kept_for_review', n_rev, 'announcements', n_ann,
-                            'templates_drafts_scheduled_sent_delivery', n_items, 'already_copied', n_skip);
+                            'templates_drafts_scheduled_sent_delivery', n_items, 'already_copied', n_skip, 'review_names_fixed', n_fix);
 end $$;
 revoke all on function public.bm_copy_old_messages(uuid) from public, anon, authenticated;
 

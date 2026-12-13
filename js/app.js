@@ -523,7 +523,7 @@ function annDelete(id){if(!MSRV()){db.comms.announcements=db.comms.announcements
 // Owner / Organization Admin: every conversation; reading one is logged on the server
 async function msgReviewLoad(){const el=document.getElementById('msgReview');if(!el||el.dataset.done)return;el.dataset.done=1;
  try{const L=await BMT.msgAdminList();const who=t=>(t.members||[]).filter(m=>m.reason==='member').map(m=>m.name+' ('+m.role+')').join(', ');
-  el.innerHTML=L.length?L.map(t=>`<div class="item"><div style="min-width:0"><b>${t.kind==='group'?'👥 '+esc(t.title||'Group'):esc((t.members||[]).filter(m=>m.reason==='member').map(m=>m.name).join(' & '))}</b><div class="muted" style="font-size:13px">${esc(who(t))} · ${t.messages} message(s) · ${ago(t.last_at)}${(t.members||[]).some(m=>m.reason==='guardian')?' · parents: '+esc((t.members||[]).filter(m=>m.reason==='guardian').map(m=>m.name).join(', ')):''}</div></div><button class="btn sm" onclick="msgReviewOpen('${t.id}')">Open (logged)</button></div>`).join(''):'<p class="muted">No conversations yet.</p>'}
+  el.innerHTML=L.length?L.map(t=>`<div class="item"><div style="min-width:0"><b>${(()=>{const nm=(t.members||[]).filter(m=>m.reason==='member').map(m=>m.name).join(' & ');return t.kind==='group'?'👥 '+esc(t.title||nm||'Group'):esc(nm||t.title||'Unknown (old)')})()}</b><div class="muted" style="font-size:13px">${esc(who(t)||'Copied from the backup, read-only')} · ${t.messages} message(s) · ${ago(t.last_at)}${(t.members||[]).some(m=>m.reason==='guardian')?' · parents: '+esc((t.members||[]).filter(m=>m.reason==='guardian').map(m=>m.name).join(', ')):''}</div></div><button class="btn sm" onclick="msgReviewOpen('${t.id}')">Open (logged)</button></div>`).join(''):'<p class="muted">No conversations yet.</p>'}
  catch(e){el.innerHTML=`<p class="muted">Could not load the conversations: ${esc(e.message)}</p>`}}
 function msgReviewOpen(id){confirmBox('Opening this conversation writes a line in the audit log: who opened it and when. Open it?',()=>BMT.msgAdminRead(id).then(L=>{
  modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Conversation (read only)</h3><button class="btn sm ghost" onclick="closeModal()">✕</button></div><p class="muted" style="font-size:12px">This opening is in the audit log.</p>
@@ -8807,7 +8807,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v197-2026-12-13';
+const BM_APP_VER='biomotor-v198-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
