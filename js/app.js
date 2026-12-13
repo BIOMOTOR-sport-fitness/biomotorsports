@@ -6280,8 +6280,12 @@ async function bmOffBack(){if(!OFF.on||OFF.busy||bmGuard())return;OFF.busy=true;
  OFF.busy=false}
 // athlete logs (meal_logs rows) made without internet wait here
 function bmOutbox(){try{return JSON.parse(localStorage.getItem('bm_outbox')||'[]')}catch(e){return []}}
-function bmOutboxAdd(row){const L=bmOutbox();L.push(Object.assign({_id:uid('ob')},row));try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
-async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const left=[];for(const r of L){try{const row=Object.assign({},r);delete row._id;const t=row.table||'meal_logs';delete row.table;const {error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row);if(error)throw error}catch(e){left.push(r)}}
+// table mode (Stage 3, 45_meal_hr_tables.sql): every log row carries its academy, and reads ask only for this academy
+const bmLogTbl=()=>{try{return bmIsTbl()&&!!BMT.org}catch(e){return false}};
+const bmLogOrg=q=>bmLogTbl()?q.eq('org_id',BMT.org):q;
+const bmLogRow=r=>bmLogTbl()&&r&&!r.org_id?Object.assign({},r,{org_id:BMT.org}):r;
+function bmOutboxAdd(row){const L=bmOutbox();L.push(Object.assign({_id:uid('ob')},bmLogRow(row)));try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
+async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const left=[];for(const r of L){try{const row=bmLogRow(Object.assign({},r));delete row._id;const t=row.table||'meal_logs';delete row.table;const {error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row);if(error)throw error}catch(e){left.push(r)}}
  try{localStorage.setItem('bm_outbox',JSON.stringify(left))}catch(e){}if(L.length>left.length)toast(`☁ ${L.length-left.length} saved log(s) uploaded`)}
 const bmIsOff=()=>OFF.on||navigator.onLine===false;
 window.addEventListener('online',()=>{setTimeout(()=>{if(OFF.on)bmOffBack();else bmOutboxFlush()},1500)});
@@ -7451,16 +7455,16 @@ create policy ml_insert on public.meal_logs for insert to authenticated with che
 create policy ml_delete on public.meal_logs for delete to authenticated using (user_id = auth.uid() or is_admin());`;
 const nutLocalLogs=()=>{try{return JSON.parse(localStorage.getItem('bm_meal_logs')||'[]')}catch(e){return []}};
 async function nutLogsLoad(aid,force){if(!aid)return;const c=NUT.logs[aid];if(c&&!force&&Date.now()-c.t<60000)return;NUT.logs[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await SB.from('meal_logs').select('*').eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
+ try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&r.log_date>=daysAgo(60));rows=rows.filter(r=>!['LOAD','WELL'].includes(r.meal));NUT.logErr='';NUT.logs[aid]={t:Date.now(),rows,busy:false}}
  catch(e){NUT.logs[aid]={t:Date.now(),rows:[],busy:false};NUT.logErr=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e))}
  if(['#nutrition','#my-nutrition'].includes(location.hash))render()}
 async function nutLogAdd(aid,row){const me=authUser();row=Object.assign({athlete_id:aid,email:normEmail(me&&me.email||''),log_date:NUT.logDate||today()},row);
- try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(row);if(error)throw error}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
+ try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(bmLogRow(row));if(error)throw error}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
   toast('✓ Saved');await nutLogsLoad(aid,true)}catch(e){toast('Could not save: '+(/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'meal log is not set up yet – ask the owner':e.message||e))}}
 async function nutLogDel(aid,id){try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').delete().eq('id',id);if(error)throw error}else localStorage.setItem('bm_meal_logs',JSON.stringify(nutLocalLogs().filter(r=>r.id!==id)));await nutLogsLoad(aid,true)}catch(e){toast('Could not delete: '+(e.message||e))}}
 function nutLogSetupCard(){const me=authUser();if(NUT.logErr!=='setup')return NUT.logErr?`<div class="card"><p class="muted">Meal log: ${esc(NUT.logErr)}</p></div>`:'';
- return `<div class="card" style="border:2px solid var(--warn)"><h3 style="margin-top:0">Meal log needs a one-time setup</h3>${isAdmin(me)?`<p>Open <b>Supabase → SQL Editor → New query</b>, paste this and press <b>Run</b>. Athletes can then log meals.</p><textarea readonly data-ro-ok style="min-height:140px;font:12px monospace">${esc(NUT_SQL)}</textarea><button class="btn sm" data-ro-ok onclick="navigator.clipboard&&navigator.clipboard.writeText(NUT_SQL).then(()=>toast('SQL copied'))">Copy SQL</button>`:'<p class="muted">Ask the owner to finish the meal-log setup.</p>'}</div>`}
+ return `<div class="card" style="border:2px solid var(--warn)"><h3 style="margin-top:0">Meal log needs a one-time setup</h3>${bmLogTbl()?(isAdmin(me)?'<p>The meal log and heart-rate tables are not on this project yet. Run <b>45_meal_hr_tables.sql</b> in the Supabase SQL Editor of this project.</p>':'<p class="muted">Ask the owner to finish the meal-log setup.</p>'):isAdmin(me)?`<p>Open <b>Supabase → SQL Editor → New query</b>, paste this and press <b>Run</b>. Athletes can then log meals.</p><textarea readonly data-ro-ok style="min-height:140px;font:12px monospace">${esc(NUT_SQL)}</textarea><button class="btn sm" data-ro-ok onclick="navigator.clipboard&&navigator.clipboard.writeText(NUT_SQL).then(()=>toast('SQL copied'))">Copy SQL</button>`:'<p class="muted">Ask the owner to finish the meal-log setup.</p>'}</div>`}
 function nutDayGroups(rows){const g={};rows.forEach(r=>{(g[r.log_date]=g[r.log_date]||[]).push(r)});return Object.entries(g).sort((x,y)=>y[0].localeCompare(x[0]))}
 const nutRowItems=r=>(r.data&&r.data.items)||[];
 function nutDayTarget(aid,date){const p=nutActiveProg(aid);if(!p)return null;const T=nutTargets(p).T;const wd=(new Date(date+'T00:00').getDay()+6)%7;return T[(p.week||[])[wd]||'mod']}
@@ -7779,7 +7783,7 @@ var LM={tab:'team',aid:'',cloud:{},mtab:'log'};
 function lmInit(){['loadLogs','loadWell','loadNotes'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]})}
 const lmEdit=me=>!!me&&!roUser(me)&&!portalUser(me);
 async function lmCloudLoad(aid,force){if(!aid)return;const c=LM.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;LM.cloud[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await SB.from('meal_logs').select('*').eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
+ try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));LM.cloud[aid]={t:Date.now(),rows,busy:false};LM.err=''}
  catch(e){LM.cloud[aid]={t:Date.now(),rows:[],busy:false};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}
  if(['#load','#my-load','#my-portal'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser())))render()}
@@ -8689,7 +8693,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v190-2026-12-12';
+const BM_APP_VER='biomotor-v191-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -8929,7 +8933,7 @@ function dvStaff(){const me=authUser();return !!me&&!portalUser(me)&&!roUser(me)
 const dvHrCloud=()=>!!(CLOUD&&SB&&DV.hrTab!==false);
 const dvTabErr=e=>/hr_logs|42P01|PGRST20|schema cache/.test(String((e&&(e.message||e.code))||e)+(e&&e.code||''));
 function dvRow(kind,aid,S,id){const me=authUser();return {id,athlete_id:aid,kind,log_date:S.date,data:S,email:normEmail(me&&me.email||'')}}
-async function dvPut(rows){if(!rows.length)return true;const {error}=await SB.from('hr_logs').upsert(rows,{onConflict:'id',ignoreDuplicates:true});if(error){if(dvTabErr(error))DV.hrTab=false;throw error}DV.hrTab=true;return true}
+async function dvPut(rows){if(!rows.length)return true;const {error}=await SB.from('hr_logs').upsert(rows.map(bmLogRow),{onConflict:'id',ignoreDuplicates:true});if(error){if(dvTabErr(error))DV.hrTab=false;throw error}DV.hrTab=true;return true}
 function dvSave(kind,aid,S,load){dvInit();const staff=dvStaff(),id=uid(kind==='HR'?'hs':'hv'),me=nutMe();Object.assign(S,{by:me.name,at:new Date().toISOString()});
  if(load){if(staff){lmInit();db.loadLogs.push({id:'ll_'+id,hr:id,athlete:aid,date:S.date,type:load.type,min:load.min,rpe:load.rpe,ext:load.ext,by:me.name,at:new Date().toISOString()});save()}
   else if(CLOUD&&bmIsOff())bmOutboxAdd({athlete_id:aid,email:me.em,log_date:S.date,meal:'LOAD',data:load});else nutLogAdd(aid,{meal:'LOAD',log_date:S.date,data:load})}
@@ -8941,14 +8945,15 @@ function dvSave(kind,aid,S,load){dvInit();const staff=dvStaff(),id=uid(kind==='H
   if(DV.hrTab===false){if(staff){local();toast('✓ Saved (heart-rate table not set up yet – run supabase/hr.sql)')}else{nutLogAdd(aid,{meal:kind,log_date:S.date,data:S}).then(()=>dvCloudLoad(aid,true))}}
   else{bmOutboxAdd(Object.assign({table:'hr_logs'},row));toast('Saved on this device – will upload later ('+(e.message||e)+')')}render()})}
 // move old sessions out of the big organisation record into hr_logs (staff, once, when the table exists)
-async function dvMigrate(){if(DV.migBusy||!dvStaff()||!CLOUD||!SB||bmIsOff()||DV.hrTab===false)return;dvInit();const H=db.hrSessions,V=db.hrvTests;if(!H.length&&!V.length)return;DV.migBusy=true;
+async function dvMigrate(){if(bmLogTbl())return; // table mode: staff sessions are already their own rows (athlete_records), nothing to move
+ if(DV.migBusy||!dvStaff()||!CLOUD||!SB||bmIsOff()||DV.hrTab===false)return;dvInit();const H=db.hrSessions,V=db.hrvTests;if(!H.length&&!V.length)return;DV.migBusy=true;
  try{const rows=H.map(x=>Object.assign(dvRow('HR',x.athlete,x,x.id),{email:''})).concat(V.map(x=>Object.assign(dvRow('HRV',x.athlete,x,x.id),{email:''})));rows.forEach(r=>{r.data=Object.assign({},r.data);delete r.data.athlete;delete r.data.id});
   for(let i=0;i<rows.length;i+=50)await dvPut(rows.slice(i,i+50));const n=rows.length;db.hrSessions=[];db.hrvTests=[];save();DV.cloud={};toast(`☁ ${n} heart-rate record(s) moved to their own cloud table`);if(['#devices','#my-devices'].includes(location.hash))render()}
  catch(e){}DV.migBusy=false}
 async function dvCloudLoad(aid,force){if(!aid)return;const c=DV.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;DV.cloud[aid]={t:Date.now(),rows:c?c.rows:[]};dvMigrate();
- try{let rows=[];if(CLOUD&&SB){const old=await SB.from('meal_logs').select('*').eq('athlete_id',aid).in('meal',['HR','HRV']).gte('log_date',daysAgo(400)).order('log_date');if(old.error&&!dvTabErr(old.error))throw old.error;
+ try{let rows=[];if(CLOUD&&SB){const old=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['HR','HRV']).gte('log_date',daysAgo(400)).order('log_date');if(old.error&&!dvTabErr(old.error))throw old.error;
    rows=(old.data||[]).map(r=>({id:r.id,kind:r.meal,log_date:r.log_date,data:r.data,src:'athlete'}));
-   if(DV.hrTab!==false){const h=await SB.from('hr_logs').select('id,kind,log_date,data,email').eq('athlete_id',aid).gte('log_date',daysAgo(400)).order('log_date');
+   if(DV.hrTab!==false){const h=await bmLogOrg(SB.from('hr_logs').select('id,kind,log_date,data,email')).eq('athlete_id',aid).gte('log_date',daysAgo(400)).order('log_date');
     if(h.error){if(dvTabErr(h.error))DV.hrTab=false;else throw h.error}else{DV.hrTab=true;rows=rows.concat((h.data||[]).map(r=>Object.assign(r,{src:'cloud'})))}}}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['HR','HRV'].includes(r.meal)).map(r=>({id:r.id,kind:r.meal,log_date:r.log_date,data:r.data,src:'athlete'}));
   DV.cloud[aid]={t:Date.now(),rows};try{localStorage.setItem('bm_dvc2_'+aid,JSON.stringify(rows))}catch(e){}}
