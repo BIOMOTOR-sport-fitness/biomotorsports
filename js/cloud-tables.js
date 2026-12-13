@@ -557,7 +557,7 @@ BMT.me=async function(){BMT.stopped=false;
  CME=Object.assign(base,{role:m.role,status:ust[m.status]||'Disabled',owner:m.role==='Owner',org:m.org_id});
  if(CME.status!=='Active')return;
  try{localStorage.setItem('bm_cme_off',JSON.stringify({me:CME,uid:uid_,at:Date.now()}))}catch(e){}
- await cloudPull();cloudLive();BMT.msgStart();
+ await cloudPull();cloudLive();BMT.msgStart();BMT.commLoad().then(ok=>{if(ok)msgRedraw()},()=>{});
  if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
 
 BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
@@ -718,7 +718,7 @@ BMT.msg=MSG;
 BMT.msgOn=()=>!!(BMT.org&&MSG.data&&MSG.org===BMT.org&&typeof CME!=='undefined'&&CME&&MSG.uid===CME.id&&!BMT.stopped);
 const mParse=d=>{if(typeof d==='string'&&/^[\[{]/.test(d.trim())){try{return JSON.parse(d)}catch(e){}}return d};
 async function mrpc(f,a){const {data,error}=await SB.rpc(f,a||{});if(error)throw new Error(error.message||error.code||'error');return mParse(data)}
-BMT.msgReset=()=>{clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
+BMT.msgReset=()=>{try{BMT.commReset()}catch(e){}clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
 BMT.msgLoad=async function(){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
  if(MSG.ready===null||MSG.org!==BMT.org){const org=BMT.org;MSG.ready=await Promise.resolve(SB.rpc('msgs_ready',{})).then(({data,error})=>!error&&data===true,()=>false);MSG.org=org}
  if(!MSG.ready){MSG.data=null;return false}
@@ -753,6 +753,64 @@ BMT.msgRead=t=>{const x=MSG.data&&MSG.data.threads.find(y=>y.id===t);if(x){const
  return mrpc('msg_read',{p_thread:t}).then(mAfter).catch(()=>false)};
 BMT.msgAdminList=()=>mrpc('msg_admin_threads',{p_org:BMT.org}).then(arr);
 BMT.msgAdminRead=t=>mrpc('msg_admin_read',{p_org:BMT.org,p_thread:t}).then(arr);
+
+/* ---------- Stage 4 step 3b (55): templates, drafts, scheduled, Sent and Delivery kept by the server ---------- */
+// Staff only. Templates: every coach / staff member of the academy. Drafts: only whoever wrote them. Scheduled, Sent, Delivery:
+// whoever made them, plus Owner / Organization Admin. The lists sit on db.comms as non-enumerable properties, so they are
+// never written into this device's saved copy. Every save() sends the changed items to the server (comm_save / comm_delete).
+const COMM={on:false,org:null,uid:null,auto:false,items:null,snap:{},gen:0,q:null,missing:false,dueAt:0};
+const CK={template:'templates',draft:'drafts',scheduled:'scheduled',sent:'sent',delivery:'delivery'};
+BMT.comm=COMM;
+BMT.commOn=()=>!!(COMM.on&&BMT.org&&COMM.org===BMT.org&&typeof CME!=='undefined'&&CME&&COMM.uid===CME.id&&!BMT.stopped);
+BMT.commReset=()=>{COMM.appliedC=null;COMM.on=false;COMM.org=null;COMM.uid=null;COMM.items=null;COMM.snap={};COMM.gen++};
+const cStrip=o=>{const x={};Object.keys(o||{}).forEach(k=>{if(k[0]!=='_')x[k]=o[k]});return x};
+const cKey=o=>JSON.stringify(cStrip(o));
+const cUpDone=org=>{try{return localStorage.getItem('bm_comm_up_'+org)==='1'}catch(e){return true}};
+// one time per academy on this device: the items this device kept before 55 go to the server (as this login's)
+async function commUpload(org,it){const c=db&&db.comms;let ok=true;
+ if(isObj(c))for(const k of Object.keys(CK)){if(!Object.prototype.propertyIsEnumerable.call(c,CK[k]))continue;const have=new Set(it[k].map(o=>String(o.id)));
+  for(const o of arr(c[CK[k]])){if(!isObj(o)||!o.id||have.has(String(o.id))||String(o.id).length>80)continue;
+   if(k==='template'&&it.template.length&&/^tp_[1-4]$/.test(String(o.id)))continue;   // the four starter templates: only for an academy with none yet
+   const x=cStrip(o);if(k==='scheduled'){const t=new Date(x.at);if(!isNaN(t))x.at=t.toISOString();if(!isObj(x.srv)&&typeof commPlan==='function'){try{const pl=commPlan(x,true);if(pl)x.srv=pl}catch(e){}}}
+   try{await mrpc('comm_save',{p_org:org,p_kind:k,p_id:String(o.id),p_data:x})}catch(e){if(/fetch|network|offline|timeout/i.test(e.message))ok=false}}}
+ if(ok)try{localStorage.setItem('bm_comm_up_'+org,'1')}catch(e){}
+ return ok}
+BMT.commLoad=async function(again){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
+ const org=BMT.org,me=CME.id;let d;
+ try{d=await mrpc('comm_list',{p_org:org})}catch(e){COMM.on=false;COMM.missing=true;return false}
+ COMM.missing=false;if(BMT.org!==org||!CME||CME.id!==me)return false;
+ if(!isObj(d)||!d.staff){COMM.on=false;return false}
+ const it={template:[],draft:[],scheduled:[],sent:[],delivery:[]};
+ arr(d.items).forEach(x=>{if(!it[x.kind])return;const o=Object.assign({},isObj(x.data)?x.data:{},{id:x.id});
+  if(x.kind==='scheduled'){o._status=x.status||'';o._note=x.note||''}o._mine=!!x.mine;o._by=x.by||'';it[x.kind].push(o)});
+ ['draft','sent','delivery'].forEach(k=>it[k].reverse());   // newest first, as on the device
+ if(!again&&!cUpDone(org)){if(!(await commUpload(org,it))){COMM.on=false;return false}return BMT.commLoad(true)}
+ const last={};Object.keys(it).forEach(k=>last[k]=new Map(it[k].map(o=>[String(o.id),cKey(o)])));
+ COMM.gen++;COMM.items=it;COMM.snap=Object.assign({},COMM.snap&&COMM.snap[COMM.gen-1]?{[COMM.gen-1]:COMM.snap[COMM.gen-1]}:{},{[COMM.gen]:last});
+ COMM.auto=!!d.auto_send;COMM.org=org;COMM.uid=me;COMM.on=true;return true};
+// put the server's lists on db.comms (again after db was read again)
+BMT.commApply=function(c){if(!isObj(c)||!BMT.commOn()||c.__bmComm===COMM.gen)return false;
+ Object.keys(CK).forEach(k=>Object.defineProperty(c,CK[k],{value:COMM.items[k],writable:true,enumerable:false,configurable:true}));
+ Object.defineProperty(c,'__bmComm',{value:COMM.gen,writable:true,enumerable:false,configurable:true});COMM.appliedC=c;return true};
+// after every save(): send what changed. The lists are read now, so a later reload of db loses nothing. A change made in a window
+// opened before the lists were read again is compared with the lists it was made on, then the lists are read again.
+BMT.commSync=function(c){if(isObj(c)&&c.__bmComm==null&&isObj(COMM.appliedC))c=COMM.appliedC;   // db was read again since: the lists the screen showed
+ const g=isObj(c)?c.__bmComm:null,S=g!=null&&COMM.snap?COMM.snap[g]:null;if(!S||!BMT.commOn())return false;const org=BMT.org,jobs=[],stale=g!==COMM.gen;
+ Object.keys(CK).forEach(k=>{const L=arr(c[CK[k]]),last=S[k]||new Map(),now=new Map();
+  L.forEach(o=>{if(!isObj(o)||!o.id)return;const id=String(o.id),s=cKey(o);now.set(id,s);if(last.get(id)!==s)jobs.push(['comm_save',{p_org:org,p_kind:k,p_id:id,p_data:cStrip(o)}])});
+  last.forEach((s,id)=>{if(!now.has(id))jobs.push(['comm_delete',{p_org:org,p_kind:k,p_id:id}])});
+  S[k]=now;if(!stale)COMM.items[k]=L});
+ if(!jobs.length)return false;
+ COMM.q=Promise.resolve(COMM.q).then(async()=>{let bad='';for(const [f,a] of jobs){try{await mrpc(f,a)}catch(e){bad=e.message}}
+  if(bad&&typeof toast==='function')toast('Not saved on the server: '+bad);
+  if(bad||stale||jobs.some(j=>j[1].p_kind==='scheduled')){await BMT.commLoad().catch(()=>false);msgRedraw()}}).catch(()=>{});
+ return true};
+// send scheduled messages that are due (mine), or one now (p_id); the server checks every recipient as for a message sent by hand
+BMT.commSendDue=async function(id){const r=await mrpc('msg_send_due',{p_org:BMT.org,p_id:id||null});await Promise.all([BMT.commLoad().catch(()=>false),BMT.msgLoad().catch(()=>false)]);return r};
+BMT.commDue=async function(){if(!BMT.commOn()||COMM.busyDue||Date.now()-COMM.dueAt<20000)return false;const now=new Date();
+ const L=arr(COMM.items&&COMM.items.scheduled).filter(s=>new Date(s.at)<=now);if(!L.length)return false;
+ COMM.busyDue=true;COMM.dueAt=Date.now();try{if(L.some(s=>s._mine&&s._status==='waiting'))await BMT.commSendDue(null);else await BMT.commLoad();msgRedraw();return true}
+ catch(e){return false}finally{COMM.busyDue=false}};
 BMT.athUuid=athUuid;
 BMT.teamUuid=id=>(BMT.ctx&&BMT.ctx.team&&BMT.ctx.team[String(id)])||null;
 BMT.teamApp=u=>(BMT.ctx&&BMT.ctx.teamApp&&BMT.ctx.teamApp[u])||null;
