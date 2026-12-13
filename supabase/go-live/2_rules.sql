@@ -1,5 +1,5 @@
--- BIOMOTOR go-live: step 5, everything built in Stage 3 and Stage 4
--- Run once, after copy-backup.mjs has copied the backup. Test-only files (12, 27) and check files (15, 26, 31, 34, 35) are left out on purpose.
+-- BIOMOTOR go-live: step D3, everything built in Stage 3 and Stage 4
+-- Run once, after copy-logins.mjs and copy-backup.mjs. Test-only files (12, 27) and check files (15, 26, 31, 34, 35) are left out on purpose.
 -- Built from: 07_stage3_tables.sql, 10_fill_names.sql, 14_archive_speed_rankings.sql, 18_share_reports_programs.sql, 21_athlete_private_notes.sql, 30_share_one_line.sql, 32_save_people.sql, 36_hide_archived_athletes.sql, 38_inactive_view_only.sql, 40_org_admin_restore.sql, 41_archived_by_fallback.sql, 43_move_old_submissions.sql, 45_meal_hr_tables.sql, 47_member_details.sql, 49_photos.sql, 51_messages.sql, 53_account_help.sql, 55_comm_items.sql, 57_motion_lab.sql
 -- Paste the whole file into the SQL Editor of the NEW PRODUCTION project and press Run once.
 -- Notes inside that say "TEST project only" are from when each part was built and checked on the test project.
@@ -4528,3 +4528,9 @@ revoke all on function public.bm_copy_old_motion(uuid) from public, anon, authen
 
 select 'Done: the Motion Lab wallet, deposits and charges are kept by the server.' as result,
        public.bm_copy_old_motion() as copied_from_backup;
+
+
+-- ======================================================================
+-- go-live: the logins copy (copy-logins.mjs) is done before this file, so its helper is removed now
+-- ======================================================================
+drop function if exists public.bm_load_logins(jsonb);

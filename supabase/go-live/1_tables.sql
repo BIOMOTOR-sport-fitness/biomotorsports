@@ -1,5 +1,5 @@
--- BIOMOTOR go-live: step 3, academy tables, rules and the backup copy function
--- Run once, before copy-backup.mjs.
+-- BIOMOTOR go-live: step C3, academy tables, rules, the backup copy function and the logins copy helper
+-- Run once, before copy-logins.mjs and copy-backup.mjs.
 -- Built from: 01_schema.sql, 02_rls.sql, 04_storage.sql, 05_import.sql
 -- Paste the whole file into the SQL Editor of the NEW PRODUCTION project and press Run once.
 -- Notes inside that say "TEST project only" are from when each part was built and checked on the test project.
@@ -1539,3 +1539,51 @@ do $$ begin
     grant select on public.legacy_import_report, public.legacy_skipped to service_role;
   end if;
 end $$;
+
+
+-- ======================================================================
+-- go-live: logins copy helper (used by copy-logins.mjs, removed again at the end of 2_rules.sql)
+-- Copies logins exported from the old live project (0_export_logins.sql) into auth.users and auth.identities,
+-- with the same id, email, password hash and sign-in ways, so people sign in with the same password as before.
+-- Only the service_role key (the copy tool) may call it. A login already here (same id) is left as it is;
+-- a login whose email is already used by another login is left out and listed.
+-- ======================================================================
+create or replace function public.bm_load_logins(p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  r jsonb; u jsonb; i jsonb; v_id uuid; v_email text; v_n int;
+  n_add int := 0; n_have int := 0; n_used int := 0; n_ways int := 0; used text[] := '{}';
+begin
+  if to_regclass('public.org_data') is not null then
+    raise exception 'This project still has the old org_data table, so it looks like the LIVE project. Nothing was changed.';
+  end if;
+  for r in select x from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) x loop
+    u := r->'u';
+    v_id := (u->>'id')::uuid;
+    v_email := nullif(btrim(u->>'email'), '');
+    if exists (select 1 from auth.users a where a.id = v_id) then n_have := n_have + 1; continue; end if;
+    if v_email is not null and exists (select 1 from auth.users a where lower(a.email) = lower(v_email)) then
+      n_used := n_used + 1; used := used || v_email; continue;
+    end if;
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                            raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                            confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', v_id, coalesce(u->>'aud', 'authenticated'), coalesce(u->>'role', 'authenticated'),
+            v_email, nullif(u->>'encrypted_password', ''), (u->>'email_confirmed_at')::timestamptz,
+            coalesce(u->'raw_app_meta_data', '{}'::jsonb), coalesce(u->'raw_user_meta_data', '{}'::jsonb),
+            coalesce((u->>'created_at')::timestamptz, now()), now(), '', '', '', '');
+    n_add := n_add + 1;
+    for i in select y from jsonb_array_elements(coalesce(r->'i', '[]'::jsonb)) y loop
+      insert into auth.identities (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+      values (case when (i->>'id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (i->>'id')::uuid else gen_random_uuid() end,
+              coalesce(i->>'provider_id', i->>'id'), v_id, coalesce(i->'identity_data', '{}'::jsonb), i->>'provider',
+              (i->>'last_sign_in_at')::timestamptz, coalesce((i->>'created_at')::timestamptz, now()), now())
+      on conflict do nothing;
+      get diagnostics v_n = row_count; n_ways := n_ways + v_n;
+    end loop;
+  end loop;
+  return jsonb_build_object('added', n_add, 'already_there', n_have, 'email_used', n_used, 'sign_in_ways', n_ways,
+                            'email_used_list', to_jsonb(used));
+end $$;
+revoke all on function public.bm_load_logins(jsonb) from public, anon, authenticated;
+grant execute on function public.bm_load_logins(jsonb) to service_role;
