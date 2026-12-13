@@ -6049,7 +6049,7 @@ const mcSt=()=>(mcSrv()&&BMT.mc.st)||{};
 const mcsINR=p=>mcINR((+p||0)/100);
 const mcsDate=t=>{const d=new Date(t);return isNaN(d)?'—':d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
 const mcsKind=k=>({deposit:'Deposit',adjust:'Correction by BIOMOTOR',session:'Server running time',processing_gpu:'Online GPU processing',processing_cpu:'Online CPU processing',storage:'Online storage'}[k]||k);
-var MCS2={dep:{amt:'',ref:''},adj:{amt:'',note:''},busy:false,all:false};
+var MCS2={depErr:'',dep:{amt:'',ref:''},adj:{amt:'',note:''},busy:false,all:false};
 function mcsOverlay(c){const st=mcSt(),pr=st.prices||{};
  c.gpu.rate=(+pr.gpu_rate||0)/100;c.cpu.rate=(+pr.cpu_rate||0)/100;c.markup=+pr.markup_pct||0;c.fee=(+pr.fee||0)/100;c.gst=+pr.gst_pct||0;
  c.acc.maxHours=+pr.max_hours||2;c.acc.storageRate=(+pr.storage_per_gb||0)/100;c.service.on=pr.service_on!==false;c.service.until=null;
@@ -6087,7 +6087,12 @@ function mcsOverlay(c){const st=mcSt(),pr=st.prices||{};
 /* ---- actions ---- */
 function mcsDep(){const st=mcSt();if(!st.admin)return;const amt=+MCS2.dep.amt||0,ref=String(MCS2.dep.ref||'').trim();
  if(!(amt>=1))return toast('Enter the amount you paid');if(ref.replace(/[^A-Za-z0-9]/g,'').length<6)return toast('Enter the UPI reference (UTR) number from your payment app');
- if(MCS2.busy)return;MCS2.busy=true;BMT.mcDeposit(amt,ref).then(()=>{MCS2.dep={amt:'',ref:''};toast('Sent to BIOMOTOR for checking');render()},e=>toast('Not sent: '+bmErr(e))).finally(()=>{MCS2.busy=false})}
+ if(MCS2.busy)return;MCS2.busy=true;mcsDepMsg('');BMT.mcDeposit(amt,ref).then(()=>{MCS2.dep={amt:'',ref:''};toast('Sent to BIOMOTOR for checking');render()},e=>{const m=mcsDepErrText(e);mcsDepMsg(m);toast(m)}).finally(()=>{MCS2.busy=false})}
+// a refused deposit: say why on the form itself (stays until the next change). A repeated UTR comes back from the server as 409 / 23505.
+function mcsDepErrText(e){const c=String(e&&e.code||''),st=+(e&&e.status)||0,m=bmErr(e);
+ if(c==='23505'||st===409||/already sent|already used|duplicate|conflict|\b409\b/i.test(m))return 'This UPI reference (UTR) was already used. Check the number from your payment app.';
+ return 'Not sent: '+m}
+function mcsDepMsg(t){MCS2.depErr=t||'';const el=document.getElementById('mcsDepErr');if(el){el.textContent=MCS2.depErr;el.style.display=MCS2.depErr?'':'none'}}
 function mcsDecide(id,ok){const d=(BMT.mc.pend||[]).find(x=>x.id===id);if(!d)return;
  if(ok){confirmBox(`Verify ${mcsINR(d.amount)} from ${d.academy||'this academy'} (UPI reference ${d.upi_ref})? Verify only after you see this payment in your bank account. It goes into the academy’s Motion Lab balance.`,()=>
   BMT.mcDecide(id,true,'').then(()=>{toast('Deposit verified');render()},e=>toast('Not verified: '+bmErr(e))));return}
@@ -6109,7 +6114,8 @@ function mcsWalletCard(st){const bal=+st.balance||0,low=!!st.low,col=bal<=0?'var
  <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><b>Add a deposit</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Pay by UPI, then send the amount and the UPI reference (UTR). BIOMOTOR checks the payment and adds it to the balance.</p>
  <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><img src="${UPI_QR}" alt="UPI QR code" style="width:140px;height:140px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">
  <div style="flex:1;min-width:240px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:monospace;background:var(--card2);padding:8px 12px;border-radius:8px">${UPI_ID}</span><button class="btn sm" onclick="copyText('${UPI_ID}')">Copy UPI ID</button></div>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label>Amount paid (₹)</label><input id="mcsDepAmt" type="number" min="1" value="${esc(MCS2.dep.amt)}" oninput="MCS2.dep.amt=this.value"></div><div><label>UPI reference (UTR)</label><input id="mcsDepRef" value="${esc(MCS2.dep.ref)}" placeholder="12-digit UTR" oninput="MCS2.dep.ref=this.value"></div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label>Amount paid (₹)</label><input id="mcsDepAmt" type="number" min="1" value="${esc(MCS2.dep.amt)}" oninput="MCS2.dep.amt=this.value;mcsDepMsg('')"></div><div><label>UPI reference (UTR)</label><input id="mcsDepRef" value="${esc(MCS2.dep.ref)}" placeholder="12-digit UTR" oninput="MCS2.dep.ref=this.value;mcsDepMsg('')"></div></div>
+ <div id="mcsDepErr" role="alert" style="${MCS2.depErr?'':'display:none;'}margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(229,50,45,.1);color:var(--bad,#e5322d);font-size:13px">${esc(MCS2.depErr||'')}</div>
  <button class="btn pri" style="margin-top:10px" onclick="mcsDep()">Send to BIOMOTOR for checking</button></div></div></div>
  ${D.length?`<div style="margin-top:14px"><b>Deposits</b><div class="tbl" style="overflow:auto;margin-top:6px"><table><tr><th>Sent</th><th>Amount</th><th>UPI reference</th><th>Sent by</th><th>Status</th></tr>${D.map(d=>`<tr><td>${mcsDate(d.requested_at)}</td><td>${mcsINR(d.amount)}</td><td>${esc(d.upi_ref)}</td><td>${esc(d.requested_by||'')}</td><td>${pst[d.status]||esc(d.status)}${d.status==='rejected'&&d.note?'<div class="muted" style="font-size:12px">'+esc(d.note)+'</div>':''}${d.copied?'<div class="muted" style="font-size:12px">Copied from the old app</div>':''}</td></tr>`).join('')}</table></div></div>`:''}
  <div style="margin-top:14px"><b>History</b>${L.length?`<div class="tbl" style="overflow:auto;margin-top:6px;max-height:420px"><table><tr><th>Date</th><th>What</th><th>Who</th><th style="text-align:right">Amount</th></tr>${L.map(l=>`<tr><td>${mcsDate(l.at)}</td><td>${esc(mcsKind(l.kind))}${l.note&&l.kind==='adjust'?' · '+esc(l.note):''}${l.detail&&l.detail.hours?' · '+(+l.detail.hours).toFixed(2)+' h':''}</td><td>${esc(l.name||'')}</td><td style="text-align:right;color:${+l.amount<0?'var(--bad,#e5322d)':'var(--ok,#18a957)'}">${+l.amount>0?'+':''}${mcsINR(l.amount)}</td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:4px 0 0">Nothing yet.</p>'}</div></div>`}
@@ -8934,7 +8940,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v199-2026-12-13';
+const BM_APP_VER='biomotor-v200-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;

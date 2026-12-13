@@ -717,7 +717,7 @@ const MSG={ready:null,data:null,ver:'',timer:null,seen:null,busy:null,org:null,u
 BMT.msg=MSG;
 BMT.msgOn=()=>!!(BMT.org&&MSG.data&&MSG.org===BMT.org&&typeof CME!=='undefined'&&CME&&MSG.uid===CME.id&&!BMT.stopped);
 const mParse=d=>{if(typeof d==='string'&&/^[\[{]/.test(d.trim())){try{return JSON.parse(d)}catch(e){}}return d};
-async function mrpc(f,a){const {data,error}=await SB.rpc(f,a||{});if(error)throw new Error(error.message||error.code||'error');return mParse(data)}
+async function mrpc(f,a){const r=await SB.rpc(f,a||{});const {data,error}=r;if(error){const e=new Error(error.message||error.code||'error');e.code=error.code||'';e.status=r.status||error.status||0;throw e}return mParse(data)}
 BMT.msgReset=()=>{try{BMT.commReset()}catch(e){}try{BMT.mcReset()}catch(e){}clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
 BMT.msgLoad=async function(){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
  if(MSG.ready===null||MSG.org!==BMT.org){const org=BMT.org;MSG.ready=await Promise.resolve(SB.rpc('msgs_ready',{})).then(({data,error})=>!error&&data===true,()=>false);MSG.org=org}
