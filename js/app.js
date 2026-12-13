@@ -320,9 +320,37 @@ function commInit(){
 commInit();
 const C=()=>{if(!db.comms||!db.comms.prefs||!db.comms.threads)commInit();return db.comms};
 let cTab='inbox',cThread=null;
-function directory(){return [...db.users.filter(u=>u.name!==db.profile.name).map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:u.email||'',phone:u.phone||'',team:''})),
+/* Stage 4 step 3 (51, v195): in table mode messages are kept by the server (BMT.msg, in memory only, never in the device copy).
+   Athletes and parents see a smaller hub: staff only in the directory, six tabs, direct messages only. */
+const MSRV=()=>{try{return typeof BMT!=='undefined'&&!!BMT.msgOn&&BMT.msgOn()}catch(e){return false}};
+const cMe=()=>{try{return authUser()}catch(e){return null}};
+const cPortal=()=>{const a=cMe();return !!(a&&typeof portalUser==='function'&&portalUser(a))};
+const cBroad=()=>{const a=cMe();return !(a&&typeof roUser==='function'&&roUser(a))};   // group chats, announcements, templates, scheduling, delivery: not for athletes, parents or Viewers
+const P_TABS=['inbox','direct','announcements','notifications','archived','preferences'];
+const cStaffRole=r=>!!r&&!['Athlete','Parent'].includes(r);
+const cSave=()=>{if(!cPortal())save()};   // athletes and parents: read marks and settings stay in this page only
+const ROK=()=>MSRV()?' data-ro-ok':'';   // read-only logins (athlete, parent, Viewer) may still write messages when the server keeps them
+const cMeId=()=>{const a=cMe();return a&&a.id?a.id:''};
+function TH(){if(!MSRV())return C().threads;const me=cMeId();
+ return BMT.msg.data.threads.map(t=>{const lr=new Date(t.last_read_at||0),ms=t.members||[];
+  return {id:t.id,type:t.kind==='group'?'group':'direct',name:t.title||'',srv:true,guardian:t.reason==='guardian',
+   members:ms.filter(m=>m.user_id!==me&&m.reason==='member').map(m=>'u:'+m.user_id),
+   parents:ms.filter(m=>m.reason==='guardian').map(m=>m.name),
+   messages:(t.messages||[]).map(m=>({id:m.id,from:m.sender===me?'me':'u:'+m.sender,body:m.body,date:m.at,read:m.sender===me||new Date(m.at)<=lr})),
+   archived:!!t.archived}})}
+function annLabel(x){x=String(x||'');if(x==='all')return 'Everyone';if(x==='athletes')return 'All athletes';if(x==='staff')return 'All staff';
+ if(x.startsWith('team:')){const id=BMT.teamApp(x.slice(5));const t=id&&byId('teams',id);return t?nameOf(t):'One team'}return x}
+function ANN(){if(!MSRV())return C().announcements;const me=cMeId();
+ return BMT.msg.data.announcements.map(a=>({id:a.id,srv:true,mine:a.by===me,subject:a.subject,body:a.body,toLabel:annLabel(a.audience),date:a.at,by:a.by_name||''}))}
+function msgRec(k){if(!MSRV()||!String(k).startsWith('u:'))return null;const id=String(k).slice(2);
+ for(const t of BMT.msg.data.threads)for(const m of (t.members||[]))if(m.user_id===id)return {key:k,name:m.name,role:m.role,email:'',phone:''};return null}
+function directory(){
+ if(cPortal()){const me=cMe(),my=me&&me.id;   // athletes and parents: only the coaches and staff of the academy (Owner included), never other athletes, parents or themself
+  return db.users.filter(u=>cStaffRole(u.role)&&!['Inactive','Disabled','Removed','Archived'].includes(u.status)&&u.id!==my&&(!u.authId||u.authId!==my)&&u.name!==db.profile.name)
+   .map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:'',phone:'',team:''}))}
+ return [...db.users.filter(u=>u.name!==db.profile.name).map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:u.email||'',phone:u.phone||'',team:''})),
  ...db.athletes.filter(a=>a.status!=='Inactive').map(a=>({key:'a:'+a.id,name:a.name,role:'Athlete',email:a.email||'',phone:a.phone||'',team:a.team}))]}
-const rec=k=>directory().find(d=>d.key===k)||{key:k,name:'(removed)',role:'',email:'',phone:''};
+const rec=k=>directory().find(d=>d.key===k)||msgRec(k)||{key:k,name:'(removed)',role:'',email:'',phone:''};
 function expand(keys){const d=directory(),o=new Set();(keys||[]).forEach(k=>{
  if(k==='all')d.forEach(x=>o.add(x.key));else if(k==='all:athletes')d.filter(x=>x.role==='Athlete').forEach(x=>o.add(x.key));
  else if(k==='all:staff')d.filter(x=>x.role!=='Athlete').forEach(x=>o.add(x.key));else if(k.startsWith('team:')){const tm=tMembers(byId('teams',k.slice(5)));d.filter(x=>x.key.startsWith('a:')&&tm.includes(x.key.slice(2))).forEach(x=>o.add(x.key));const t=byId('teams',k.slice(5));if(t&&t.lead&&d.some(x=>x.key==='u:'+t.lead))o.add('u:'+t.lead)}else o.add(k)});return [...o]}
@@ -330,10 +358,36 @@ function toLabel(keys){return (keys||[]).map(k=>k==='all'?'Everyone':k==='all:at
 const fillT=(t,r)=>String(t||'').replaceAll('{name}',r?r.name.split(' ')[0]:'there').replaceAll('{org}',db.org.name).replaceAll('{date}',fmtDate(today()));
 const ago=d=>{const s=(Date.now()-new Date(d))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
 function notify(text,tab){C().notifications.unshift({id:uid('no'),text,tab,date:new Date().toISOString(),read:false})}
-const unreadMsgs=()=>C().threads.filter(t=>!t.archived).reduce((n,t)=>n+t.messages.filter(m=>m.from!=='me'&&!m.read).length,0);
+const unreadMsgs=()=>TH().filter(t=>!t.archived).reduce((n,t)=>n+t.messages.filter(m=>m.from!=='me'&&!m.read).length,0);
 const unreadNotes=()=>C().notifications.filter(n=>!n.read).length;
 const phoneWa=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d};
-function sendItem(d){
+function delivFor(d,rs,body){if(!cBroad())return;const now=new Date().toISOString();rs.forEach(k=>{const r=rec(k);
+  if(d.ch&&d.ch.email)C().delivery.unshift({id:uid('dl'),channel:'Email',to:k,name:r.name,addr:r.email,subject:fillT(d.subject,r),body:fillT(body,r),status:r.email?'Queued':'No email',date:now});
+  if(d.ch&&d.ch.whatsapp)C().delivery.unshift({id:uid('dl'),channel:'WhatsApp',to:k,name:r.name,addr:r.phone,subject:fillT(d.subject,r),body:fillT(body,r),status:r.phone?'Ready':'No phone',date:now})})}
+// table mode with 51: every message goes through the server, which checks who may message whom
+async function sendSrv(d){sendSrv.note='';
+ const p=C().prefs;const sig=cBroad()&&p.signature?'\n\n'+p.signature:'';const body=d.body+sig;const subj=d.subject?'**'+d.subject+'**\n':'';
+ // a person: their login; an athlete card: the athlete (the server finds the athlete's own login)
+ const who=k=>k.startsWith('u:')?{u:k.slice(2)}:k.startsWith('a:')&&BMT.athUuid(k.slice(2))?{a:BMT.athUuid(k.slice(2))}:null;
+ let rs=expand(d.to);if(!cBroad())rs=rs.filter(k=>directory().some(x=>x.key===k));
+ const bad=[],errs=[];let n=0;
+ if(d.kind==='announcement'){if(!cBroad()){toast('Only coaches and staff can send announcements');return false}
+  const aud=[];(d.to||[]).forEach(k=>{if(k==='all')aud.push('all');else if(k==='all:athletes')aud.push('athletes');else if(k==='all:staff')aud.push('staff');else if(k.startsWith('team:')){const u=BMT.teamUuid(k.slice(5));if(u)aud.push('team:'+u)}});
+  if(!aud.length){toast('An announcement goes to everyone, all athletes, all staff or a team. Use a direct message for one person.');return false}
+  for(const a of [...new Set(aud)]){try{await BMT.msgAnnounce(a,d.subject||'',body);n++}catch(e){errs.push(e.message)}}}
+ else{if(!rs.length){toast('Choose at least one recipient');return false}
+  const ids=[];rs.forEach(k=>{const w=who(k);if(w)ids.push([k,w]);else bad.push(rec(k).name)});
+  const nl=e=>/no login yet/.test(String(e&&e.message||''));
+  if(d.kind==='group'&&cBroad()){if(ids.length){try{await BMT.msgGroup(d.groupName||d.subject||'Group',ids.filter(x=>x[1].u).map(x=>x[1].u),subj+body,ids.filter(x=>x[1].a).map(x=>x[1].a));n=ids.length}catch(e){errs.push(e.message)}}}
+  else for(const [k,w] of ids){try{if(w.u)await BMT.msgDirect(w.u,fillT(subj+body,rec(k)));else await BMT.msgDirectAthlete(w.a,fillT(subj+body,rec(k)));n++}
+   catch(e){if(nl(e))bad.push(rec(k).name);else errs.push((ids.length>1?rec(k).name+': ':'')+e.message)}}}
+ delivFor(d,rs,body);const now=new Date().toISOString();
+ if(cBroad()&&(n||rs.length))C().sent.unshift({id:uid('se'),kind:d.kind,toLabel:d.kind==='group'?(d.groupName||'Group')+' ('+rs.length+')':toLabel(d.to),subject:d.subject,body,date:now,count:n});
+ await BMT.msgLoad().catch(()=>{});
+ const notes=[];if(bad.length)notes.push('No login yet, so not sent in the app: '+bad.join(', '));if(errs.length)notes.push('Not sent: '+errs.join('; '));sendSrv.note=notes.join(' · ');
+ if(!n&&!(cBroad()&&d.ch&&(d.ch.email||d.ch.whatsapp)&&rs.length)){toast(sendSrv.note||'Not sent');return false}
+ return true}
+function sendItem(d){if(MSRV())return sendSrv(d);
  const p=C().prefs;const rs=expand(d.to);if(!rs.length&&d.kind!=='announcement'){toast('Choose at least one recipient');return false}
  const body=d.body+(p.signature?'\n\n'+p.signature:'');const now=new Date().toISOString();
  const msg=r=>({id:uid('ms'),from:'me',body:fillT((d.subject?'**'+d.subject+'**\n':'')+body,r),date:now,read:true});
@@ -346,48 +400,52 @@ function sendItem(d){
   if(d.ch&&d.ch.whatsapp)C().delivery.unshift({id:uid('dl'),channel:'WhatsApp',to:k,name:r.name,addr:r.phone,subject:fillT(d.subject,r),body:fillT(body,r),status:r.phone?'Ready':'No phone',date:now})});
  if(p.notifyOnSend)notify(`${d.kind==='announcement'?'Announcement':'Message'} “${d.subject||'(no subject)'}” sent to ${rs.length} recipient(s)`,'sent');
  return true}
-function processScheduled(){const now=new Date();let n=0;C().scheduled=C().scheduled.filter(s=>{if(new Date(s.at)<=now){sendItem(s);notify(`Scheduled message “${s.subject}” was sent`,'sent');n++;return false}return true});if(n){save();if(cur()==='communication')render()}}
+function processScheduled(){if(!cBroad())return;const now=new Date();let n=0;C().scheduled=C().scheduled.filter(s=>{if(new Date(s.at)<=now){Promise.resolve(sendItem(s)).then(()=>{if(MSRV()){save();if(cur()==='communication')render()}});notify(`Scheduled message “${s.subject}” was sent`,'sent');n++;return false}return true});if(n){save();if(cur()==='communication')render()}}
 setInterval(processScheduled,30000);
 
 /* compose */
 function openCompose(pre={}){
  const p=C().prefs;const d=Object.assign({kind:'direct',to:[],subject:'',body:'',groupName:'',at:'',ch:{email:p.email,whatsapp:p.whatsapp}},pre);
- const dir=directory();const teams=db.teams;
+ const dir=directory();const teams=cBroad()?db.teams:[];const BR=cBroad();if(!BR){d.kind='direct';d.to=d.to.filter(k=>dir.some(x=>x.key===k))}
  const opt=(v,l,sub)=>`<label class="rcp" data-s="${esc((l+' '+(sub||'')).toLowerCase())}"><input type="checkbox" name="to" value="${v}" ${d.to.includes(v)?'checked':''}> <span>${esc(l)} <span class="muted" style="font-size:12px">${esc(sub||'')}</span></span></label>`;
  modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${d.id?'Edit message':'New message'}</h3><button class="btn sm ghost" onclick="closeModal()">✕</button></div>
- <form id="cf" class="form" style="margin-top:12px">
- <div><label>Type</label><select name="kind" onchange="document.getElementById('gname').style.display=this.value==='group'?'':'none'">${[['direct','Direct message'],['group','Group chat'],['announcement','Announcement (broadcast)']].map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></div>
+ <form id="cf" class="form" style="margin-top:12px"${ROK()}>
+ <div><label>Type</label><select name="kind" onchange="document.getElementById('gname').style.display=this.value==='group'?'':'none'">${(BR?[['direct','Direct message'],['group','Group chat'],['announcement','Announcement (broadcast)']]:[['direct','Direct message']]).map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></div>
  <div id="gname" style="${d.kind==='group'?'':'display:none'}"><label>Group name</label><input name="groupName" value="${esc(d.groupName)}" placeholder="e.g. U-19 Bowlers"></div>
  <div class="full"><label>To</label><input placeholder="Search people…" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.rcp').forEach(e=>e.style.display=e.dataset.s.includes(q)?'':'none')">
- <div class="rbox">${opt('all','Everyone','('+dir.length+')')}${opt('all:athletes','All athletes')}${opt('all:staff','All coaches & staff')}${teams.map(t=>opt('team:'+t.id,t.name,'team')).join('')}
- <hr style="border:0;border-top:1px solid var(--line)">${dir.map(x=>opt(x.key,x.name,x.role+(x.email?' · '+x.email:''))).join('')||'<p class="muted">Add athletes or coaches first.</p>'}</div></div>
- <div class="full"><label>Template</label><select onchange="useTpl(this.value)"><option value="">— none —</option>${C().templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+ <div class="rbox">${BR?`${opt('all','Everyone','('+dir.length+')')}${opt('all:athletes','All athletes')}${opt('all:staff','All coaches & staff')}${teams.map(t=>opt('team:'+t.id,t.name,'team')).join('')}
+ <hr style="border:0;border-top:1px solid var(--line)">`:''}${dir.map(x=>opt(x.key,x.name,x.role+(x.email?' · '+x.email:''))).join('')||`<p class="muted">${BR?'Add athletes or coaches first.':'No coaches or staff to message yet.'}</p>`}</div></div>
+ ${BR?`<div class="full"><label>Template</label><select onchange="useTpl(this.value)"><option value="">— none —</option>${C().templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>`:''}
  <div class="full"><label>Subject</label><input name="subject" value="${esc(d.subject)}"></div>
- <div class="full"><label>Message — use {name}, {org}, {date} for personalisation</label><textarea name="body" style="min-height:140px">${esc(d.body)}</textarea></div>
- <div class="full row"><span class="muted" style="font-size:13px">Also deliver by:</span><label class="row" style="gap:6px"><input type="checkbox" name="email" style="width:auto" ${d.ch.email?'checked':''}> Email</label><label class="row" style="gap:6px"><input type="checkbox" name="whatsapp" style="width:auto" ${d.ch.whatsapp?'checked':''}> WhatsApp</label></div>
- <div class="full"><label>Schedule for later (optional)</label><input type="datetime-local" name="at" value="${esc(d.at)}"></div>
- <div class="full row" style="justify-content:flex-end"><button type="button" class="btn" id="draftBtn">Save draft</button><button class="btn pri">Send / Schedule</button></div></form>`);
+ <div class="full"><label>${BR?'Message — use {name}, {org}, {date} for personalisation':'Message'}</label><textarea name="body" style="min-height:140px">${esc(d.body)}</textarea></div>
+ ${BR?`<div class="full row"><span class="muted" style="font-size:13px">Also deliver by:</span><label class="row" style="gap:6px"><input type="checkbox" name="email" style="width:auto" ${d.ch.email?'checked':''}> Email</label><label class="row" style="gap:6px"><input type="checkbox" name="whatsapp" style="width:auto" ${d.ch.whatsapp?'checked':''}> WhatsApp</label></div>
+ <div class="full"><label>Schedule for later (optional)</label><input type="datetime-local" name="at" value="${esc(d.at)}"></div>`:''}
+ ${MSRV()?`<p class="full muted" style="font-size:12px;margin:0">Saved for your academy. Parents of athletes under 18 see every conversation with their child.</p>`:''}
+ <div class="full row" style="justify-content:flex-end">${BR?'<button type="button" class="btn" id="draftBtn">Save draft</button>':''}<button class="btn pri">${BR?'Send / Schedule':'Send'}</button></div></form>`);
  const f=document.getElementById('cf');
- const gather=()=>{const fd=new FormData(f);return {id:d.id,kind:fd.get('kind'),to:fd.getAll('to'),groupName:fd.get('groupName')||'',subject:fd.get('subject'),body:fd.get('body'),at:fd.get('at'),ch:{email:!!fd.get('email'),whatsapp:!!fd.get('whatsapp')}}};
+ const gather=()=>{const fd=new FormData(f);return {id:d.id,kind:BR?fd.get('kind'):'direct',to:fd.getAll('to'),groupName:fd.get('groupName')||'',subject:fd.get('subject')||'',body:fd.get('body'),at:BR?fd.get('at')||'':'',ch:{email:BR&&!!fd.get('email'),whatsapp:BR&&!!fd.get('whatsapp')}}};
  const dropOld=()=>{if(d.id){C().drafts=C().drafts.filter(x=>x.id!==d.id);C().scheduled=C().scheduled.filter(x=>x.id!==d.id)}};
- document.getElementById('draftBtn').onclick=()=>{const g=gather();dropOld();g.id=uid('dr');g.date=new Date().toISOString();C().drafts.unshift(g);save();closeModal();cTab='drafts';render();toast('Draft saved')};
+ if(document.getElementById('draftBtn'))document.getElementById('draftBtn').onclick=()=>{const g=gather();dropOld();g.id=uid('dr');g.date=new Date().toISOString();C().drafts.unshift(g);save();closeModal();cTab='drafts';render();toast('Draft saved')};
  f.onsubmit=e=>{e.preventDefault();const g=gather();if(!g.body.trim()){toast('Write a message');return}
   if(g.at&&new Date(g.at)>new Date()){if(!expand(g.to).length&&g.kind!=='announcement'){toast('Choose recipients');return}dropOld();g.id=uid('sc');C().scheduled.push(g);notify(`“${g.subject||'Message'}” scheduled for ${new Date(g.at).toLocaleString('en-IN')}`,'scheduled');save();closeModal();cTab='scheduled';render();toast('Scheduled');return}
-  if(sendItem(g)){dropOld();save();closeModal();cTab=g.kind==='announcement'?'announcements':g.kind==='group'?'groups':'direct';cThread=null;if(cur()!=='communication')go('communication');else render();toast('Sent')}};
+  const btn=f.querySelector('button.pri');if(btn){if(btn.disabled)return;btn.disabled=true}
+  Promise.resolve(sendItem(g)).then(ok=>{if(btn)btn.disabled=false;if(!ok)return;dropOld();cSave();closeModal();cTab=g.kind==='announcement'?'announcements':g.kind==='group'?'groups':'direct';cThread=null;if(cur()!=='communication')go('communication');else render();toast(sendSrv.note||'Sent')},e=>{if(btn)btn.disabled=false;toast('Not sent: '+(e&&e.message||e))})};
 }
 function useTpl(id){const t=C().templates.find(x=>x.id===id);if(!t)return;const f=document.getElementById('cf');f.subject.value=t.subject;f.body.value=t.body}
 
 /* thread */
-function threadTitle(t){return t.type==='group'?t.name:rec(t.members[0]).name}
-function threadView(id){const t=C().threads.find(x=>x.id===id);if(!t){cThread=null;return ''}
- t.messages.forEach(m=>m.read=true);save();
+function threadTitle(t){return t.type==='group'?t.name:t.members.length?t.members.map(k=>rec(k).name).join(' & '):'(conversation)'}
+function threadView(id){const t=TH().find(x=>x.id===id);if(!t){cThread=null;return ''}
+ const SRV=!!t.srv,LOG=!SRV&&!cPortal();
+ if(SRV){if(t.messages.some(m=>!m.read))BMT.msgRead(t.id)}else{t.messages.forEach(m=>m.read=true);cSave()}
  return `<div class="card"><div class="row" style="justify-content:space-between"><div><button class="btn sm ghost" onclick="cThread=null;render()">‹ Back</button> <b style="font-size:18px">${esc(threadTitle(t))}</b>
- <div class="muted" style="font-size:13px">${t.type==='group'?t.members.length+' members: '+esc(t.members.map(k=>rec(k).name).join(', ')):esc(rec(t.members[0]).role+' '+(rec(t.members[0]).email||''))}</div></div>
- <div class="row"><button class="btn sm" onclick="archiveThread('${t.id}',${!t.archived})">${t.archived?'Unarchive':'Archive'}</button><button class="btn sm ghost danger" onclick="confirmBox('Delete this conversation?',()=>{db.comms.threads=db.comms.threads.filter(x=>x.id!=='${t.id}');cThread=null;save();render()})">Delete</button></div></div>
+ <div class="muted" style="font-size:13px">${t.type==='group'?t.members.length+' members: '+esc(t.members.map(k=>rec(k).name).join(', ')):t.members.length===1?esc(rec(t.members[0]).role+' '+(rec(t.members[0]).email||'')):esc(t.members.map(k=>rec(k).role).join(' & '))}</div>${t.parents&&t.parents.length?`<div class="muted" style="font-size:12px">${t.guardian?'You see this conversation as a parent.':'Parents who also see this conversation: '+esc(t.parents.join(', '))}</div>`:''}</div>
+ <div class="row"><button class="btn sm"${ROK()} onclick="archiveThread('${t.id}',${!t.archived})">${t.archived?'Unarchive':'Archive'}</button>${LOG?`<button class="btn sm ghost danger" onclick="confirmBox('Delete this conversation?',()=>{db.comms.threads=db.comms.threads.filter(x=>x.id!=='${t.id}');cThread=null;save();render()})">Delete</button>`:''}</div></div>
  <div class="chat">${t.messages.map(m=>`<div class="bub ${m.from==='me'?'me':''}"><div class="muted" style="font-size:11px">${m.from==='me'?esc(db.profile.name):esc(rec(m.from).name)} · ${ago(m.date)}</div><div style="white-space:pre-wrap">${esc(m.body).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}</div></div>`).join('')}</div>
- <form id="rf" class="row" style="flex-wrap:nowrap;margin-top:12px"><select name="from" style="width:150px" title="Post as">${['me',...t.members].map(k=>`<option value="${k}">${k==='me'?'Me':'Reply from '+esc(rec(k).name)}</option>`).join('')}</select><input name="body" placeholder="Type a message…" autocomplete="off"><button class="btn pri">Send</button></form>
- <p class="muted" style="font-size:12px">“Reply from” lets you log replies received on phone/WhatsApp. Live two-way chat needs the production backend.</p></div>`}
-function archiveThread(id,v){const t=C().threads.find(x=>x.id===id);t.archived=v;save();cThread=null;render();toast(v?'Archived':'Restored')}
+ <form id="rf" class="row" style="flex-wrap:nowrap;margin-top:12px"${ROK()}>${LOG?`<select name="from" style="width:150px" title="Post as">${['me',...t.members].map(k=>`<option value="${k}">${k==='me'?'Me':'Reply from '+esc(rec(k).name)}</option>`).join('')}</select>`:''}<input name="body" placeholder="Type a message…" autocomplete="off"><button class="btn pri">Send</button></form>
+ <p class="muted" style="font-size:12px">${SRV?'Saved for your academy: everyone in this conversation sees it on their own login.':LOG?'“Reply from” lets you log replies received on phone/WhatsApp. Live two-way chat needs the production backend.':'Messages are kept on this device only for now.'}</p></div>`}
+function archiveThread(id,v){if(MSRV()){BMT.msgArchive(id,v).then(()=>{cThread=null;render();toast(v?'Archived':'Restored')},e=>toast('Not changed: '+e.message));return}
+ const t=C().threads.find(x=>x.id===id);if(!t)return;t.archived=v;cSave();cThread=null;render();toast(v?'Archived':'Restored')}
 function threadList(list,empty){list=[...list].sort((a,b)=>String((b.messages.at(-1)||{}).date).localeCompare(String((a.messages.at(-1)||{}).date)));
  return list.length?list.map(t=>{const l=t.messages.at(-1)||{};const u=t.messages.filter(m=>m.from!=='me'&&!m.read).length;
  return `<div class="item" style="cursor:pointer" onclick="cThread='${t.id}';render()"><div style="min-width:0"><b>${t.type==='group'?'👥 ':''}${esc(threadTitle(t))}</b>${u?` <span class="pill p-warn">${u} new</span>`:''}<div class="muted" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw">${esc(String(l.body||'').replace(/\*\*/g,''))}</div></div><span class="muted" style="font-size:12px;white-space:nowrap">${l.date?ago(l.date):''}</span></div>`}).join(''):`<p class="muted">${empty}</p>`}
@@ -400,44 +458,64 @@ function delivLink(x){const s=encodeURIComponent(x.subject),b=encodeURIComponent
 function markDel(id){const x=C().delivery.find(d=>d.id===id);if(x){x.status='Sent';save();setTimeout(render,300)}}
 P.communication=()=>{
  processScheduled();const c=C();const queued=c.delivery.filter(d=>d.status==='Queued'||d.status==='Ready').length;
- const live=c.threads.filter(t=>!t.archived);
- const stats=[['Unread',unreadMsgs(),'Needs attention','inbox'],['Directory',directory().length,'Active recipients','directory'],['Conversations',live.length,'Recent threads','inbox'],['Announcements',c.announcements.length,'Org broadcasts','announcements'],['Queued delivery',queued,'Awaiting delivery','delivery']];
- const TABS=[['inbox','Inbox'],['direct','Direct'],['groups','Groups'],['announcements','Announcements'],['sent','Sent'],['drafts','Drafts'],['scheduled','Scheduled'],['archived','Archived'],['notifications','Notifications'],['templates','Templates'],['delivery','Delivery'],['directory','Directory'],['preferences','Preferences']];
+ const BR=cBroad(),PT=cPortal(),SRV=MSRV(),ADM=SRV&&isAdmin(cMe());const ths=TH(),ann=ANN();
+ const live=ths.filter(t=>!t.archived);
+ let stats=[['Unread',unreadMsgs(),'Needs attention','inbox'],['Directory',directory().length,'Active recipients','directory'],['Conversations',live.length,'Recent threads','inbox'],['Announcements',ann.length,'Org broadcasts','announcements'],['Queued delivery',queued,'Awaiting delivery','delivery']];
+ let TABS=[['inbox','Inbox'],['direct','Direct'],['groups','Groups'],['announcements','Announcements'],['sent','Sent'],['drafts','Drafts'],['scheduled','Scheduled'],['archived','Archived'],['notifications','Notifications'],['templates','Templates'],['delivery','Delivery'],['directory','Directory'],['preferences','Preferences']];
+ if(PT){TABS=P_TABS.map(k=>TABS.find(x=>x[0]===k));stats=stats.filter(x=>['inbox','announcements'].includes(x[3]))}   // athletes and parents: their own inbox only
+ else if(!BR){TABS=TABS.filter(x=>!['groups','drafts','scheduled','templates','delivery','sent'].includes(x[0]));stats=stats.filter(x=>x[3]!=='delivery')}   // Viewer: direct messages only
+ if(ADM)TABS.push(['review','Review']);
+ if(!TABS.some(x=>x[0]===cTab))cTab='inbox';
  const cnt={inbox:unreadMsgs(),drafts:c.drafts.length,scheduled:c.scheduled.length,notifications:unreadNotes(),delivery:queued};
  let body='';
  if(cThread)body=threadView(cThread);
  if(!body){cThread=null;const t=cTab;
- if(t==='inbox')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Inbox</h3><button class="btn pri sm" onclick="openCompose()">+ New message</button></div>${threadList(live,'No conversations yet. Start one with “New message” or from the Directory.')}</div>`;
- if(t==='direct')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Direct messages</h3><button class="btn pri sm" onclick="openCompose({kind:'direct'})">+ Direct message</button></div>${threadList(live.filter(x=>x.type==='direct'),'No direct messages yet.')}</div>`;
+ if(t==='inbox')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Inbox</h3><button class="btn pri sm"${ROK()} onclick="openCompose()">+ New message</button></div>${threadList(live,PT?'No conversations yet. Start one with “New message” to write to your coach or the academy staff.':'No conversations yet. Start one with “New message” or from the Directory.')}</div>`;
+ if(t==='direct')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Direct messages</h3><button class="btn pri sm"${ROK()} onclick="openCompose({kind:'direct'})">+ Direct message</button></div>${threadList(live.filter(x=>x.type==='direct'),'No direct messages yet.')}</div>`;
  if(t==='groups')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Group chats</h3><button class="btn pri sm" onclick="openCompose({kind:'group'})">+ New group</button></div>${threadList(live.filter(x=>x.type==='group'),'No groups yet. Create one for a team, batch or coaching staff.')}</div>`;
- if(t==='announcements')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Announcements</h3><button class="btn pri sm" onclick="openCompose({kind:'announcement',to:['all']})">+ Announcement</button></div>${c.announcements.length?c.announcements.map(a=>`<div class="feed"><div class="row" style="justify-content:space-between"><b>📢 ${esc(a.subject||'(no subject)')}</b><span class="muted" style="font-size:12px">${ago(a.date)}</span></div><div class="muted" style="font-size:13px">To: ${esc(a.toLabel)}${a.count?' · '+a.count+' recipients':''}</div><p style="white-space:pre-wrap">${esc(a.body)}</p><div class="row"><button class="btn sm" onclick="copyText(${esc(Shubham.stringify((a.subject?a.subject+'\n\n':'')+a.body))})">Copy for WhatsApp</button><button class="btn sm" onclick="openCompose({kind:'announcement',to:${esc(Shubham.stringify(a.to||['all']))},subject:${esc(Shubham.stringify(a.subject||''))},body:${esc(Shubham.stringify(a.body))}})">Resend</button><button class="btn sm ghost danger" onclick="db.comms.announcements=db.comms.announcements.filter(x=>x.id!=='${a.id}');save();render()">Delete</button></div></div>`).join(''):'<p class="muted">No announcements yet.</p>'}</div>`;
+ if(t==='announcements')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Announcements</h3>${BR?`<button class="btn pri sm" onclick="openCompose({kind:'announcement',to:['all']})">+ Announcement</button>`:''}</div>${ann.length?ann.map(a=>`<div class="feed"><div class="row" style="justify-content:space-between"><b>📢 ${esc(a.subject||'(no subject)')}</b><span class="muted" style="font-size:12px">${ago(a.date)}</span></div><div class="muted" style="font-size:13px">${a.by?'From: '+esc(a.by)+' · ':''}To: ${esc(a.toLabel)}${a.count?' · '+a.count+' recipients':''}</div><p style="white-space:pre-wrap">${esc(a.body)}</p>${BR?`<div class="row"><button class="btn sm" onclick="copyText(${esc(Shubham.stringify((a.subject?a.subject+'\n\n':'')+a.body))})">Copy for WhatsApp</button>${a.srv?'':`<button class="btn sm" onclick="openCompose({kind:'announcement',to:${esc(Shubham.stringify(a.to||['all']))},subject:${esc(Shubham.stringify(a.subject||''))},body:${esc(Shubham.stringify(a.body))}})">Resend</button>`}${!a.srv||a.mine||isAdmin(cMe())?`<button class="btn sm ghost danger" onclick="annDelete('${a.id}')">Delete</button>`:''}</div>`:''}</div>`).join(''):'<p class="muted">No announcements yet.</p>'}</div>`;
  if(t==='sent')body=`<div class="card"><h3 style="margin-top:0">Sent</h3>${c.sent.length?`<div class="tbl"><table><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>#</th></tr>${c.sent.map(s=>`<tr><td>${ago(s.date)}</td><td>${esc(s.kind)}</td><td>${esc(s.toLabel)}</td><td>${esc(s.subject||'—')}</td><td>${s.count}</td></tr>`).join('')}</table></div>`:'<p class="muted">Nothing sent yet.</p>'}</div>`;
  if(t==='drafts')body=`<div class="card"><h3 style="margin-top:0">Drafts</h3>${c.drafts.length?c.drafts.map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b><div class="muted" style="font-size:13px">${esc(d.kind)} · To: ${esc(toLabel(d.to))} · ${ago(d.date)}</div></div><div class="row"><button class="btn sm pri" onclick='openCompose(${esc(Shubham.stringify(d))})'>Edit / Send</button><button class="btn sm ghost danger" onclick="db.comms.drafts=db.comms.drafts.filter(x=>x.id!=='${d.id}');save();render()">✕</button></div></div>`).join(''):'<p class="muted">No drafts.</p>'}</div>`;
  if(t==='scheduled')body=`<div class="card"><h3 style="margin-top:0">Scheduled</h3><p class="muted" style="font-size:13px">Messages go out automatically at the set time while the app is open.</p>${c.scheduled.length?[...c.scheduled].sort((a,b)=>a.at.localeCompare(b.at)).map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b><div class="muted" style="font-size:13px">⏰ ${new Date(d.at).toLocaleString('en-IN')} · ${esc(d.kind)} · To: ${esc(toLabel(d.to))}</div></div><div class="row"><button class="btn sm" onclick="sendNow('${d.id}')">Send now</button><button class="btn sm" onclick='openCompose(${esc(Shubham.stringify(d))})'>Edit</button><button class="btn sm ghost danger" onclick="db.comms.scheduled=db.comms.scheduled.filter(x=>x.id!=='${d.id}');save();render()">Cancel</button></div></div>`).join(''):'<p class="muted">Nothing scheduled.</p>'}</div>`;
- if(t==='archived')body=`<div class="card"><h3 style="margin-top:0">Archived</h3>${threadList(c.threads.filter(x=>x.archived),'No archived conversations.')}</div>`;
- if(t==='notifications')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Notifications</h3><div class="row"><button class="btn sm" onclick="db.comms.notifications.forEach(n=>n.read=true);save();render()">Mark all read</button><button class="btn sm ghost danger" onclick="db.comms.notifications=[];save();render()">Clear</button></div></div>${c.notifications.length?c.notifications.map(n=>`<div class="item" style="cursor:pointer;${n.read?'opacity:.6':''}" onclick="readNote('${n.id}')"><span>${n.read?'':'🔵 '}${esc(n.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(n.date)}</span></div>`).join(''):'<p class="muted">No notifications.</p>'}</div>`;
+ if(t==='archived')body=`<div class="card"><h3 style="margin-top:0">Archived</h3>${threadList(ths.filter(x=>x.archived),'No archived conversations.')}</div>`;
+ if(t==='review')body=`<div class="card"><h3 style="margin-top:0">Review conversations</h3><p class="muted" style="font-size:13px">Every conversation of the academy: who is in it and when it last changed. Opening one to read it writes a line in the audit log (who opened it and when).</p><div id="msgReview"><p class="muted">Loading…</p></div></div>`;
+ if(t==='notifications')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Notifications</h3><div class="row"${ROK()}><button class="btn sm" onclick="db.comms.notifications.forEach(n=>n.read=true);cSave();render()">Mark all read</button><button class="btn sm ghost danger" onclick="db.comms.notifications=[];cSave();render()">Clear</button></div></div>${c.notifications.length?c.notifications.map(n=>`<div class="item" style="cursor:pointer;${n.read?'opacity:.6':''}" onclick="readNote('${n.id}')"><span>${n.read?'':'🔵 '}${esc(n.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(n.date)}</span></div>`).join(''):'<p class="muted">No notifications.</p>'}</div>`;
  if(t==='templates')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Templates</h3><button class="btn pri sm" onclick="tplForm()">+ Template</button></div>${c.templates.map(x=>`<div class="item"><div style="min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:13px">${esc(x.subject)}</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn sm pri" onclick='openCompose({kind:"announcement",to:["all"],subject:${esc(Shubham.stringify(x.subject))},body:${esc(Shubham.stringify(x.body))}})'>Use</button><button class="btn sm" onclick="tplForm('${x.id}')">Edit</button><button class="btn sm ghost danger" onclick="db.comms.templates=db.comms.templates.filter(t=>t.id!=='${x.id}');save();render()">✕</button></div></div>`).join('')}</div>`;
  if(t==='delivery')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Delivery</h3>${queued?`<button class="btn sm" onclick="db.comms.delivery.forEach(d=>{if(d.status==='Queued'||d.status==='Ready')d.status='Sent'});save();render()">Mark all sent</button>`:''}</div>
  <p class="muted" style="font-size:13px">Tap “Open email” / “Open WhatsApp” to send each personalised message from your phone. Automatic sending needs the production email server.</p>
  ${c.delivery.length?`<div class="tbl"><table><tr><th>Channel</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr>${c.delivery.map(x=>`<tr><td>${esc(x.channel)}</td><td>${esc(x.name)}<div class="muted" style="font-size:12px">${esc(x.addr||'—')}</div></td><td>${esc(x.subject||'—')}</td><td><span class="pill ${x.status==='Sent'?'p-ok':x.status.startsWith('No')?'p-bad':'p-warn'}">${esc(x.status)}</span></td><td style="white-space:nowrap">${x.status!=='Sent'?delivLink(x):''} <button class="btn sm ghost danger" onclick="db.comms.delivery=db.comms.delivery.filter(d=>d.id!=='${x.id}');save();render()">✕</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No deliveries yet. Tick Email or WhatsApp when sending a message.</p>'}</div>`;
  if(t==='directory'){const dir=directory();body=`<div class="card"><h3 style="margin:0">Directory</h3><div class="muted">Active organization recipients — coaches, staff and athletes.</div>
  ${dir.length?dir.map(x=>`<div class="item"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.role)}${x.email?' - '+esc(x.email):''}${x.phone?' · '+esc(x.phone):''}</div></div><button class="btn sm pri" onclick="openCompose({kind:'direct',to:['${x.key}']})">Message</button></div>`).join(''):'<p class="muted">Add athletes and coaches to see them here.</p>'}</div>`}
- if(t==='preferences'){const p=c.prefs;const tg=(k,l)=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${p[k]?'checked':''} onchange="db.comms.prefs['${k}']=this.checked;save()"></div>`;
+ if(t==='preferences'&&!BR){const p=c.prefs;body=`<div class="card"><h3 style="margin-top:0">Preferences</h3><div class="toggle"${ROK()}><span>In-app notifications</span><input type="checkbox" ${p.inapp?'checked':''} onchange="db.comms.prefs.inapp=this.checked;cSave()"></div>
+ <p class="muted" style="font-size:13px">${SRV?'New messages from your coach and the academy staff show in your Inbox and in Notifications.':'Your coach and the academy staff send you messages and announcements here.'}</p></div>`}
+ else if(t==='preferences'){const p=c.prefs;const tg=(k,l)=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${p[k]?'checked':''} onchange="db.comms.prefs['${k}']=this.checked;save()"></div>`;
  body=`<div class="card"><h3 style="margin-top:0">Preferences</h3>${tg('email','Tick “Email” by default when composing')}${tg('whatsapp','Tick “WhatsApp” by default when composing')}${tg('notifyOnSend','Create a notification when a message is sent')}${tg('inapp','In-app notifications')}
  <div class="form" style="margin-top:14px"><div><label>Quiet hours start</label><input type="time" value="${esc(p.quietStart)}" onchange="db.comms.prefs.quietStart=this.value;save()"></div><div><label>Quiet hours end</label><input type="time" value="${esc(p.quietEnd)}" onchange="db.comms.prefs.quietEnd=this.value;save()"></div>
  <div class="full"><label>Signature added to every message</label><textarea onchange="db.comms.prefs.signature=this.value;save();toast('Saved')" placeholder="— Coach Shubham, ${esc(db.org.name)}">${esc(p.signature)}</textarea></div></div></div>`}
  }
  return `<div class="card hero"><div class="eyebrow" style="color:var(--accent);letter-spacing:.25em">Enterprise communication</div><h1>Communication Hub</h1>
- <p class="muted" style="font-size:17px">Messages, announcements, notifications, preferences, templates and email/WhatsApp delivery activity.</p>
- <div class="row"><div class="item" style="display:inline-flex;cursor:pointer" onclick="cThread=null;cTab='notifications';render()"><div><b>${esc(db.org.name)}</b><div class="muted">${unreadNotes()} unread notifications</div></div></div><button class="btn pri" onclick="openCompose()">✉️ New message</button></div></div>
+ <p class="muted" style="font-size:17px">${PT?'Messages and announcements from your coach and the academy staff.':'Messages, announcements, notifications, preferences, templates and email/WhatsApp delivery activity.'}</p>
+ <div class="row"><div class="item" style="display:inline-flex;cursor:pointer" onclick="cThread=null;cTab='notifications';render()"><div><b>${esc(db.org.name)}</b><div class="muted">${unreadNotes()} unread notifications</div></div></div><button class="btn pri"${ROK()} onclick="openCompose()">✉️ New message</button></div></div>
  <div class="grid g3" style="margin-bottom:18px">${stats.map(s=>`<div class="card stat" style="margin:0" onclick="cThread=null;cTab='${s[3]}';render()"><div class="eyebrow">${s[0]}</div><div class="num">${s[1]}</div><div class="muted">${s[2]}</div></div>`).join('')}</div>
  <div class="tabs">${TABS.map(([k,l])=>`<button class="tab ${k===cTab&&!cThread?'on':''}" onclick="cThread=null;cTab='${k}';render()">${l}${cnt[k]?` <span class="tc">${cnt[k]}</span>`:''}</button>`).join('')}</div>${body}`;
 };
-function sendNow(id){const s=C().scheduled.find(x=>x.id===id);if(s&&sendItem(s)){C().scheduled=C().scheduled.filter(x=>x.id!==id);save();render();toast('Sent')}}
-function readNote(id){const n=C().notifications.find(x=>x.id===id);n.read=true;save();if(n.tab){cTab=n.tab}render()}
+function annDelete(id){if(!MSRV()){db.comms.announcements=db.comms.announcements.filter(x=>x.id!==id);save();render();return}
+ confirmBox('Delete this announcement for everyone?',()=>BMT.msgAnnDelete(id).then(()=>{render();toast('Deleted')},e=>toast('Not deleted: '+e.message)))}
+// Owner / Organization Admin: every conversation; reading one is logged on the server
+async function msgReviewLoad(){const el=document.getElementById('msgReview');if(!el||el.dataset.done)return;el.dataset.done=1;
+ try{const L=await BMT.msgAdminList();const who=t=>(t.members||[]).filter(m=>m.reason==='member').map(m=>m.name+' ('+m.role+')').join(', ');
+  el.innerHTML=L.length?L.map(t=>`<div class="item"><div style="min-width:0"><b>${t.kind==='group'?'👥 '+esc(t.title||'Group'):esc((t.members||[]).filter(m=>m.reason==='member').map(m=>m.name).join(' & '))}</b><div class="muted" style="font-size:13px">${esc(who(t))} · ${t.messages} message(s) · ${ago(t.last_at)}${(t.members||[]).some(m=>m.reason==='guardian')?' · parents: '+esc((t.members||[]).filter(m=>m.reason==='guardian').map(m=>m.name).join(', ')):''}</div></div><button class="btn sm" onclick="msgReviewOpen('${t.id}')">Open (logged)</button></div>`).join(''):'<p class="muted">No conversations yet.</p>'}
+ catch(e){el.innerHTML=`<p class="muted">Could not load the conversations: ${esc(e.message)}</p>`}}
+function msgReviewOpen(id){confirmBox('Opening this conversation writes a line in the audit log: who opened it and when. Open it?',()=>BMT.msgAdminRead(id).then(L=>{
+ modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Conversation (read only)</h3><button class="btn sm ghost" onclick="closeModal()">✕</button></div><p class="muted" style="font-size:12px">This opening is in the audit log.</p>
+ <div class="chat">${L.map(m=>`<div class="bub"><div class="muted" style="font-size:11px">${esc(m.name)} · ${ago(m.at)}</div><div style="white-space:pre-wrap">${esc(m.body).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}</div></div>`).join('')||'<p class="muted">No messages.</p>'}</div>`)},e=>toast('Could not open: '+e.message)))}
+function sendNow(id){const s=C().scheduled.find(x=>x.id===id);if(!s)return;Promise.resolve(sendItem(s)).then(ok=>{if(!ok)return;C().scheduled=C().scheduled.filter(x=>x.id!==id);save();render();toast(sendSrv.note||'Sent')})}
+function readNote(id){const n=C().notifications.find(x=>x.id===id);if(!n)return;n.read=true;cSave();if(n.tab&&(cBroad()||P_TABS.includes(n.tab))){cTab=n.tab}render()}
 function bindComm(){const f=document.getElementById('rf');if(!f)return;f.onsubmit=e=>{e.preventDefault();const fd=new FormData(f);const b=fd.get('body').trim();if(!b)return;
- const t=C().threads.find(x=>x.id===cThread);const from=fd.get('from');t.messages.push({id:uid('ms'),from,body:b,date:new Date().toISOString(),read:true});
- if(from!=='me')notify(`New reply from ${rec(from).name}`,'inbox');save();render();const nf=document.getElementById('rf');if(nf){nf.from.value=from;nf.body.focus()}}}
+ if(MSRV()){const id=cThread,bt=f.querySelector('button');if(bt.disabled)return;bt.disabled=true;
+  BMT.msgPost(id,b).then(()=>{render();const nf=document.getElementById('rf');const ib=nf&&nf.querySelector('[name=body]');if(ib)ib.focus()},er=>{bt.disabled=false;toast('Not sent: '+er.message)});return}
+ const t=C().threads.find(x=>x.id===cThread);if(!t)return;const from=fd.get('from')||'me';t.messages.push({id:uid('ms'),from,body:b,date:new Date().toISOString(),read:true});
+ if(from!=='me')notify(`New reply from ${rec(from).name}`,'inbox');cSave();render();const nf=document.getElementById('rf');if(nf){const fs=nf.querySelector('[name=from]'),ib=nf.querySelector('[name=body]');if(fs)fs.value=from;if(ib)ib.focus()}}}
 /* ============ ATHLETES ============ */
 let aF={q:'',sport:'',year:'',status:''};
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
@@ -6513,7 +6591,7 @@ function render(){
  if(p==='speed-log'){bindLL();spBtns()}
  if(p==='video-jump'||p==='speed-log')mlInject(p);
  if(p==='calendar'){const f=document.getElementById('cForm');if(f){f.onsubmit=e=>{e.preventDefault();calSave()};calCheck()}}
- if(p==='communication')bindComm();
+ if(p==='communication'){bindComm();msgReviewLoad()}
  if(p==='teams')bindTeams();
  aiBtn.style.display=(db.meta.beta||{}).aiCoach?'':'none';
  const n=todayItems().length;bellCount.textContent=n||'';
@@ -8708,7 +8786,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v194-2026-12-13';
+const BM_APP_VER='biomotor-v195-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;

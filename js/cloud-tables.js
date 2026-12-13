@@ -526,12 +526,12 @@ async function sameUser(){if(BMT.stopped)return false;if(typeof CME==='undefined
  try{const {data}=await SB.auth.getSession();u=data&&data.session&&data.session.user?data.session.user.id:null}catch(e){return true}
  if(u===CME.id)return true;BMT.switched(u);return false}
 BMT.sameUser=sameUser;
-BMT.switched=function(){if(BMT.stopped)return;BMT.stopped=true;try{clearTimeout(cPushT)}catch(e){}
+BMT.switched=function(){if(BMT.stopped)return;BMT.stopped=true;try{BMT.msgReset()}catch(e){}try{clearTimeout(cPushT)}catch(e){}
  CSYNC={state:'Stopped',at:Date.now(),err:'This browser is now signed in to another account'};
  try{modal(`<h3 style="margin-top:0">Signed in to another account in this browser</h3><p>Another tab of this browser signed in to a different account, or signed out. This tab has stopped syncing, so it does not show or save that account's data. Nothing was changed.</p><p class="muted">To test several roles at the same time, use a separate browser or a private window for each login.</p><div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="location.reload()">Reload</button></div>`)}catch(e){}
  try{const el=document.getElementById('cloudDot');if(el&&typeof cloudDot==='function')el.outerHTML=cloudDot()}catch(e){}};
 // signing out in this tab: forget the last sync, so the next login never merges with the previous login's data
-BMT.reset=function(){CBASE={data:null,ts:null};CDIRTY=false;CPEND=null;try{clearTimeout(cPushT)}catch(e){}
+BMT.reset=function(){try{BMT.msgReset()}catch(e){}CBASE={data:null,ts:null};CDIRTY=false;CPEND=null;try{clearTimeout(cPushT)}catch(e){}
  if(typeof SC!=='undefined'){SC.full=null;SC.on=false}BMT.ctx=null;BMT.org=null;BMT.stopped=false};
 
 BMT.me=async function(){BMT.stopped=false;
@@ -557,7 +557,7 @@ BMT.me=async function(){BMT.stopped=false;
  CME=Object.assign(base,{role:m.role,status:ust[m.status]||'Disabled',owner:m.role==='Owner',org:m.org_id});
  if(CME.status!=='Active')return;
  try{localStorage.setItem('bm_cme_off',JSON.stringify({me:CME,uid:uid_,at:Date.now()}))}catch(e){}
- await cloudPull();cloudLive();
+ await cloudPull();cloudLive();BMT.msgStart();
  if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
 
 BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
@@ -708,6 +708,54 @@ BMT.rankingsOn=d=>!(d&&isObj(d.rankings)&&d.rankings.enabled===false);
 BMT.isAdult=function(dob){const t=dt(dob);if(!t)return false;const n=new Date();const y=n.getFullYear()-18;
  const lim=`${y}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;return t<=lim};
 BMT.nameShown=(d,a)=>{const p=arr(d&&d.rankPrefs).find(x=>x.athlete===String(a&&a.id));return p?!!p.show:BMT.isAdult(a&&a.dob)};
+
+/* ---------- Stage 4 step 3 (51): messages kept by the server ---------- */
+// Every message goes through the server's checked functions: athletes and parents write only to staff, parents of under-18 athletes
+// see their child's conversations, Owner / Organization Admin reading is in the audit log. The messages stay in this page's memory:
+// they are never written into this device's saved copy and never sent with the academy's data.
+const MSG={ready:null,data:null,ver:'',timer:null,seen:null,busy:null,org:null,uid:null,later:false};
+BMT.msg=MSG;
+BMT.msgOn=()=>!!(BMT.org&&MSG.data&&MSG.org===BMT.org&&typeof CME!=='undefined'&&CME&&MSG.uid===CME.id&&!BMT.stopped);
+const mParse=d=>{if(typeof d==='string'&&/^[\[{]/.test(d.trim())){try{return JSON.parse(d)}catch(e){}}return d};
+async function mrpc(f,a){const {data,error}=await SB.rpc(f,a||{});if(error)throw new Error(error.message||error.code||'error');return mParse(data)}
+BMT.msgReset=()=>{clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
+BMT.msgLoad=async function(){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
+ if(MSG.ready===null||MSG.org!==BMT.org){const org=BMT.org;MSG.ready=await Promise.resolve(SB.rpc('msgs_ready',{})).then(({data,error})=>!error&&data===true,()=>false);MSG.org=org}
+ if(!MSG.ready){MSG.data=null;return false}
+ if(MSG.busy)return MSG.busy;
+ MSG.busy=(async()=>{try{const org=BMT.org,me=CME.id;const [d,v]=await Promise.all([mrpc('msg_inbox',{p_org:org}),mrpc('msg_version',{p_org:org})]);
+   if(BMT.org!==org||!CME||CME.id!==me)return false;
+   const ids=new Set();arr(d&&d.threads).forEach(t=>arr(t.messages).forEach(m=>ids.add(m.id)));
+   // a message from someone else that arrived since the last look: one notification each
+   if(MSG.seen&&MSG.uid===me)arr(d.threads).forEach(t=>arr(t.messages).forEach(m=>{if(MSG.seen.has(m.id)||m.sender===me)return;
+    const who=(arr(t.members).find(x=>x.user_id===m.sender)||{}).name||'someone';try{if(typeof notify==='function'&&(!db.comms||!db.comms.prefs||db.comms.prefs.inapp!==false))notify(`New message from ${who}`,'inbox')}catch(e){}}));
+   MSG.seen=ids;MSG.data={threads:arr(d&&d.threads),announcements:arr(d&&d.announcements),role:(d&&d.role)||''};MSG.ver=String(v||'');MSG.uid=me;MSG.org=org;return true}
+  finally{MSG.busy=null}})();
+ return MSG.busy};
+function msgRedraw(){try{if(!globalThis.document||!document.getElementById||typeof cur!=='function'||cur()!=='communication')return;
+ const m=document.getElementById('modal'),rf=document.getElementById('rf');
+ const ib=rf&&rf.querySelector('[name=body]');if((m&&m.classList.contains('open'))||(ib&&ib.value.trim())){MSG.later=true;return}MSG.later=false;render()}catch(e){}}
+// a cheap check every 15 seconds; the inbox is read again only when something changed for this login
+BMT.msgPoll=async function(){if(!BMT.msgOn())return false;try{if(MSG.later)msgRedraw();const v=String(await mrpc('msg_version',{p_org:BMT.org})||'');if(v===MSG.ver)return false;
+ if(!(await BMT.msgLoad()))return false;msgRedraw();return true}catch(e){return false}};
+BMT.msgStart=async function(){clearInterval(MSG.timer);MSG.timer=null;let ok=false;try{ok=await BMT.msgLoad()}catch(e){ok=false}if(!ok)return false;
+ MSG.timer=setInterval(()=>{if(!globalThis.document||document.hidden)return;BMT.msgPoll()},15000);msgRedraw();return true};
+const mAfter=r=>BMT.msgLoad().catch(()=>false).then(()=>r);
+BMT.msgDirect=(to,body)=>mrpc('msg_direct',{p_org:BMT.org,p_to:to,p_body:body});
+BMT.msgDirectAthlete=(ath,body)=>mrpc('msg_direct_athlete',{p_org:BMT.org,p_athlete:ath,p_body:body});
+BMT.msgGroup=(title,ids,body,aths)=>mrpc('msg_group',{p_org:BMT.org,p_title:title,p_members:ids,p_body:body,p_athletes:aths||[]});
+BMT.msgPost=(t,body)=>mrpc('msg_post',{p_thread:t,p_body:body}).then(mAfter);
+BMT.msgAnnounce=(aud,subject,body)=>mrpc('msg_announce',{p_org:BMT.org,p_audience:aud,p_subject:subject,p_body:body});
+BMT.msgAnnDelete=id=>mrpc('msg_announce_delete',{p_id:id}).then(mAfter);
+BMT.msgArchive=(t,on)=>mrpc('msg_archive',{p_thread:t,p_on:!!on}).then(mAfter);
+// read: mark it here straight away (with the server's own time of the last message), then on the server
+BMT.msgRead=t=>{const x=MSG.data&&MSG.data.threads.find(y=>y.id===t);if(x){const L=arr(x.messages);if(L.length)x.last_read_at=L[L.length-1].at}
+ return mrpc('msg_read',{p_thread:t}).then(mAfter).catch(()=>false)};
+BMT.msgAdminList=()=>mrpc('msg_admin_threads',{p_org:BMT.org}).then(arr);
+BMT.msgAdminRead=t=>mrpc('msg_admin_read',{p_org:BMT.org,p_thread:t}).then(arr);
+BMT.athUuid=athUuid;
+BMT.teamUuid=id=>(BMT.ctx&&BMT.ctx.team&&BMT.ctx.team[String(id)])||null;
+BMT.teamApp=u=>(BMT.ctx&&BMT.ctx.teamApp&&BMT.ctx.teamApp[u])||null;
 
 globalThis.BMT=BMT;
 globalThis.bmtOn=BMT.on;
