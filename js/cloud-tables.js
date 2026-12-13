@@ -22,8 +22,10 @@
    - Account approve / role / status on the accounts panel is saved straight away, as before.
 
    NOT IN THIS SLICE (kept on this device only, not written to the cloud)
-   - Member photos (Stage 4 step 2). Title, bio, phone and the other profile fields are saved with
-     save_member_details once 47_member_details.sql is on the test project (Stage 4 step 1).
+   - (Stage 4 step 1, 47) Title, bio, phone and the other profile fields are saved with save_member_details.
+   - (Stage 4 step 2, 49) Photos (member, athlete, progress) are files in the private "academy-photos" bucket;
+     rows keep "sb:<path>". Before 49, or if an upload fails, a member photo stays on this device and
+     athlete / progress photos stay inside their rows as before.
    - Messages, announcements and motion-lab billing (Stage 4).
    - meal_logs / hr_logs keep their own old tables.
 
@@ -78,6 +80,72 @@ function same(a,b){if(a===b)return true;if(typeof a!==typeof b||a==null||b==null
  const ka=Object.keys(a).filter(k=>a[k]!==undefined),kb=Object.keys(b).filter(k=>b[k]!==undefined);if(ka.length!==kb.length)return false;
  for(const k of ka)if(!same(a[k],b[k]))return false;return true}
 // list items that are plain values (no id): the key the import gave them is remembered at load time
+/* ---------- photos in Storage (Stage 4 step 2, 49_photos.sql) ----------
+   On this device a photo is always a picture (data URL), so the screens do not change.
+   In the rows it is "sb:<academy>/<members|athletes|progress>/<owner id>/<file>".
+   PHD: ref -> picture, PHP: owner|picture -> ref, PHRAW: owner|picture the server still keeps inside the row. */
+const PH_BUCKET='academy-photos',PHD=new Map(),PHP=new Map(),PHRAW=new Set(),PHFAIL=new Map();let PHBASE=false;
+const isDU=v=>typeof v==='string'&&/^data:image\//.test(v),isSB=v=>typeof v==='string'&&v.startsWith('sb:');
+// the value a row gets: the file ref once uploaded; the base (what the server has) keeps an old picture as it is
+function phOut(own,v,base){if(!isDU(v))return v;const k=own+'|'+v;if((base===undefined?PHBASE:base)&&PHRAW.has(k))return v;return PHP.get(k)||v}
+// every photo field of a db: owner key, folder, object and key
+function phFields(d){const L=[];if(!isObj(d))return L;
+ arr(d.athletes).forEach(a=>{const id=idOf(a);if(id&&a.photo)L.push({own:'a:'+id,dir:'athletes/'+id,o:a,k:'photo'})});
+ arr(d.photos).forEach(x=>{const id=idOf(x);if(id&&x.img&&x.athlete!=null&&x.athlete!=='')L.push({own:'p:'+id,dir:'progress/'+s(x.athlete),o:x,k:'img'})});
+ arr(d.users).forEach(u=>{const id=idOf(u);if(id&&u.photo&&UUID_RE.test(id))L.push({own:'m:'+id,dir:'members/'+id,o:u,k:'photo'})});
+ return L}
+function duBlob(v){const m=/^data:([^;,]+)(;base64)?,([\s\S]*)$/.exec(String(v||''));if(!m)return null;
+ const b=m[2]?atob(m[3]):decodeURIComponent(m[3]);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type:m[1]})}
+const blobDU=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(r.error||new Error('cannot read'));r.readAsDataURL(b)});
+async function phPool(L,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,L.length)},async()=>{while(i<L.length){const x=L[i++];await fn(x)}}))}
+const phHash=v=>{let h=0x811c9dc5;for(let i=0;i<v.length;i++){h^=v.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+':'+v.length};
+// which file this device's picture came from (so a reload does not download it again)
+const phIdxKey=()=>'bm_ph_idx_'+(BMT.org||'');
+function phIdxGet(){try{return JSON.parse(localStorage.getItem(phIdxKey())||'{}')||{}}catch(e){return {}}}
+function phIdx(own,ref,du){try{const m=phIdxGet();m[own]={p:ref,h:phHash(du)};localStorage.setItem(phIdxKey(),JSON.stringify(m))}catch(e){}}
+// after reading the rows: refs become pictures (downloaded once), old pictures inside rows are remembered
+async function phIn(d){PHRAW.clear();const need=[];
+ const here=new Map();try{if(typeof db!=='undefined')phFields(db).forEach(f=>here.set(f.own,f.o[f.k]))}catch(e){}const idx=phIdxGet();
+ phFields(d).forEach(f=>{const v=f.o[f.k];
+  if(isSB(v)){let du=PHD.get(v);const l=here.get(f.own);
+   if(!du&&isDU(l)&&idx[f.own]&&idx[f.own].p===v&&idx[f.own].h===phHash(l)){du=l;PHD.set(v,du)}
+   if(du){f.o[f.k]=du;PHP.set(f.own+'|'+du,v)}else need.push(f)}
+  else if(isDU(v))PHRAW.add(f.own+'|'+v)});
+ if(!need.length||!SB||!SB.storage)return;
+ await phPool(need,6,async f=>{const v=f.o[f.k];
+  try{let du=PHD.get(v);if(!du){const {data,error}=await SB.storage.from(PH_BUCKET).download(v.slice(3));if(error||!data)throw error||new Error('no file');du=await blobDU(data);PHD.set(v,du)}
+   f.o[f.k]=du;PHP.set(f.own+'|'+du,v);phIdx(f.own,v,du)}catch(e){}})}   // not readable: the ref stays, and is saved back unchanged
+// before a save: upload the pictures that changed (and, for Owner / Org Admin, up to 25 old ones per save)
+async function phUpload(n){const out={done:0,failed:0,why:'',more:false,base:new Map(),made:[]};if(!SB||!SB.storage||!BMT.org)return out;
+ phFields(CBASE.data||{}).forEach(f=>out.base.set(f.own,f.o[f.k]));
+ let admin=false;try{admin=!!(CME&&(CME.owner||['Owner','Organization Admin'].includes(CME.role)))}catch(e){}
+ const todo=phFields(n).filter(f=>{const v=f.o[f.k],k=f.own+'|'+v;if(!isDU(v)||PHP.has(k))return false;const t=PHFAIL.get(k);if(t&&Date.now()-t<300000)return false;
+  return out.base.get(f.own)!==v||(admin&&PHRAW.has(k))});
+ const fresh=todo.filter(f=>out.base.get(f.own)!==f.o[f.k]),old=todo.filter(f=>out.base.get(f.own)===f.o[f.k]);
+ const sel=fresh.concat(old.slice(0,25));out.more=old.length>25;
+ await phPool(sel,4,async f=>{const v=f.o[f.k],k=f.own+'|'+v;const fail=why=>{PHFAIL.set(k,Date.now());out.failed++;out.why=out.why||why};
+  if(!/^[A-Za-z0-9_.-]{1,80}$/.test(f.dir.split('/')[1]||''))return fail('an id with unusual characters');
+  const b=duBlob(v);if(!b||!/^image\/(jpeg|png|webp)$/.test(b.type))return fail('not a JPG, PNG or WebP picture');if(b.size>1048576)return fail('over 1 MB');
+  const path=BMT.org+'/'+f.dir+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.'+(b.type==='image/png'?'png':b.type==='image/webp'?'webp':'jpg');
+  try{const {error}=await SB.storage.from(PH_BUCKET).upload(path,b,{contentType:b.type,upsert:false,cacheControl:'31536000'});if(error)throw error;
+   const ref='sb:'+path;PHP.set(k,ref);PHD.set(ref,v);phIdx(f.own,ref,v);out.made.push({k,ref});out.done++}
+  catch(e){fail(/bucket not found/i.test(String(e&&(e.message||e.error)||''))?'run 49_photos.sql on the test project':String(e&&(e.message||e.error)||e||'upload failed').slice(0,120))}});
+ return out}
+// the file each photo field points to on the server (a picture inside a row points to no file)
+// Owner / Org Admin: old pictures still inside rows are moved to files soon after the academy is read (no need to wait for a save)
+function phAuto(){if(phAuto._t||!PHRAW.size)return;let admin=false;try{admin=!!(CME&&(CME.owner||['Owner','Organization Admin'].includes(CME.role)))}catch(e){}if(!admin)return;
+ const pend=[...PHRAW].some(k=>{if(PHP.has(k))return false;const t=PHFAIL.get(k);return !(t&&Date.now()-t<300000)});if(!pend)return;
+ phAuto._t=setTimeout(()=>{phAuto._t=0;try{if(typeof cloudPush==='function')cloudPush(false)}catch(e){}},2000)}
+function phRefs(d,base){const m=new Map();phFields(d).forEach(f=>{const v=f.o[f.k];const r=isSB(v)?v:isDU(v)?phOut(f.own,v,base):'';if(isSB(r))m.set(f.own,r)});return m}
+// after a save: delete files that no row points to any more (a changed or removed photo; never the photos of an archived athlete)
+// (a deleted progress photo or athlete is only marked deleted on the server, so its file stays for a restore)
+// Files uploaded in this save that no row took (the change was refused or kept on this device) are removed and forgotten.
+async function phClean(before,snap,remote,made){try{
+ const has={a:new Set(arr(snap.athletes).map(idOf)),p:new Set(arr(snap.photos).map(idOf)),m:new Set(arr(snap.users).map(idOf))};
+ const keep=new Set(phRefs(remote,true).values());const gone=[];
+ before.forEach((ref,own)=>{const [t,id]=[own.slice(0,1),own.slice(2)];if(has[t]&&has[t].has(id)&&!keep.has(ref))gone.push(ref.slice(3))});
+ (made||[]).forEach(m=>{if(!keep.has(m.ref)){PHP.delete(m.k);PHD.delete(m.ref);if(!gone.includes(m.ref.slice(3)))gone.push(m.ref.slice(3))}});
+ if(gone.length&&SB&&SB.storage)await SB.storage.from(PH_BUCKET).remove(gone)}catch(e){}}
 function scalarKey(ctx,kind,x){const j=JSON.stringify(x);const m=ctx&&ctx.scalar&&ctx.scalar[kind+'|'+j];return m||('v:'+j).slice(0,240)}
 
 /* =====================================================================
@@ -97,7 +165,7 @@ function toRows(d,ctx){
  // athletes
  arr(d.athletes).forEach(a=>{const id=idOf(a);if(!id)return;
   const st=ATH_STATUS.includes(a.status)?a.status:'Active';
-  const data=omit(a,ATH_FIELDS);if(a.status!=null&&!ATH_STATUS.includes(a.status))data.legacy_status=a.status;
+  const data=omit(a,ATH_FIELDS);if(data.photo!==undefined)data.photo=phOut('a:'+id,data.photo);if(a.status!=null&&!ATH_STATUS.includes(a.status))data.legacy_status=a.status;
   const yr=num(a.year),dob=dt(a.dob),ht=num(a.height);
   // values the typed columns cannot hold are kept as they were, so nothing typed is lost
   if(s(a.year).trim()!==''&&(yr==null||String(Math.round(yr))!==s(a.year).trim()))data._raw_year=a.year;
@@ -147,7 +215,7 @@ function toRows(d,ctx){
     const id=idOf(x)||scalarKey(ctx,kind,x);
     if(ath!==''){
      if(!athIds.has(ath)){bad.push({coll:k,id,ath,why:'athlete not found'});return}
-     put('athlete_records|'+kind+'|'+id,{t:'athlete_records',id,c:{kind,record_date:dt(first(o.date,o.start,o.at))||T,data:x},r:{athlete:ath}})}
+     put('athlete_records|'+kind+'|'+id,{t:'athlete_records',id,c:{kind,record_date:dt(first(o.date,o.start,o.at))||T,data:k==='photos'&&o&&isDU(o.img)?Object.assign({},o,{img:phOut('p:'+id,o.img)}):x},r:{athlete:ath}})}
     else put('org_records|'+kind+'|'+id,{t:'org_records',id,c:{kind,name:s(first(o&&o.name,o&&o.title,'')),record_date:dt(o?first(o.date,o.at):null),
      visibility:'staff',data:x},r:{team:null}})});
    return}
@@ -166,7 +234,7 @@ function toRows(d,ctx){
    Returns {data, ctx}. ctx keeps the uuid of every row, needed when saving.
    ===================================================================== */
 function fromRows(T){
- const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private),shareReady:T.share_ready===true,details:Array.isArray(T.member_details)};
+ const ctx={ath:{},athApp:{},team:{},teamApp:{},orec:{},orecApp:{},scalar:{},priv:Array.isArray(T.athlete_private),shareReady:T.share_ready===true,details:Array.isArray(T.member_details),photos:T.photos_ready===true&&Array.isArray(T.member_details)};
  const priv={};arr(T.athlete_private).forEach(p=>{priv[p.athlete_id]=p});
  const d={};
  const byTime=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.legacy_id||a.id).localeCompare(String(b.legacy_id||b.id));
@@ -219,7 +287,7 @@ function fromRows(T){
  // Stage 4 step 1: title, bio, profile fields and phone from member_details / member_contacts (47); phone falls back to the login profile
  const mdet={},mcon={};arr(T.member_details).forEach(r=>mdet[r.user_id]=r);arr(T.member_contacts).forEach(r=>mcon[r.user_id]=r);ctx.detIds=[...new Set([...Object.keys(mdet),...Object.keys(mcon)])];
  const memberDetails=uid=>{if(!ctx.details)return {};const r=mdet[uid]||{},x=isObj(r.data)?r.data:{},o={};
-  if(r.title)o.title=r.title;if(r.bio)o.bio=r.bio;D_DATA.forEach(k=>{if(x[k])o[k]=x[k]});if(mcon[uid]&&mcon[uid].phone)o.phone=mcon[uid].phone;return o};
+  if(r.title)o.title=r.title;if(r.bio)o.bio=r.bio;D_DATA.forEach(k=>{if(x[k])o[k]=x[k]});if(mcon[uid]&&mcon[uid].phone)o.phone=mcon[uid].phone;if(ctx.photos&&r.photo)o.photo=r.photo;return o};
  const ust={Active:'Active',Pending:'Invited',Disabled:'Disabled',Removed:'Archived'};
  d.users=arr(T.org_members).slice().sort((a,b)=>String(a.joined_at||'').localeCompare(String(b.joined_at||''))).map(m=>{const p=prof2[m.user_id]||{};
   const nm=m.display_name||p.name||p.email||'';const pp=nm.split(/\s+/);
@@ -329,7 +397,9 @@ async function readAll(sb,org){
  // Dec 12 part 3 (21_athlete_private_notes.sql): staff-only notes; null = that file was not run yet (notes stay on the athlete row)
  // Stage 4 step 1 (47_member_details.sql): member title, bio, profile fields and phone; null = that file was not run yet
  const optN=(t,cols,o)=>page(t,cols,o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
- const [member_details,member_contacts]=await Promise.all([optN('member_details','user_id,title,bio,data','user_id'),optN('member_contacts','user_id,phone','user_id')]);
+ // Stage 4 step 2 (49_photos.sql): photos are files in the academy-photos bucket; false = that file was not run yet
+ const photos_ready=await Promise.resolve(sb.rpc('photos_ready',{})).then(({data,error})=>!error&&data===true,()=>false);
+ const [member_details,member_contacts]=await Promise.all([optN('member_details','user_id,title,bio,data'+(photos_ready?',photo':''),'user_id'),optN('member_contacts','user_id,phone','user_id')]);
  const athlete_private=await page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
  const portal=await Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
@@ -343,7 +413,7 @@ async function readAll(sb,org){
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
  const ids=org_members.map(m=>m.user_id);let profiles=[];
  for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
- return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready,member_details,member_contacts}}
+ return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready,member_details,member_contacts,photos_ready}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE,PEOPLE_RO:PEOPLE,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
@@ -353,11 +423,12 @@ BMT.on=()=>{try{return BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&!!CLOUD_CFG.u
 BMT.keepLocalCfg=()=>BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url));
 
 /* ---------- glue with the app's sync (uses app.js globals at call time) ---------- */
-function rowsOf(d){return toRows(d||{},BMT.ctx).rows}
+function rowsOf(d){PHBASE=true;try{return toRows(d||{},BMT.ctx).rows}finally{PHBASE=false}}   // the base: what the server holds now
 async function version(){const {data,error}=await SB.rpc('bm_org_version',{p_org:BMT.org});if(error)throw error;return String(data||'')}
 // read the academy and build the app's db shape. Device-only keys come from this device.
 async function load(){
  const T=await readAll(SB,BMT.org);const ver=await version();const {data,ctx}=fromRows(T);BMT.ctx=ctx;
+ if(ctx.photos){await phIn(data);phAuto()}else PHRAW.clear();   // Stage 4 step 2: photo files -> pictures on this device
  const sd=seed();Object.keys(sd).forEach(k=>{if(Array.isArray(sd[k])&&data[k]===undefined)data[k]=[]});
  ORG_LISTS.forEach(k=>{if(data[k]===undefined)data[k]=[]});
  LOCAL_ONLY.forEach(k=>{if(k!=='__sc'&&db&&db[k]!==undefined)data[k]=cClone(db[k])});
@@ -366,7 +437,7 @@ async function load(){
  if(ctx.details&&typeof CME!=='undefined'&&CME&&CME.id){const mine=arr(data.users).find(u=>u&&u.id===CME.id);
   if(mine){const pr=data.profile=Object.assign({},isObj(data.profile)?data.profile:{});
    // who I am comes from my login and my member row, not from this device
-   pr.first=mine.first||'';pr.last=mine.last||'';pr.pref='';pr.name=mine.name||pr.name||'';pr.email=CME.email||pr.email||'';pr.role=mine.role||CME.role||pr.role;
+   if(ctx.photos&&mine.photo)pr.photo=mine.photo;pr.first=mine.first||'';pr.last=mine.last||'';pr.pref='';pr.name=mine.name||pr.name||'';pr.email=CME.email||pr.email||'';pr.role=mine.role||CME.role||pr.role;
    if(arr(ctx.detIds).includes(CME.id))D_KEYS.forEach(k=>{pr[k]=mine[k]||''})}}
  bmSafeIds(data);return {remote:data,ver}}
 // lists that only change through server functions: always show what the tables say.
@@ -401,9 +472,17 @@ function peopleChanges(base,now,ctx){
   if(!o||uDisp(x)!==uDisp(o))row.display_name=uDisp(x);
   const blank=v=>v==null||v==='';
   if(det){const d={user_id:id},dd={};D_KEYS.forEach(k=>{const a=o?o[k]:undefined,b=x[k];if(same(a,b)||(blank(a)&&blank(b)))return;
-    const v=b==null?'':String(b);if(D_DATA.includes(k))dd[k]=v;else d[k]=v});if(Object.keys(dd).length)d.data=dd;if(Object.keys(d).length>1)out.details.push(d)}
-  if(o&&Object.keys(Object.assign({},x,o)).some(k=>!M_KEYS.includes(k)&&!(det&&D_KEYS.includes(k))&&!same(x[k],o[k])&&!(blank(x[k])&&blank(o[k]))))out.extra++;
+    const v=b==null?'':String(b);if(D_DATA.includes(k))dd[k]=v;else d[k]=v});if(Object.keys(dd).length)d.data=dd;
+   // Stage 4 step 2 (49): the photo is sent as its file ref; a picture that could not be uploaded stays on this device
+   if(ctx.photos){const a=phOut('m:'+id,o?o.photo:undefined,true),b=phOut('m:'+id,x.photo,false);
+    if(!(same(a,b)||(blank(a)&&blank(b)))){if(blank(b)||isSB(b))d.photo=blank(b)?'':b;else out.extra++}}
+   if(Object.keys(d).length>1)out.details.push(d)}
+  if(o&&Object.keys(Object.assign({},x,o)).some(k=>!M_KEYS.includes(k)&&!(det&&(D_KEYS.includes(k)||(ctx.photos&&k==='photo')))&&!same(x[k],o[k])&&!(blank(x[k])&&blank(o[k]))))out.extra++;
   if(Object.keys(row).length)push('member',op==='add'?'change':op,id,row)});
+ // Stage 4 step 2 (49): a member whose old picture was just moved to a file: only the photo link changes
+ if(det&&ctx.photos){const b=byId(B.users),done=new Set(out.details.map(d=>d.user_id));
+  byId(N.users).forEach((x,id)=>{const o=b.get(id);if(!o||done.has(id)||!isU(id)||!isDU(x.photo)||o.photo!==x.photo)return;
+   const r=phOut('m:'+id,x.photo,false);if(isSB(r)&&phOut('m:'+id,o.photo,true)!==r)out.details.push({user_id:id,photo:r})})}
  // invites
  const invRow=x=>{const r={email:String(x.email||'').trim().toLowerCase(),role:x.role,status:INV_ST.includes(x.status)?x.status:'Pending',
   athlete_id:ath(x.athlete),coach_id:isU(x.coach)?x.coach:null,data:noBlank({first:x.first,last:x.last,notes:x.notes,accepted:x.accepted})};
@@ -506,6 +585,8 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
   else{
    // 3) write only what changed
    const snap=cClone(db);
+   // 3a) photos (49): upload the new pictures first, so the rows keep only the file ref
+   let phr=null,phBefore=null;if(BMT.ctx&&BMT.ctx.photos){phBefore=phRefs(CBASE.data||{},true);phr=await phUpload(snap)}
    const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
    // 3b) people: one server call; the server checks the role and writes the audit lines (after the athletes above, so new athletes have their id)
    const pc=peopleChanges(CBASE.data,snap,BMT.ctx);let pres=[],perr=null;
@@ -518,7 +599,10 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath))).forEach(b=>{const L=snap[b.coll];if(!Array.isArray(L)||!Array.isArray(db[b.coll]))return;
     if(!db[b.coll].some(x=>idOf(x)===b.id)){const x=L.find(y=>idOf(y)===b.id);if(x)db[b.coll].push(x)}});
    cSetBase(remote,ver);CDIRTY=during;cloudPush._ok=false;keepLocal();cloudPush._merged=true;
+   if(phBefore)await phClean(phBefore,snap,remote,phr&&phr.made);
+   if(phr&&phr.more)cloudPush._again=true;   // more old photos to move: next save in a moment
    const parts=[];
+   if(phr&&phr.failed)parts.push(`${phr.failed} photo(s) not uploaded (${phr.why}); they are kept as before`);
    if(res.denied.length)parts.push(`${res.denied.length} change(s) not allowed for your role – undone`);
    if(res.failed.length)parts.push(`${res.failed.length} change(s) failed`);
    const kept=nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath)));
@@ -535,7 +619,7 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    const dn=r=>dres.filter(x=>x&&x.result===r);
    if(dn('denied').length)parts.push(`${dn('denied').length} member detail change(s) not allowed for your role – undone`);
    if(dn('failed').length)parts.push(`${dn('failed').length} member detail change(s) failed (${dn('failed')[0].why||'error'})`);
-   if(pc.extra)note=BMT.ctx&&BMT.ctx.details?'Saved. The photo stays on this device for now (photos move to the cloud in the next step)':'Saved. Title, bio, phone and photo stay on this device until 47_member_details.sql is run on the test project';
+   if(pc.extra)note=BMT.ctx&&BMT.ctx.photos?'Saved. The photo could not be uploaded, so it stays on this device for now':BMT.ctx&&BMT.ctx.details?'Saved. The photo stays on this device until 49_photos.sql is run on the test project':'Saved. Title, bio, phone and photo stay on this device until 47_member_details.sql is run on the test project';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
    BMT.last=res;if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
  catch(e){if(!BMT.stopped){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}}

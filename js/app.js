@@ -3694,10 +3694,11 @@ let PRF={edit:false};
 const PRFF=[['first','First name'],['last','Last name'],['pref','Preferred name'],['phone','Phone','tel'],['email','Email','email'],['role','Role','ro'],['bio','Bio','ta']];
 const PRFS=[['title','Title'],['dept','Department'],['certs','Certifications'],['spec','Specialties'],['sports','Sports coached'],['groups','Position groups'],['contact','Contact preferences','ta'],['avail','Availability','ta']];
 function prfInit(){const p=db.profile;
- /* table mode: "My profile" is this login's own member row (name, title, bio, phone ... as saved for the academy); only the photo is from this device */
+ /* table mode: "My profile" is this login's own member row (name, title, bio, phone, and the photo once 49_photos.sql is on the project) */
  try{if(bmIsTbl()&&CME&&CME.id){const u=(db.users||[]).find(x=>x.id===CME.id);if(u){const n=String(u.name||'').trim().split(/\s+/);
   Object.assign(p,{first:u.first||n[0]||'',last:u.last!==undefined?u.last:n.slice(1).join(' '),pref:u.display||'',name:u.name||p.name,email:CME.email||u.email||'',role:u.role||CME.role});
-  ['title','bio','phone','dept','certs','spec','sports','groups','contact','avail'].forEach(k=>{p[k]=u[k]||''});return p}}}catch(e){}
+  ['title','bio','phone','dept','certs','spec','sports','groups','contact','avail'].forEach(k=>{p[k]=u[k]||''});
+  if(BMT.ctx&&BMT.ctx.photos)p.photo=u.photo||'';return p}}}catch(e){}
  if(p.first===undefined){const n=String(p.name||'').trim().split(/\s+/);p.first=n[0]||'';p.last=n.slice(1).join(' ');p.pref=p.name||''}return p}
 function prfComp(p){const c=[['Profile photo',p.photo],['Phone',p.phone],['Email',p.email],['Bio',p.bio],['Title',p.title],['Certifications',p.certs],['Specialties',p.spec],['Availability',p.avail]];return {p:Math.round(c.filter(x=>x[1]).length/c.length*100),done:c.filter(x=>x[1]).map(x=>x[0]),miss:c.filter(x=>!x[1]).map(x=>x[0])}}
 P['my-profile']=()=>{const p=prfInit();const C=prfComp(p);const E=PRF.edit;const nm=p.pref||[p.first,p.last].filter(Boolean).join(' ')||p.name;
@@ -3709,7 +3710,7 @@ P['my-profile']=()=>{const p=prfInit();const C=prfComp(p);const E=PRF.edit;const
  <div class="grid" style="grid-template-columns:minmax(260px,1fr) 2fr;gap:18px;align-items:start">
  <div class="card" style="margin:0"><div class="eyebrow" style="letter-spacing:.15em">Profile completion</div><div style="font-size:60px;font-weight:800">${C.p}% <span class="muted" style="font-size:22px;font-weight:400">complete</span></div><div style="height:10px;background:var(--line);border-radius:99px;overflow:hidden"><div style="height:100%;width:${C.p}%;background:linear-gradient(90deg,var(--accent),#38bdf8)"></div></div>
  <h3>Recommended next steps</h3>${C.miss.length?C.miss.map(m=>`<div class="item" style="font-size:14px"><span>Add ${m.toLowerCase()}</span><a href="javascript:void 0" style="color:var(--accent)" onclick="${m==='Profile photo'?"document.querySelector('.card input[type=file]').click()":"PRF.edit=true;render()"}">Add</a></div>`).join(''):'<p style="color:var(--ok)">🎉 Profile complete</p>'}<div class="muted" style="font-size:13px;margin-top:6px">${C.done.length?'Done: '+C.done.join(', '):''}</div><p class="muted" style="font-size:13px">Profile completion is guidance only and does not block access.</p></div>
- <div><div class="card" style="margin-top:0"><div class="eyebrow" style="letter-spacing:.15em">Media</div><h3 style="margin:4px 0;font-weight:500">Profile Photo</h3><p class="muted">JPG, PNG, or WebP. Max 5 MB. The photo is resized and stored on this device; it appears in the top bar, sidebar, and Coaches &amp; Users.</p><div class="row"><label class="btn">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="prfPhoto(this.files[0])"></label>${p.photo?`<button class="btn ghost danger" onclick="db.profile.photo='';prfSync();save();applyBrand();render()">Remove</button>`:''}</div></div>
+ <div><div class="card" style="margin-top:0"><div class="eyebrow" style="letter-spacing:.15em">Media</div><h3 style="margin:4px 0;font-weight:500">Profile Photo</h3><p class="muted">JPG, PNG, or WebP. Max 5 MB. The photo is resized${(()=>{try{return bmIsTbl()&&BMT.ctx&&BMT.ctx.photos}catch(e){return false}})()?' and saved for your academy':' and stored on this device'}; it appears in the top bar, sidebar, and Coaches &amp; Users.</p><div class="row"><label class="btn">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="prfPhoto(this.files[0])"></label>${p.photo?`<button class="btn ghost danger" onclick="db.profile.photo='';prfSync();save();applyBrand();render()">Remove</button>`:''}</div></div>
  <div class="card"><div class="row" style="justify-content:space-between"><div><div class="eyebrow" style="letter-spacing:.15em">Editable by you</div><h3 style="margin:4px 0;font-weight:500">Personal Profile</h3></div><a href="javascript:void 0" style="color:var(--accent);font-weight:600" onclick="go('dashboard')">Back to dashboard</a></div>${PRFF.map(fld).join('')}</div>
  <div class="card"><div class="eyebrow" style="letter-spacing:.15em">Editable by you</div><h3 style="margin:4px 0;font-weight:500">Owner / Staff Profile</h3>${PRFS.map(fld).join('')}
  <div class="card" style="margin:16px 0 0;background:var(--card2)"><div class="eyebrow">Profile preview</div><b style="font-size:19px">${esc(nm)}</b><div class="muted">${esc([p.title,p.certs].filter(Boolean).join(' · ')||'Add a title and certifications')}</div>${p.spec||p.sports?`<div style="font-size:14px;margin-top:4px">${esc([p.spec,p.sports&&'Coaches: '+p.sports].filter(Boolean).join(' · '))}</div>`:''}</div>
@@ -8707,7 +8708,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v193-2026-12-13';
+const BM_APP_VER='biomotor-v194-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
