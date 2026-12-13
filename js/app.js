@@ -5427,8 +5427,10 @@ let AXP={aid:''};
 function axCur(me){const L=axMine(me);if(!L.some(a=>a.id===AXP.aid))AXP.aid=L[0]?L[0].id:'';return {L,a:byId('athletes',AXP.aid)}}
 const axNm=s=>String(s||'').trim().toLowerCase();
 const axFor=(a,r,nameKeys)=>r.athlete===a.id||(!r.athlete&&nameKeys.some(k=>axNm(fcGet(r,k))&&axNm(fcGet(r,k))===axNm(a.name)));
-function axHead(me,title,sub){const {L,a}=axCur(me);const pick=L.length>1?`<select data-ro-ok style="width:auto" onchange="AXP.aid=this.value;render()">${L.map(x=>`<option value="${x.id}" ${x.id===AXP.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
- return head(me.role==='Parent'?'Parent portal':'Athlete portal',title,sub,pick)+`<div class="pill p-blue" style="display:inline-block;margin-bottom:12px">👁 View only — your coach updates this information</div>`}
+function axHead(me,title,sub,note){const {L,a}=axCur(me);const pick=L.length>1?`<select data-ro-ok style="width:auto" onchange="AXP.aid=this.value;render()">${L.map(x=>`<option value="${x.id}" ${x.id===AXP.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
+ return head(me.role==='Parent'?'Parent portal':'Athlete portal',title,sub,pick)+(note===''?'':`<div class="pill p-blue" style="display:inline-block;margin-bottom:12px">${note?note:'👁 View only — your coach updates this information'}</div>`)}
+/* note for pages where the athlete or parent can also enter data themselves */
+const axSelfNote=(me,what)=>{const a=axCur(me).a;const who=me.role==='Parent'&&a?esc(String(a.name||'').split(' ')[0])+'\'s':'your';return '✍️ You can '+what.replace('{your}',who)+' here. Your coach can see it.'};
 function axNone(me){return `<div class="card"><h3 style="margin-top:0">Your account is not linked yet</h3><p class="muted">${me.role==='Parent'?'Your account needs to be linked to your child\'s athlete profile.':'Your account needs to be linked to your athlete profile.'} Ask your coach or ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to link it in <b>Coaches &amp; Users → ${me.role==='Parent'?'Parent':'Athlete'} links</b>. Use the same email you signed in with: <b>${esc(me.email||'')}</b>.</p>${axDiag(me)}</div>`}
 function axDiag(me){try{const F=(typeof SC!=='undefined'&&SC.full)||db;const em=normEmail(me.email||'');const L=(F.athletes||[]).filter(Boolean);
  const hit=L.filter(a=>me.role==='Parent'?[a.parentEmail,a.guardianEmail].filter(Boolean).map(normEmail).includes(em):normEmail(a.email||'')===em).length;
@@ -7506,7 +7508,7 @@ async function nutPdf(id){const p=nutPl(id);if(!p)return;toast('Preparing PDF…
 /* ---------- athlete / parent portal ---------- */
 P['my-nutrition']=()=>{nutInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'My Nutrition','')+axNone(me);
  const tabs=[['plan','My diet plan'],['log','Log meals'],['tests','Test results']];
- const h=axHead(me,'My Nutrition','Your diet plan, meal log and nutrition test results.')+`<div class="tabs" data-ro-ok>${tabs.map(([k,l])=>`<button class="tab ${NUT.mtab===k?'on':''}" data-ro-ok onclick="NUT.mtab='${k}';render()">${l}</button>`).join('')}</div>`;
+ const h=axHead(me,'My Nutrition','Your diet plan, meal log and nutrition test results.',NUT.mtab==='log'?axSelfNote(me,'log {your} meals'):undefined)+`<div class="tabs" data-ro-ok>${tabs.map(([k,l])=>`<button class="tab ${NUT.mtab===k?'on':''}" data-ro-ok onclick="NUT.mtab='${k}';render()">${l}</button>`).join('')}</div>`;
  if(NUT.mtab==='tests'){const L=NUT_TESTS.map(t=>[t,nutHist(a.id,t.id).pop()]).filter(x=>x[1]);
   return h+`<div class="card">${L.length?L.map(([t,r])=>{const e=nutEval(r,a);return `<div class="item" style="flex-wrap:wrap"><span style="flex:1"><b>${esc(t.n)}</b><br><span style="font-size:18px;font-weight:800">${nutFmt(t,nutVal(r))}</span> ${nutPill(e)} <span class="muted" style="font-size:12px">${fmtDate(r.date)}</span>${e.r?`<div class="muted" style="font-size:12px">Norm: ${esc(e.r)}</div>`:''}${nutAdvHtml(r,a,false)}</span></div>`}).join(''):'<p class="muted">No nutrition tests yet.</p>'}</div>`}
  const plans=(db.nutPlans||[]).filter(p=>p.athlete===a.id&&p.status==='Published').sort((x,y)=>String(y.pubAt||y.at).localeCompare(String(x.pubAt||x.at)));
@@ -7926,7 +7928,7 @@ function lmNormsPage(){return `<div class="card"><h3 style="margin-top:0">Normat
 /* ---------- athlete / parent: log own RPE + wellness ---------- */
 P['my-load']=()=>{lmInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'Load & Wellness','')+axNone(me);lmCloudLoad(a.id);const m=lmMetrics(a);const r=lmRisk(m);const X=LM_EXT[nutSportKey(a)]||LM_EXT.general;
  const N=(db.loadNotes||[]).filter(n=>n.athlete===a.id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).slice(0,5);
- return axHead(me,'Load & Wellness','Log every session and how you feel each morning. Your coach uses this to plan your training.')+(LM.err==='setup'?nutLogSetupCard():'')+
+ return axHead(me,'Load & Wellness','Log every session and how you feel each morning. Your coach uses this to plan your training.',axSelfNote(me,'log {your} sessions and morning wellness'))+(LM.err==='setup'?nutLogSetupCard():'')+
  `<div class="card" data-ro-ok><h3 style="margin-top:0">☀️ Morning wellness</h3>${lmWellForm()}<button class="btn pri" data-ro-ok style="margin-top:10px" onclick="lmMyWell('${a.id}')">Save wellness</button></div>
  <div class="card" data-ro-ok><h3 style="margin-top:0">🏋️ After training</h3>${lmSessForm(a.id)}<button class="btn pri" data-ro-ok onclick="lmMySess('${a.id}')">Save session</button></div>
  <div class="card" style="border:2px solid var(--${r.b})"><b>My status:</b> ${lmPill(r.b,r.l)}<div class="muted" style="font-size:13px;margin-top:6px">7-day load ${Math.round(m.acute)} AU${m.days>=21&&isFinite(m.ewma)?' · ACWR '+m.ewma.toFixed(2):''}${m.lastW?' · wellness '+lmWellTot(m.lastW)+'/25':''}</div></div>
@@ -8693,7 +8695,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v191-2026-12-13';
+const BM_APP_VER='biomotor-v192-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
