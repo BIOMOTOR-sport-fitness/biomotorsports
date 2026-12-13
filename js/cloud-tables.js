@@ -197,7 +197,7 @@ function toRows(d,ctx){
   put('payments|'+id,{t:'payments',id,c:{amount:num(x.amount)??0,paid_on:dt(x.paidOn)||dt(x.paid)||(x.status==='Paid'?dt(x.date):null),
    status:s(x.status)||'Due',data:omit(x,['id','athlete','amount','status'])},r:{athlete:s(x.athlete)}})});
  // settings objects
- SET_KEYS.forEach(k=>{if(d[k]!==undefined&&d[k]!==null)put('org_settings|'+k,{t:'org_settings',c:{key:k,value:d[k],members_can_read:k==='brand'||k==='org'},r:{}})});
+ SET_KEYS.forEach(k=>{if(d[k]!==undefined&&d[k]!==null)put('org_settings|'+k,{t:'org_settings',c:{key:k,value:k==='motionCompute'?mcKeep(d[k]):d[k],members_can_read:k==='brand'||k==='org'},r:{}})});
  if(isObj(d.comms))put('org_settings|comms.prefs',{t:'org_settings',c:{key:'comms.prefs',value:d.comms.prefs===undefined||d.comms.prefs===null?{}:d.comms.prefs,members_can_read:false},r:{}});
  if(isObj(d.rc)){
   Object.entries(isObj(d.rc.prof)?d.rc.prof:{}).forEach(([aid,v])=>{
@@ -557,7 +557,7 @@ BMT.me=async function(){BMT.stopped=false;
  CME=Object.assign(base,{role:m.role,status:ust[m.status]||'Disabled',owner:m.role==='Owner',org:m.org_id});
  if(CME.status!=='Active')return;
  try{localStorage.setItem('bm_cme_off',JSON.stringify({me:CME,uid:uid_,at:Date.now()}))}catch(e){}
- await cloudPull();cloudLive();BMT.msgStart();BMT.commLoad().then(ok=>{if(ok)msgRedraw()},()=>{});
+ await cloudPull();cloudLive();BMT.msgStart();BMT.commLoad().then(ok=>{if(ok)msgRedraw()},()=>{});BMT.mcLoad().then(ok=>{if(ok)mcRedraw()},()=>{});
  if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
 
 BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
@@ -718,7 +718,7 @@ BMT.msg=MSG;
 BMT.msgOn=()=>!!(BMT.org&&MSG.data&&MSG.org===BMT.org&&typeof CME!=='undefined'&&CME&&MSG.uid===CME.id&&!BMT.stopped);
 const mParse=d=>{if(typeof d==='string'&&/^[\[{]/.test(d.trim())){try{return JSON.parse(d)}catch(e){}}return d};
 async function mrpc(f,a){const {data,error}=await SB.rpc(f,a||{});if(error)throw new Error(error.message||error.code||'error');return mParse(data)}
-BMT.msgReset=()=>{try{BMT.commReset()}catch(e){}clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
+BMT.msgReset=()=>{try{BMT.commReset()}catch(e){}try{BMT.mcReset()}catch(e){}clearInterval(MSG.timer);MSG.timer=null;MSG.data=null;MSG.ver='';MSG.seen=null;MSG.ready=null;MSG.org=null;MSG.uid=null;MSG.later=false};
 BMT.msgLoad=async function(){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
  if(MSG.ready===null||MSG.org!==BMT.org){const org=BMT.org;MSG.ready=await Promise.resolve(SB.rpc('msgs_ready',{})).then(({data,error})=>!error&&data===true,()=>false);MSG.org=org}
  if(!MSG.ready){MSG.data=null;return false}
@@ -811,6 +811,39 @@ BMT.commDue=async function(){if(!BMT.commOn()||COMM.busyDue||Date.now()-COMM.due
  const L=arr(COMM.items&&COMM.items.scheduled).filter(s=>new Date(s.at)<=now);if(!L.length)return false;
  COMM.busyDue=true;COMM.dueAt=Date.now();try{if(L.some(s=>s._mine&&s._status==='waiting'))await BMT.commSendDue(null);else await BMT.commLoad();msgRedraw();return true}
  catch(e){return false}finally{COMM.busyDue=false}};
+/* ---------- Stage 4 step 4 (57): 3D Motion Lab wallet, kept by the server ---------- */
+// One balance per academy. Prices, running time, charges, deposits and monthly limits are on the server; the app shows them
+// and asks the server to switch a server on / off. In org_settings the academy keeps only the machine's name, address, schedule
+// and control address (motionCompute); every money field and the running state stay out of the saved copy.
+const MCS={on:false,org:null,uid:null,st:null,pend:null,busy:null,at:0,timer:null};
+BMT.mc=MCS;
+BMT.mcOn=()=>!!(MCS.on&&MCS.st&&BMT.org&&MCS.org===BMT.org&&typeof CME!=='undefined'&&CME&&MCS.uid===CME.id&&!BMT.stopped);
+function mcKeep(c){if(!isObj(c)||!BMT.mcOn())return c;const m=x=>isObj(x)?{label:s(x.label),url:s(x.url),sched:isObj(x.sched)?x.sched:undefined}:undefined;
+ const o={gpu:m(c.gpu),cpu:m(c.cpu),hook:s(c.hook)};Object.keys(o).forEach(k=>{if(o[k]===undefined)delete o[k]});return o}
+BMT.mcReset=()=>{clearInterval(MCS.timer);MCS.timer=null;MCS.on=false;MCS.org=null;MCS.uid=null;MCS.st=null;MCS.pend=null;MCS.busy=null};
+BMT.mcLoad=async function(){if(!SB||!BMT.org||BMT.stopped||typeof CME==='undefined'||!CME||CME.status!=='Active')return false;
+ if(MCS.busy)return MCS.busy;
+ MCS.busy=(async()=>{const org=BMT.org,me=CME.id;try{let st;
+   try{st=await mrpc('mc_state',{p_org:org})}catch(e){if(/mc_state|PGRST202|Could not find|does not exist/i.test(e.message)){MCS.on=false;MCS.st=null;return false}throw e}
+   let pend=null;if(isObj(st)&&st.po){try{pend=await mrpc('mc_pending_all',{})}catch(e){pend=null}}
+   if(BMT.org!==org||!CME||CME.id!==me)return false;
+   MCS.st=isObj(st)?st:{ok:false};MCS.pend=pend;MCS.org=org;MCS.uid=me;MCS.on=true;MCS.at=Date.now();
+   if(!MCS.timer)MCS.timer=setInterval(()=>{if(!globalThis.document||document.hidden||!BMT.mcOn())return;BMT.mcLoad().then(()=>mcRedraw(),()=>{})},30000);
+   return true}finally{MCS.busy=null}})();
+ return MCS.busy};
+function mcRedraw(){try{if(!globalThis.document||typeof cur!=='function'||!/^(motion-access|motion-billing)$/.test(cur()))return;
+ const m=document.getElementById('modal');if(m&&m.classList.contains('open'))return;const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()}catch(e){}}
+BMT.mcRedraw=mcRedraw;
+const mcAfter=r=>BMT.mcLoad().catch(()=>false).then(()=>r);
+BMT.mcStart=(mode,hours)=>mrpc('mc_start',{p_org:BMT.org,p_mode:mode,p_hours:+hours||0}).then(mcAfter);
+BMT.mcStop=(mode,why)=>mrpc('mc_stop',{p_org:BMT.org,p_mode:mode,p_why:String(why||'manual').slice(0,60)}).then(mcAfter);
+BMT.mcUsage=(kind,qty,ref)=>mrpc('mc_usage',{p_org:BMT.org,p_kind:kind,p_qty:Math.max(0,+qty||0),p_ref:String(ref||'').slice(0,80)});
+BMT.mcDeposit=(rupees,ref)=>mrpc('mc_deposit_request',{p_org:BMT.org,p_paise:Math.round((+rupees||0)*100),p_ref:String(ref||'')}).then(mcAfter);
+BMT.mcDecide=(id,ok,note)=>mrpc('mc_deposit_decide',{p_id:id,p_ok:!!ok,p_note:String(note||'')}).then(mcAfter);
+BMT.mcAdjust=(org,rupees,note)=>mrpc('mc_adjust',{p_org:org||BMT.org,p_paise:Math.round((+rupees||0)*100),p_note:String(note||'')}).then(mcAfter);
+BMT.mcLimit=(uid,rupees)=>mrpc('mc_set_limit',{p_org:BMT.org,p_user:uid,p_paise:rupees===''||rupees==null?null:Math.round((+rupees||0)*100)}).then(mcAfter);
+BMT.mcPrices=(all,p)=>mrpc('mc_set_prices',{p_org:all?null:BMT.org,p:p||{}}).then(mcAfter);
+
 BMT.athUuid=athUuid;
 BMT.teamUuid=id=>(BMT.ctx&&BMT.ctx.team&&BMT.ctx.team[String(id)])||null;
 BMT.teamApp=u=>(BMT.ctx&&BMT.ctx.teamApp&&BMT.ctx.teamApp[u])||null;

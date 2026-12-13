@@ -918,7 +918,8 @@ async function storeOnline(e){const st=mcState('gpu');if(!st.ok)return{ok:false,
   const url=st.m.url.replace(/\/+$/,'');let tok='';try{tok=BMP.token?await BMP.token():''}catch(err){}
   const fd=new FormData();fd.append('id',e.id);fd.append('pose',new Blob([JSON.stringify(D)],{type:'application/json'}),'pose.json');if(lastFile&&String(D.source||'').startsWith(lastFile.name))fd.append('video',lastFile);
   try{const r=await fetch(url+'/store',{method:'POST',headers:tok?{Authorization:'Bearer '+tok}:{},body:fd});if(!r.ok)throw Error('server '+r.status);const j=await r.json();
-    const mb=+j.mb||0,u=BMP.user()||{};BMP.db.motionUsage=BMP.db.motionUsage||[];BMP.db.motionUsage.unshift({id:'mu'+Date.now().toString(36),ts:Date.now(),date:todayStr(),uid:BMP.motionUid?BMP.motionUid():(u.id||''),uname:u.name||'—',role:u.owner?'Owner':(u.role||''),email:u.email||'',aid:e.aid,mode:'storage',mb:+mb.toFixed(2),videoSec:0,procSec:0,rate:0,amount:+(mb/1024*st.storageRate).toFixed(2)});
+    const mb=+j.mb||0,u=BMP.user()||{},muId='mu'+Date.now().toString(36);try{if(BMP.mcCharge&&mb>0)BMP.mcCharge('storage',+mb.toFixed(2),muId)}catch(err){}
+    BMP.db.motionUsage=BMP.db.motionUsage||[];BMP.db.motionUsage.unshift({id:muId,ts:Date.now(),date:todayStr(),uid:BMP.motionUid?BMP.motionUid():(u.id||''),uname:u.name||'—',role:u.owner?'Owner':(u.role||''),email:u.email||'',aid:e.aid,mode:'storage',mb:+mb.toFixed(2),videoSec:0,procSec:0,rate:0,amount:+(mb/1024*st.storageRate).toFixed(2)});
     return{ok:true,key:j.key,url}}catch(err){return{ok:false,why:err.message||String(err)}}}
 /* open a saved result again (3D Motion Results → Open) */
 async function openSaved(id){const e=(BMP.db.motionLog||[]).find(x=>x.id===id);if(!e)return;stat('Opening the saved result…');
@@ -940,7 +941,7 @@ function refreshModes(){const on=$('pmode').value==='online-gpu';$('mOff').class
   const al=BMP.motionAllowed?BMP.motionAllowed():{ok:true},st=mcState('gpu'),c=BMP.db.motionCompute||{},m=c.gpu||{},name=m.label||'NVIDIA GPU';
   $('mOn').classList.toggle('lock',!al.ok);$('mOn').textContent=(al.ok?'':'🔒 ')+'☁️ Online · NVIDIA';
   if(!al.ok&&on)setMode(false,true);
-  const price=st.ok?(st.sess&&BMP.motionUid&&st.sess.byUid===BMP.motionUid()?'you switched it on — processing is included in your running time':inr(st.rate*(1+st.markup/100)/60)+' per processing-minute'+(st.fee?' + '+inr(st.fee)+' per analysis':'')):'';
+  const price=st.ok?(st.sess&&BMP.mcServer&&BMP.mcServer()&&!st.sess.byOwner?'the academy pays for its running time — processing is included':st.sess&&BMP.motionUid&&st.sess.byUid===BMP.motionUid()?'you switched it on — processing is included in your running time':inr(st.rate*(1+st.markup/100)/60)+' per processing-minute'+(st.fee?' + '+inr(st.fee)+' per analysis':'')):'';
   $('pinfo').textContent=!on?`Offline: processing and storage on this device (${DEV.gpuOk?'GPU + CPU':'CPU'}, free).`
     :st.ok?`Online: ${name} is ON · ${price}${m.until?' · auto-off '+new Date(m.until).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):''} · storage online.`
     :`Online chosen, but ${name} is OFF — this device is used for now (free). Switch NVIDIA on to process online.`;
@@ -950,10 +951,12 @@ function refreshModes(){const on=$('pmode').value==='online-gpu';$('mOff').class
   const mx=BMP.nvMaxH?BMP.nvMaxH():0,H=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>!mx||+v<=mx).concat(mx?[]:[['0','Until switched off']]),sel=$('nvH'),cur=sel.value;
   if(sel.options.length!==H.length)sel.innerHTML=H.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');if(H.some(([v])=>v===cur))sel.value=cur;sel.hidden=!!m.on;
   const b=$('nvBtn');b.hidden=m.on&&!can;b.textContent=m.on?'Switch NVIDIA off':'Switch NVIDIA on';b.className=m.on?'ghost':''}
-function logUsage(mode,videoSec,procSec){try{const u=BMP.user()||{},uid=BMP.motionUid?BMP.motionUid():(u.id||''),st=mode==='device'?null:mcState(mode),own=st&&st.sess&&st.sess.byUid===uid;
+function logUsage(mode,videoSec,procSec){try{const u=BMP.user()||{},uid=BMP.motionUid?BMP.motionUid():(u.id||''),st=mode==='device'?null:mcState(mode),own=st&&st.sess&&(st.sess.byUid===uid||(BMP.mcServer&&BMP.mcServer()&&!st.sess.byOwner));
   const amount=st&&st.ok&&!own?procSec/3600*st.rate*(1+st.markup/100)+st.fee:0;
   const r={id:'mu'+Date.now().toString(36),ts:Date.now(),date:todayStr(),uid,uname:u.name||'—',role:u.owner?'Owner':(u.role||''),email:u.email||'',aid:$('ath').value||'',mode,
     videoSec:+videoSec.toFixed(1),procSec:+procSec.toFixed(1),rate:st&&st.ok?st.rate:0,markup:st&&st.ok?st.markup:0,fee:st&&st.ok?st.fee:0,amount:+amount.toFixed(2)};
+  /* table mode with the server wallet (57): the server works out and takes the charge; this record stays on this device only */
+  try{if(mode!=='device'&&st&&st.ok&&BMP.mcCharge)BMP.mcCharge('processing_'+mode,+procSec.toFixed(1),r.id)}catch(e){}
   BMP.db.motionUsage=BMP.db.motionUsage||[];BMP.db.motionUsage.unshift(r);BMP.save()}catch(e){}}
 
 /* ---------- live cameras (1–4 phones) ---------- */

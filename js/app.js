@@ -5920,16 +5920,16 @@ function mcOnClick(mode){const me=authUser()||{},m=mcCfg()[mode];const go=()=>{m
  if(me.owner&&!(+m.rate>0))confirmBox('The rate is ₹0, so the bill will show zero. Switch on anyway?',go);else go()}
 /* switch card: full settings for the owner, ON/OFF only for staff with access */
 function mcCard(mode,owner){const c=mcCfg(),m=c[mode],sc=m.sched,D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],me=authUser()||{},al=mcAllowed(me),mx=+c.acc.maxHours||2,s=c.sessions.find(x=>x.mode===mode&&!x.end);
- const durs=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>owner||+v<=mx).concat(owner?[['0','Until I switch it off']]:[]);
+ const unl=owner&&!(typeof mcSrv==='function'&&mcSrv()&&!mcSt().po),durs=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>unl||+v<=mx).concat(unl?[['0','Until I switch it off']]:[]);
  if(!durs.some(([v])=>v===MC.hours[mode]))MC.hours[mode]=durs[0][0];
  const ctrl=m.on?(mcCanStop(mode)?`<button class="btn" style="background:var(--bad);color:#fff;border-color:var(--bad)" onclick="mcStop('${mode}');render()">⏹ Switch OFF</button>`:`<span class="muted">Switched on by ${esc(s&&s.by||'another user')} — only they or the owner can switch it off.</span>`)
   :(!m.url?`<span class="muted">The owner has not connected this server yet.</span>`:!al.ok?`<span class="muted">🔒 ${esc(al.why)}</span>`:`<div class="row" style="gap:8px;flex-wrap:wrap"><select style="width:auto" onchange="MC.hours['${mode}']=this.value">${durs.map(([v,l])=>`<option value="${v}" ${MC.hours[mode]===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn pri" onclick="mcOnClick('${mode}')">▶ Switch ON</button></div>`);
  return `<div class="card" style="margin:0;flex:1;min-width:300px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${mode==='gpu'?'🟩 '+esc(m.label||'NVIDIA GPU')+' server':'⬜ '+esc(m.label||'CPU')+' server'}</h3><span class="pill ${m.on?'p-ok':''}" style="font-weight:700">${m.on?'ON':'OFF'}</span></div>
  <div class="row" style="gap:18px;flex-wrap:wrap;margin:12px 0"><div><div class="muted" style="font-size:12px">Running for</div><b data-mclive="${mode}:t" style="font-size:20px">—</b></div><div><div class="muted" style="font-size:12px">This run (live)</div><b data-mclive="${mode}:c" style="font-size:20px">₹0.00</b></div><div><div class="muted" style="font-size:12px">Auto-off in</div><b data-mclive="${mode}:left" style="font-size:20px">—</b></div></div>
- ${ctrl}${!owner&&!m.on&&al.ok&&m.url?`<p class="muted" style="font-size:12px;margin-bottom:0">Rate ${mcINR((+m.rate||0)*(1+(+c.markup||0)/100))} per hour while it runs, taken from your deposit. Maximum ${mx} h per start.</p>`:''}
+ ${ctrl}${!owner&&!m.on&&al.ok&&m.url?`<p class="muted" style="font-size:12px;margin-bottom:0">Rate ${mcINR((+m.rate||0)*(1+(+c.markup||0)/100))} per hour while it runs, taken from ${typeof mcSrv==='function'&&mcSrv()?'the academy’s Motion Lab balance':'your deposit'}. Maximum ${mx} h per start.</p>`:''}
  ${owner?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
  <div><label>Machine name</label><input value="${esc(m.label)}" placeholder="e.g. NVIDIA L4" onchange="mcSet('${mode}','label',this.value)"></div>
- <div><label>Rate (₹ per hour, from your cloud bill)</label><input type="number" min="0" step="0.01" value="${+m.rate||''}" placeholder="0.00" onchange="mcSet('${mode}','rate',+this.value||0);render()"></div>
+ ${typeof mcSrv==='function'&&mcSrv()?`<div><label>Rate (₹ per hour)</label><div style="padding:6px 0"><b>${mcINR(m.rate)}</b> <span class="muted" style="font-size:12px">set by BIOMOTOR (Prices below)</span></div></div>`:`<div><label>Rate (₹ per hour, from your cloud bill)</label><input type="number" min="0" step="0.01" value="${+m.rate||''}" placeholder="0.00" onchange="mcSet('${mode}','rate',+this.value||0);render()"></div>`}
  <div style="grid-column:1/-1"><label>Server URL</label><div class="row" style="gap:8px"><input value="${esc(m.url)}" placeholder="https://gpu.biomotorsports.com" onchange="mcSet('${mode}','url',this.value.trim())"><button class="btn sm" onclick="mcHealth('${mode}')">Check</button></div><div class="muted" style="font-size:12px;margin-top:4px">${esc(MC.health[mode]||'')}</div></div></div>
  <details style="margin-top:12px"><summary><b>Schedule</b> <span class="muted">${sc.on?`${esc(sc.start)}–${esc(sc.end)} · ${sc.days.map(d=>D[d-1]).join(' ')}`:'off'}</span></summary>
  <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" ${sc.on?'checked':''} onchange="mcCfg()['${mode}'].sched.on=this.checked;save();render()"> Switch on and off by schedule</label>
@@ -6038,6 +6038,133 @@ try{const _ne=notifExtra;notifExtra=function(){const it=_ne.apply(this,arguments
    if(me&&me.owner){const o=mcOwnerState();if(o.lim>0&&o.pct>=.8)it.push({u:1,txt:o.pct>=1?`⛔ NVIDIA budget used up this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`:`⚠️ NVIDIA budget ${Math.round(o.pct*100)}% used this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`,go:'motion-billing'});
      Object.values(db.motionAccess||{}).forEach(a=>{const st=mcUserState(a.uid,a.role);if(st.lim>0&&st.pct>=.8)it.push({u:1,txt:`${st.pct>=1?'⛔':'⚠️'} ${a.name||'A coach'} used ${Math.round(st.pct*100)}% of the monthly 3D Motion Lab limit (${mcINR(st.spent)} of ${mcINR(st.lim)})`,go:'motion-billing'})})}
    else if(me){const st=mcUserState(mcUid(me),me.role),a=(db.motionAccess||{})[mcUid(me)];if(a&&a.status==='granted'&&st.lim>0&&st.pct>=.8)it.push({u:1,txt:st.pct>=1?`⛔ Your monthly 3D Motion Lab limit is reached (${mcINR(st.lim)})`:`⚠️ You used ${Math.round(st.pct*100)}% of your monthly 3D Motion Lab limit`,go:'motion-access'})}}catch(e){}return it}}catch(e){}
+/* ============ 3D MOTION LAB in table mode with the server wallet (57_motion_lab.sql) ============
+   One Motion Lab balance per academy, kept by the server. The academy Owner or an Organization Admin sends a deposit (paid by UPI);
+   only the BIOMOTOR Owner verifies or rejects it. Coaches and staff use that balance; the academy Owner may set a monthly limit
+   for each of them. At a balance of 0 a running server finishes, but no new server starts; a warning shows before a start when
+   the balance is low. Prices, running time and every charge are worked out on the server. Without 57 (or on the live site)
+   everything above this block works as before. */
+const mcSrv=()=>{try{return typeof BMT!=='undefined'&&!!BMT.mcOn&&BMT.mcOn()}catch(e){return false}};
+const mcSt=()=>(mcSrv()&&BMT.mc.st)||{};
+const mcsINR=p=>mcINR((+p||0)/100);
+const mcsDate=t=>{const d=new Date(t);return isNaN(d)?'—':d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+const mcsKind=k=>({deposit:'Deposit',adjust:'Correction by BIOMOTOR',session:'Server running time',processing_gpu:'Online GPU processing',processing_cpu:'Online CPU processing',storage:'Online storage'}[k]||k);
+var MCS2={dep:{amt:'',ref:''},adj:{amt:'',note:''},busy:false,all:false};
+function mcsOverlay(c){const st=mcSt(),pr=st.prices||{};
+ c.gpu.rate=(+pr.gpu_rate||0)/100;c.cpu.rate=(+pr.cpu_rate||0)/100;c.markup=+pr.markup_pct||0;c.fee=(+pr.fee||0)/100;c.gst=+pr.gst_pct||0;
+ c.acc.maxHours=+pr.max_hours||2;c.acc.storageRate=(+pr.storage_per_gb||0)/100;c.service.on=pr.service_on!==false;c.service.until=null;
+ const ses=[];['gpu','cpu'].forEach(mode=>{const o=(st.open||[]).find(x=>x.mode===mode),k=c[mode];
+  if(o){k.on=true;k.since=Date.parse(o.started_at);k.until=o.planned_end?Date.parse(o.planned_end):null;k.byUid=o.user_id;
+   ses.push({id:o.id,mode,label:k.label,start:k.since,end:null,rate:(+o.rate||0)/100,markup:+o.markup_pct||0,by:o.name||'',byUid:o.user_id,byOwner:!!o.free,srv:true})}
+  else{k.on=false;k.since=null;k.until=null;k.byUid=''}});
+ c.sessions=ses;return c}
+{const _cfg=mcCfg;mcCfg=function(){const c=_cfg();if(mcSrv())mcsOverlay(c);return c}}
+{const _al=mcAllowed;mcAllowed=function(u){if(!mcSrv())return _al(u);if(!u)return {ok:false,why:'Not signed in'};
+ if(typeof portalUser==='function'&&portalUser(u))return {ok:false,why:'Not available for athlete accounts'};const st=mcSt();
+ if(!st.ok)return {ok:false,why:st.why||'Online processing is for the academy’s coaches and staff'};
+ if(st.can_use)return {ok:true,owner:!!st.po,low:!!st.low,start:!!st.can_start,startWhy:st.why||''};
+ return {ok:false,why:st.why||'Online processing is not available',paused:!(st.prices||{}).service_on}}}
+{const _cs=mcCanStop;mcCanStop=function(mode){if(!mcSrv())return _cs(mode);const st=mcSt(),s=mcCfg().sessions.find(x=>x.mode===mode&&!x.end);
+ return !!s&&(s.byUid===(authUser()||{}).id||!!st.admin||!!st.po)}}
+{const _start=mcStart;mcStart=function(mode,hours,why){if(!mcSrv())return _start(mode,hours,why);const st=mcSt(),c=mcCfg();if(c[mode].on)return;
+ if(why==='schedule'&&!(st.admin||st.po))return;
+ const go=()=>BMT.mcStart(mode,+hours||0).then(r=>{mcHook('start',mode);if(why!=='schedule')toast(`${mcName(mode)} server switched on`+(r&&r.low?' · the academy’s Motion Lab balance is low':''));render()},
+  e=>{if(why!=='schedule')toast('Not switched on: '+bmErr(e));render()});
+ if(why!=='schedule'&&st.low&&!st.po){const adm=!!st.admin;
+  confirmBox(`Low balance: the academy’s Motion Lab balance is low${adm&&st.balance!=null?' ('+mcsINR(st.balance)+')':''}. A server that is running finishes even if the balance goes a little below ₹0, but no new server can start at ₹0. ${adm?'You can add a deposit on Processing & Access.':'The academy Owner or an Organization Admin can add a deposit.'} Switch on anyway?`,go)}
+ else go()}}
+{const _stop=mcStop;mcStop=function(mode,why){if(!mcSrv())return _stop(mode,why);if(!mcCfg()[mode].on)return;
+ BMT.mcStop(mode,why||'manual').then(r=>{mcHook('stop',mode);if(!why||why==='manual')toast(`${mcName(mode)} server switched off`+(r&&+r.charged>0?' · '+mcsINR(r.charged)+' for its running time':''));render()},
+  e=>{toast('Not switched off: '+bmErr(e));render()})}}
+{const _tick=mcTick;mcTick=function(){if(!mcSrv())return _tick();let me=null;try{me=authUser()}catch(e){}if(!me||(typeof portalUser==='function'&&portalUser(me))||!db)return;
+ const c=mcCfg(),st=mcSt();MCS2.closing=MCS2.closing||{};
+ for(const mode of ['gpu','cpu']){const m=c[mode];
+  // the server closes a session when its time is up (every minute, and each time the app reads it); then the machine is switched off
+  if(m.on&&m.until&&Date.now()>=m.until&&!MCS2.closing[mode]){MCS2.closing[mode]=1;BMT.mcLoad().then(()=>{if(!mcCfg()[mode].on)mcHook('stop',mode);render()},()=>{}).finally(()=>{setTimeout(()=>{MCS2.closing[mode]=0},20000)})}
+  if((st.admin||st.po)&&st.can_start){const inW=mcInWindow(m.sched);if(inW&&!m.on&&m.lastSchedDay!==today()){m.lastSchedDay=today();mcStart(mode,(mcWindowEnd(m.sched)-Date.now())/3600e3,'schedule')}}}
+ document.querySelectorAll('[data-mclive]').forEach(el=>{const [mode,kind]=el.dataset.mclive.split(':');const m=c[mode];const s=c.sessions.find(x=>x.mode===mode&&!x.end);
+  if(kind==='t')el.textContent=m.on&&s?mcDur(Date.now()-s.start):'—';if(kind==='c')el.textContent=mcINR(s&&!s.byOwner?mcSessCost(s)*(1+(+s.markup||0)/100):0);if(kind==='left')el.textContent=m.on&&m.until?mcDur(m.until-Date.now()):(m.on?'until switched off':'—')})}}
+/* ---- actions ---- */
+function mcsDep(){const st=mcSt();if(!st.admin)return;const amt=+MCS2.dep.amt||0,ref=String(MCS2.dep.ref||'').trim();
+ if(!(amt>=1))return toast('Enter the amount you paid');if(ref.replace(/[^A-Za-z0-9]/g,'').length<6)return toast('Enter the UPI reference (UTR) number from your payment app');
+ if(MCS2.busy)return;MCS2.busy=true;BMT.mcDeposit(amt,ref).then(()=>{MCS2.dep={amt:'',ref:''};toast('Sent to BIOMOTOR for checking');render()},e=>toast('Not sent: '+bmErr(e))).finally(()=>{MCS2.busy=false})}
+function mcsDecide(id,ok){const d=(BMT.mc.pend||[]).find(x=>x.id===id);if(!d)return;
+ if(ok){confirmBox(`Verify ${mcsINR(d.amount)} from ${d.academy||'this academy'} (UPI reference ${d.upi_ref})? Verify only after you see this payment in your bank account. It goes into the academy’s Motion Lab balance.`,()=>
+  BMT.mcDecide(id,true,'').then(()=>{toast('Deposit verified');render()},e=>toast('Not verified: '+bmErr(e))));return}
+ modal(`<h3 style="margin-top:0">Reject this deposit?</h3><p>${esc(mcsINR(d.amount))} from ${esc(d.academy||'this academy')}, UPI reference ${esc(d.upi_ref)}. The academy sees the reason.</p>
+ <label>Reason</label><input id="mcsRejWhy" placeholder="e.g. payment not received"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="mcsRejBtn">Reject</button></div>`);
+ document.getElementById('mcsRejBtn').onclick=()=>{const why=(document.getElementById('mcsRejWhy')||{}).value||'';closeModal();BMT.mcDecide(id,false,why).then(()=>{toast('Deposit rejected');render()},e=>toast('Not rejected: '+bmErr(e)))}}
+function mcsAdj(){const v=+MCS2.adj.amt||0,n=String(MCS2.adj.note||'').trim();if(!v)return toast('Enter the amount (minus for a charge)');if(n.length<3)return toast('Write the reason');
+ confirmBox(`Add a correction of ${mcINR(v)} to this academy’s Motion Lab balance? Reason: ${n}`,()=>BMT.mcAdjust(BMT.org,v,n).then(()=>{MCS2.adj={amt:'',note:''};toast('Correction added');render()},e=>toast('Not added: '+bmErr(e))))}
+function mcsLimit(uid,v){v=String(v).trim();BMT.mcLimit(uid,v===''?null:Math.max(0,+v||0)).then(()=>{toast(v===''?'Limit removed':'Monthly limit saved');render()},e=>{toast('Not saved: '+bmErr(e));render()})}
+function mcsPrices(all){const g=id=>(document.getElementById(id)||{}).value;const r=v=>Math.round((+v||0)*100);
+ const p={gpu_rate:r(g('mcsPgpu')),cpu_rate:r(g('mcsPcpu')),markup_pct:+g('mcsPmk')||0,fee:r(g('mcsPfee')),storage_per_gb:r(g('mcsPst')),gst_pct:+g('mcsPgst')||0,
+  max_hours:Math.min(24,Math.max(.5,+g('mcsPmax')||2)),low_balance:r(g('mcsPlow')),service_on:!!(document.getElementById('mcsPon')||{}).checked};
+ confirmBox(all?'Save these prices as the default for every academy that has no prices of its own?':'Save these prices for this academy only?',()=>BMT.mcPrices(all,p).then(()=>{toast('Prices saved');render()},e=>toast('Not saved: '+bmErr(e))))}
+/* ---- cards ---- */
+function mcsWalletCard(st){const bal=+st.balance||0,low=!!st.low,col=bal<=0?'var(--bad,#e5322d)':low?'var(--warn,#c98a00)':'var(--ok,#18a957)',D=st.deposits||[],L=st.ledger||[];
+ const pst={pending:'Waiting for BIOMOTOR',verified:'✓ Verified',rejected:'✗ Rejected'};
+ return `<div class="card" style="border-left:4px solid ${col}"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Academy Motion Lab balance</h3><b style="font-size:26px;color:${col}" data-mcsbal>${mcsINR(bal)}</b></div>
+ <p class="muted" style="font-size:13px;margin:6px 0 0">One balance for the whole academy. Coaches and staff use it for online processing and for the time they keep the NVIDIA server on.${bal<=0?' <b>The balance is used up: a running server finishes, but no new server can start.</b>':low?' <b>The balance is low.</b>':''}</p>
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><b>Add a deposit</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Pay by UPI, then send the amount and the UPI reference (UTR). BIOMOTOR checks the payment and adds it to the balance.</p>
+ <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><img src="${UPI_QR}" alt="UPI QR code" style="width:140px;height:140px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">
+ <div style="flex:1;min-width:240px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:monospace;background:var(--card2);padding:8px 12px;border-radius:8px">${UPI_ID}</span><button class="btn sm" onclick="copyText('${UPI_ID}')">Copy UPI ID</button></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label>Amount paid (₹)</label><input id="mcsDepAmt" type="number" min="1" value="${esc(MCS2.dep.amt)}" oninput="MCS2.dep.amt=this.value"></div><div><label>UPI reference (UTR)</label><input id="mcsDepRef" value="${esc(MCS2.dep.ref)}" placeholder="12-digit UTR" oninput="MCS2.dep.ref=this.value"></div></div>
+ <button class="btn pri" style="margin-top:10px" onclick="mcsDep()">Send to BIOMOTOR for checking</button></div></div></div>
+ ${D.length?`<div style="margin-top:14px"><b>Deposits</b><div class="tbl" style="overflow:auto;margin-top:6px"><table><tr><th>Sent</th><th>Amount</th><th>UPI reference</th><th>Sent by</th><th>Status</th></tr>${D.map(d=>`<tr><td>${mcsDate(d.requested_at)}</td><td>${mcsINR(d.amount)}</td><td>${esc(d.upi_ref)}</td><td>${esc(d.requested_by||'')}</td><td>${pst[d.status]||esc(d.status)}${d.status==='rejected'&&d.note?'<div class="muted" style="font-size:12px">'+esc(d.note)+'</div>':''}${d.copied?'<div class="muted" style="font-size:12px">Copied from the old app</div>':''}</td></tr>`).join('')}</table></div></div>`:''}
+ <div style="margin-top:14px"><b>History</b>${L.length?`<div class="tbl" style="overflow:auto;margin-top:6px;max-height:420px"><table><tr><th>Date</th><th>What</th><th>Who</th><th style="text-align:right">Amount</th></tr>${L.map(l=>`<tr><td>${mcsDate(l.at)}</td><td>${esc(mcsKind(l.kind))}${l.note&&l.kind==='adjust'?' · '+esc(l.note):''}${l.detail&&l.detail.hours?' · '+(+l.detail.hours).toFixed(2)+' h':''}</td><td>${esc(l.name||'')}</td><td style="text-align:right;color:${+l.amount<0?'var(--bad,#e5322d)':'var(--ok,#18a957)'}">${+l.amount>0?'+':''}${mcsINR(l.amount)}</td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:4px 0 0">Nothing yet.</p>'}</div></div>`}
+function mcsMyCard(st){const me=st.me||{},lim=me.limit,spent=+me.spent_month||0,L=me.lines||[];
+ const bar=lim==null?`<div class="muted" style="font-size:13px">${mcsINR(spent)} used this month · no monthly limit</div>`:mcBar({spent:spent/100,lim:(+lim||0)/100,pct:+lim>0?spent/+lim:1});
+ return `<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">My online use</h3><span class="pill ${st.can_start?'p-ok':'p-warn'}" style="font-weight:700">${st.can_start?'Online available':'Online not available'}</span></div>
+ ${st.can_start?'':`<p class="muted" style="font-size:13px">🔒 ${esc(st.why||'')}</p>`}${!st.admin&&st.can_start&&st.low?'<p style="font-size:13px;color:var(--warn,#c98a00)"><b>The academy’s Motion Lab balance is low.</b> The academy Owner or an Organization Admin can add a deposit.</p>':''}
+ <div style="margin-top:10px"><b>This month</b>${bar}${lim===0?'<p class="muted" style="font-size:12px;margin:4px 0 0">The academy Owner has not allowed online processing for you.</p>':''}</div>
+ ${L.length?`<div class="tbl" style="overflow:auto;margin-top:10px"><table><tr><th>Date</th><th>What</th><th style="text-align:right">Amount</th></tr>${L.map(l=>`<tr><td>${mcsDate(l.at)}</td><td>${esc(mcsKind(l.kind))}</td><td style="text-align:right">${mcsINR(-l.amount)}</td></tr>`).join('')}</table></div>`:''}
+ <p class="muted" style="font-size:12px;margin:10px 0 0">The charges are taken from the academy’s Motion Lab balance. Processing on your own device is free.</p></div>`}
+function mcsLimitsCard(st){const M=st.members||[],own=st.role==='Owner';
+ return `<div class="card"><h3 style="margin-top:0">Monthly limit for each coach and staff member</h3><p class="muted" style="font-size:13px;margin:0 0 10px">${own?'Empty = no limit (only the academy balance counts). 0 = no online processing for that person. A limit restarts on the 1st of each month (India time).':'Only the academy Owner can change these limits.'}</p>
+ ${M.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Used this month</th><th>Limit (₹ / month)</th></tr>${M.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.role)}</td><td style="min-width:180px">${m.limit==null?mcsINR(m.spent_month):mcBar({spent:(+m.spent_month||0)/100,lim:(+m.limit||0)/100,pct:+m.limit>0?(+m.spent_month||0)/+m.limit:1})}</td>
+  <td>${own?`<input type="number" min="0" step="100" value="${m.limit==null?'':(+m.limit/100)}" placeholder="no limit" style="width:120px" onchange="mcsLimit('${esc(m.user_id)}',this.value)">`:(m.limit==null?'no limit':mcsINR(m.limit))}</td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:0">No coach or staff member yet.</p>'}</div>`}
+function mcsPricesCard(st){const p=st.prices||{},po=!!st.po,r=v=>((+v||0)/100);
+ const f=(id,l,v,step)=>`<div><label>${l}</label>${po?`<input id="${id}" type="number" min="0" step="${step||'0.01'}" value="${v}">`:`<div style="padding:6px 0"><b>${v}</b></div>`}</div>`;
+ return `<div class="card"><h3 style="margin-top:0">Prices ${po?'<span class="muted" style="font-size:13px;font-weight:400">(only the BIOMOTOR Owner can change them)</span>':''}</h3>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${f('mcsPgpu','NVIDIA GPU (₹ per hour)',r(p.gpu_rate))}${f('mcsPcpu','Cloud CPU (₹ per hour)',r(p.cpu_rate))}${f('mcsPmk','Markup (%)',+p.markup_pct||0,'1')}${f('mcsPfee','Fee per online analysis (₹)',r(p.fee))}
+ ${f('mcsPst','Online storage (₹ per GB)',r(p.storage_per_gb))}${f('mcsPgst','GST on bills (%)',+p.gst_pct||0,'0.5')}${f('mcsPmax','Max ON time per start (hours)',+p.max_hours||2,'0.5')}${f('mcsPlow','Low balance warning below (₹)',r(p.low_balance),'100')}</div>
+ ${po?`<label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input id="mcsPon" type="checkbox" style="width:auto" ${p.service_on!==false?'checked':''}> Online service is on (off = nobody can switch a server on)</label>
+ <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" onclick="mcsPrices(false)">Save for this academy</button><button class="btn" onclick="mcsPrices(true)">Save as default for all academies</button></div>
+ <p class="muted" style="font-size:12px;margin:8px 0 0">${p.own_row?'This academy has its own prices.':'This academy uses the default prices.'}</p>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Online service: <b>${p.service_on!==false?'on':'paused by BIOMOTOR'}</b>. Server time costs rate × (1 + markup). Online processing while no academy server is running costs processing time × rate × (1 + markup) + the fee.</p>`}</div>`}
+function mcsPoCard(st){const L=BMT.mc.pend||[];
+ return `<div class="card" style="border-left:4px solid var(--warn,#e6a817)"><h3 style="margin-top:0">BIOMOTOR Owner · deposits waiting for your check (${L.length})</h3>
+ ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Academy</th><th>Amount</th><th>UPI reference</th><th>Sent by</th><th>Sent</th><th>Balance now</th><th></th></tr>${L.map(d=>`<tr><td><b>${esc(d.academy||'—')}</b></td><td>${mcsINR(d.amount)}</td><td>${esc(d.upi_ref)}</td><td>${esc(d.requested_by||'')}</td><td>${mcsDate(d.requested_at)}</td><td>${mcsINR(d.balance)}</td>
+  <td style="white-space:nowrap"><button class="btn sm pri" onclick="mcsDecide('${esc(d.id)}',true)">Verify</button> <button class="btn sm" onclick="mcsDecide('${esc(d.id)}',false)">Reject</button></td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:0">No deposit is waiting.</p>'}
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><b>Correction for this academy</b><p class="muted" style="font-size:12px;margin:4px 0 8px">A new line in the history; nothing is changed or deleted. Minus = a charge.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap"><input id="mcsAdjAmt" type="number" step="0.01" placeholder="₹ (e.g. 500 or -200)" style="width:170px" value="${esc(MCS2.adj.amt)}" oninput="MCS2.adj.amt=this.value"><input id="mcsAdjNote" placeholder="Reason" style="flex:1;min-width:200px" value="${esc(MCS2.adj.note)}" oninput="MCS2.adj.note=this.value"><button class="btn" onclick="mcsAdj()">Add correction</button></div></div></div>`}
+function mcsProcCard(me,st){const pr=mcPref(me),al=mcAllowed(me),c=mcCfg();
+ return `<div class="card"><h3 style="margin-top:0">My processing</h3><div class="row" style="gap:10px;flex-wrap:wrap">
+ <button class="btn ${pr.compute!=='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto" onclick="mcSetMode(false)"><b>📱 Offline · this device (free)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">Videos are processed and saved on this device</div></button>
+ <button class="btn ${pr.compute==='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto${al.ok?'':';opacity:.55'}" onclick="mcSetMode(true)"><b>${al.ok?'':'🔒 '}☁️ Online · ${esc(c.gpu.label||'NVIDIA GPU')} (paid)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">NVIDIA is ${c.gpu.on?'ON':'OFF'} · paid from the academy’s Motion Lab balance</div></button></div>
+ ${!al.ok?`<p class="muted" style="font-size:13px;margin-bottom:0">🔒 Online options: ${esc(al.why)}</p>`:''}</div>`}
+function mcsAccessPage(){const me=authUser();if(!me)return '';const st=mcSt();
+ return head('3D Motion Lab','Processing & Access','Choose where your videos are processed: Offline on your own device (free) or Online on the BIOMOTOR NVIDIA server, paid from the academy’s Motion Lab balance.',motionTabs('acc'))+
+  mcsProcCard(me,st)+(st.admin?mcsWalletCard(st):'')+(st.ok?mcsMyCard(st):'')+
+  ((st.prices||{}).service_on===false?`<div class="card" style="border-left:4px solid var(--warn,#e6a817)"><b>⏸ Online service paused by BIOMOTOR.</b> <span class="muted">Use Offline (this device), it is free.</span></div>`:'')+
+  `<h3 style="margin:18px 0 10px">NVIDIA server</h3><div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',false)}</div>`}
+function mcsBillingPage(){const me=authUser();if(!(me&&me.owner))return head('3D Motion Lab','GPU & Billing','')+`<div class="card">This page is for the owner only.</div>`;const st=mcSt();
+ return head('3D Motion Lab','GPU & Billing','The academy’s Motion Lab balance, the monthly limits for coaches and staff, and the NVIDIA server. Prices and deposit checks are set by BIOMOTOR.',motionTabs('gpu'))+
+  (st.po?mcsPoCard(st):'')+mcsWalletCard(st)+mcsLimitsCard(st)+
+  `<div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',true)}</div>`+mcsPricesCard(st)+
+  `<div class="card"><h3 style="margin-top:0">Server ON/OFF control address</h3><input value="${esc(mcCfg().hook)}" placeholder="https://…/gpu-control" onchange="mcSet(null,'hook',this.value.trim())"><p class="muted" style="font-size:12px;margin:6px 0 0">Optional. Starts and stops the machine when a server is switched on or off (server/README.md).</p></div>`}
+{const _acc=P['motion-access'],_bill=P['motion-billing'];
+ P['motion-access']=function(){if(mcSrv())return mcsAccessPage();return _acc.apply(this,arguments)};
+ P['motion-billing']=function(){if(mcSrv())return mcsBillingPage();return _bill.apply(this,arguments)};}
+/* the lab (motion-lab/index.html) asks the server to charge a processing or a stored video */
+try{Object.assign(window.BMP,{mcServer:()=>mcSrv(),
+ mcCharge:(kind,qty,ref)=>{if(!mcSrv())return false;BMT.mcUsage(kind,qty,ref).then(()=>BMT.mcLoad()).then(()=>{try{if(/^motion-/.test(cur()))BMT.mcRedraw()}catch(e){}},e=>{try{toast('Online charge not saved: '+bmErr(e))}catch(x){}});return true},
+ nvMaxH:()=>{const me=authUser()||{};if(mcSrv()){const st=mcSt();return st.po?0:(+(st.prices||{}).max_hours||2)}return me.owner?0:(+mcCfg().acc.maxHours||2)}})}catch(e){}
+/* bell: in server mode, the waiting deposits (BIOMOTOR Owner) and a low academy balance (Owner / Organization Admin) */
+try{const _ne2=notifExtra;notifExtra=function(){let it=_ne2.apply(this,arguments)||[];try{if(mcSrv()){const st=mcSt();it=it.filter(x=>!/^motion-(billing|access)$/.test(x&&x.go));
+  const n=(BMT.mc.pend||[]).length;if(st.po&&n)it.push({u:1,txt:`💳 ${n} 3D Motion Lab deposit(s) waiting for your check`,go:'motion-billing'});
+  if(st.admin&&st.balance!=null&&(st.low||+st.balance<=0))it.push({u:1,txt:+st.balance<=0?`⛔ The academy’s 3D Motion Lab balance is used up (${mcsINR(st.balance)})`:`⚠️ The academy’s 3D Motion Lab balance is low (${mcsINR(st.balance)})`,go:'motion-access'});
+  const me=st.me||{};if(me.limit!=null&&+me.limit>0&&+me.spent_month>=.8*+me.limit)it.push({u:1,txt:+me.spent_month>=+me.limit?'⛔ Your monthly 3D Motion Lab limit is reached':'⚠️ You used 80% of your monthly 3D Motion Lab limit',go:'motion-access'})}}catch(e){}return it}}catch(e){}
 /* keep the lab (and a video being processed) alive when the platform re-renders for sync or timers */
 /* phone join links (?motioncam=CODE): after sign-in, open the lab once so the phone lands on "Join as camera" */
 try{const qs=new URLSearchParams(location.search),q=qs.get('motioncam')||qs.get('monocam');if(q)MOTION.join=q.toUpperCase().slice(0,6)}catch(e){}
@@ -8807,7 +8934,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v198-2026-12-13';
+const BM_APP_VER='biomotor-v199-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
