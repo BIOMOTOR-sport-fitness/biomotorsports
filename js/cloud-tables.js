@@ -6,6 +6,10 @@
    SAFETY
    - Off unless BOTH are true: this device has localStorage bm_tables = '1', AND the cloud project is in
      BMT_TEST_REFS. Any other project (the live one) keeps the old org_data sync, whatever the flag says.
+   - PRODUCTION SWITCH (Step 5): also on when sk/config.sk itself says "tables = on" (CLOUD_CFG.fromCode and
+     CLOUD_CFG.tables). Only the person who deploys can change that file. Today it has no such line, so the
+     live site keeps the old sync. Turn it on only together with the url/key of the NEW production project
+     (see supabase/go-live/GO-LIVE.md). A project without the academy tables shows an error and writes nothing.
    - The in-memory data (db) keeps exactly the same shape as before, so the screens do not change.
      Only load and save change: rows are mapped to and from db the same way 05_import.sql copied them.
 
@@ -418,7 +422,9 @@ async function readAll(sb,org){
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE,PEOPLE_RO:PEOPLE,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
 BMT.ref=url=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(String(url||'').trim());return m?m[1].toLowerCase():''};
 BMT.flag=()=>{try{return globalThis.localStorage&&localStorage.getItem('bm_tables')==='1'}catch(e){return false}};
-BMT.on=()=>{try{return BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&!!CLOUD_CFG.url&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url))}catch(e){return false}};
+BMT.on=()=>{try{if(typeof CLOUD_CFG==='undefined'||!CLOUD_CFG.url)return false;
+ if(BMT.flag()&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url)))return true;   // test project, switched on on this device
+ return !!(CLOUD_CFG.fromCode&&CLOUD_CFG.tables&&BMT.ref(CLOUD_CFG.url))}catch(e){return false}};   // production: "tables = on" in sk/config.sk
 // keep a test-project address saved on this device (otherwise sk/config.sk would replace it with the live one)
 BMT.keepLocalCfg=()=>BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&BMT_TEST_REFS.includes(BMT.ref(CLOUD_CFG.url));
 

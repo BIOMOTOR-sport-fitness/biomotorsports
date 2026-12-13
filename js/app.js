@@ -6465,7 +6465,7 @@ async function accOwnPwSave(){if(CLOUD)return cOwnPwSave();const me=authUser();i
 /* ============ CLOUD SYNC & LOGIN (Supabase) ============
    Fill sk/config.sk (or the BIOMOTOR_CLOUD block at the top of the single file) with your Supabase
    Project URL + anon public key. Empty = the platform runs on this device only. */
-var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key)}})();
+var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key),tables:!!(c.url&&c.key&&c.tables===true)}})();
 /* Stage 3 table mode (js/cloud-tables.js): only on a test project with localStorage bm_tables = '1'. Off = the org_data sync below. */
 const bmT=keep=>!!(globalThis.BMT&&(keep?BMT.keepLocalCfg():BMT.on()));
 /* Safety guard for a copy running on this computer (localhost, 127.x, 0.0.0.0, [::1]):
@@ -6492,9 +6492,9 @@ function bmGuard(){if(BM_BLOCKED)return true;if(!bmDevHost()||!CLOUD)return fals
  return true}
 var CLOUD=!!(CLOUD_CFG.url&&CLOUD_CFG.key),SB=null,CME=null,CREADY=false,CPROF=[],CSYNC={state:'',at:0,err:''},cPushT=null,cPulling=false,CREC=false;
 /* reads sk/config.sk (url = … / key = … lines) */
-function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
+function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v;if(k==='tables')o.tables=/^(on|yes|true|1)$/i.test(v)});return o}
 async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode||bmT(true)||bmSafeMode())return;
- try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true};CLOUD=true}}catch(e){}}
+ try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true,tables:!!o.tables};CLOUD=true}}catch(e){}}
 async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="muted" style="padding:80px 20px;text-align:center">Loading…</div>';await skCfgLoad()}
  if(bmGuard())return;
  if(bmDevHost()&&!CLOUD)setTimeout(()=>toast('Copy on this computer: no test project set, so this runs on this device only'),800);
@@ -8940,7 +8940,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v200-2026-12-13';
+const BM_APP_VER='biomotor-v201-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
