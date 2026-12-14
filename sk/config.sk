@@ -9,8 +9,9 @@
 #  Never paste the service_role key here.
 # =====================================================================
 
-url = https://ecafthmrhlodgddeuvwh.supabase.co
-key = sb_publishable_QuOuxDRUlU6wD315IWgjBw_2h3Z-eCf
+url = https://cxlarohjhfzbzwwjrnvy.supabase.co
+key = sb_publishable_25gr4PDGcqv3mz_ER_uKyg_XtWjaqhQ
+tables = on
 
 # GitHub repository that builds the apps (Download page links). Example: github = shubhamkale/biomotor-platform
 github = BIOMOTOR-sport-fitness/biomotorsports 
