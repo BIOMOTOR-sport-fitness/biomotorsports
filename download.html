@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download the BIOMOTOR app</title>
-<meta name="description" content="Download the BIOMOTOR Sport and Fitness app for Android, iPhone, Windows and Mac.">
+<meta name="description" content="Download the BIOMOTOR Sport and Fitness app for Android, iPhone, Windows, Mac and Linux.">
 <link rel="icon" href="assets/bm-fav.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#c8102e">
@@ -60,6 +60,8 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 20px 40p
   <a class="btn" id="exe" href="#">⬇ Download for Windows</a></div>
  <div class="card" id="c-mac"><span class="ico">💻</span><h2>Mac</h2><p>macOS on Apple Silicon and Intel. Drag BIOMOTOR into Applications.</p>
   <a class="btn" id="dmg" href="#">⬇ Download for Mac</a></div>
+ <div class="card" id="c-linux"><span class="ico">🐧</span><h2>Linux</h2><p>64-bit Linux (Ubuntu, Debian, Fedora and others). One AppImage file, no install needed.</p>
+  <a class="btn" id="appimage" href="#">⬇ Download for Linux</a></div>
 </div>
 
 <section class="more">
@@ -69,16 +71,17 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 20px 40p
  <div class="box"><h3>📱 Android APK — first time only</h3><ol>
   <li>Tap <b>Download Android app (APK)</b>. Do not use Chrome's "Add to Home screen" / "Install app" – that is only a shortcut to the website.</li><li>If an older BIOMOTOR app or icon is on the phone, uninstall / remove it first.</li><li>Open the downloaded file.</li><li>If asked, allow <b>Install unknown apps</b> for your browser, then tap <b>Install</b>.</li></ol>
   <div class="note">Easiest way: tap <b>Install on Android</b> above — Chrome installs the app directly, and it updates by itself.</div></div>
- <div class="box"><h3>🖥️ Windows &amp; 💻 Mac — first time only</h3><ol>
+ <div class="box"><h3>🖥️ Windows, 💻 Mac &amp; 🐧 Linux — first time only</h3><ol>
   <li>Windows: open <b>BIOMOTOR-Windows-Setup.exe</b>. If SmartScreen appears, click <b>More info → Run anyway</b>.</li>
   <li>Mac: open <b>BIOMOTOR-Mac.dmg</b>, drag BIOMOTOR to Applications. First launch: <b>right-click → Open</b>.</li>
+  <li>Linux: right-click <b>BIOMOTOR-Linux.AppImage</b> → Properties → allow <b>Run as a program</b> (or run <code>chmod +x BIOMOTOR-Linux.AppImage</code>), then open it.</li>
   <li>Or use <b>Install from browser</b> in Chrome / Edge — no file needed.</li></ol></div>
 </section>
 <footer>BIOMOTOR Sport and Fitness · Owner: Shubham kale · founder.shubhamkale@gmail.com · 9321766523<br><a href="https://biomotorsports.com">biomotorsports.com</a> · <a href="index.html">Open the web app</a></footer>
 <div id="toast"></div>
 <script>
 (function(){
- const ua=navigator.userAgent,os=/android/i.test(ua)?'android':/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'ios':/windows/i.test(ua)?'win':/mac/i.test(ua)?'mac':'';
+ const ua=navigator.userAgent,os=/android/i.test(ua)?'android':/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'ios':/windows/i.test(ua)?'win':/mac/i.test(ua)?'mac':/linux/i.test(ua)&&!/cros/i.test(ua)?'linux':'';
  const card=document.getElementById('c-'+os);if(card){card.classList.add('mine');card.insertAdjacentHTML('afterbegin','<span class="tag">YOUR DEVICE</span>');card.parentNode.prepend(card)}
  const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)};
  let deferred=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
@@ -90,7 +93,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 20px 40p
   toast('Open the browser menu (⋮) and choose "Install app" / "Add to Home screen"')});
  // native files come from the GitHub Releases of the repo named in sk/config.sk  (github = owner/repo)
  const set=(id,href,ok)=>{const a=document.getElementById(id);if(ok){a.href=href;a.removeAttribute('aria-disabled')}else{a.setAttribute('aria-disabled','true');a.removeAttribute('href')}};
- const files={apk:'BIOMOTOR-Android.apk',exe:'BIOMOTOR-Windows-Setup.exe',dmg:'BIOMOTOR-Mac.dmg'};
+ const files={apk:'BIOMOTOR-Android.apk',exe:'BIOMOTOR-Windows-Setup.exe',dmg:'BIOMOTOR-Mac.dmg',appimage:'BIOMOTOR-Linux.AppImage'};
  fetch('sk/config.sk',{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>'').then(t=>{
   const m=String(t).match(/^\s*github\s*=\s*([\w.-]+\/[\w.-]+)\s*$/m);const repo=m&&m[1];
   Object.entries(files).forEach(([id,f])=>set(id,repo?`https://github.com/${repo}/releases/latest/download/${f}`:'',!!repo));
