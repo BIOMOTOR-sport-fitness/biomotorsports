@@ -45,7 +45,7 @@ const cfg = fs.existsSync(path.join(ROOT, 'sk/config.sk')) ? rd('sk/config.sk') 
 console.log('5. Unsafe inline handlers');
 const FIELD = /(name|title|email|phone|notes?|label|desc|sport|position|team|text|msg)\b/;
 let nU = 0;
-for (const f of ['js/app.js', 'js/ppd.js', 'js/rpe.js'].filter(f => fs.existsSync(path.join(ROOT, f)))) {
+for (const f of ['js/app.js', 'js/ppd.js', 'js/rpe.js', 'js/cloud-tables.js'].filter(f => fs.existsSync(path.join(ROOT, f)))) {
   const s = rd(f), re = /\bon(?:click|change|input|submit)="([^"]{0,400})"/g; let m;
   while ((m = re.exec(s))) for (const v of m[1].matchAll(/\$\{\s*(?:esc|E)\(((?:[^()]|\([^()]*\))*)\)\s*\}/g))
     if (FIELD.test(v[1]) && !/\.id\b|Id\b|\buid\b|slugify|encodeURI|stringify/.test(v[1])) { nU++; bad(`${f}:${s.slice(0, m.index).split('\n').length} user text inside onclick string: ${v[0]} – use \${jsq(...)} instead`); }

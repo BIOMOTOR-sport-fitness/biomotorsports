@@ -46,6 +46,8 @@ const Shubham=globalThis['SK'+'ON'];
 /* ============ DATA LAYER ============ */
 const KEY='biomotor_platform_v1';
 const uid=p=>(p||'id')+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+// invite link token: 40 random hex characters (the server refuses an invite token shorter than 24)
+const invTok=()=>{try{const b=new Uint8Array(20);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return uid('t').slice(2)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)}};
 const _loc=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
 const today=()=>_loc(new Date());
 const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return _loc(d)};
@@ -88,7 +90,7 @@ function seed(){
 }
 let db;
 function load(){try{const s=localStorage.getItem(KEY);db=s?Object.assign(seed(),Shubham.parse(s)):seed()}catch(e){db=seed()}bmSafeIds(db)}
-function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db));save._w=0}catch(e){if(!save._w||Date.now()-save._w>60000){save._w=Date.now();setTimeout(()=>toast(CLOUD?'⚠ This device is out of storage – changes are kept in the cloud only. Free space or remove large videos/photos.':'⚠ Not saved: this device is out of storage. Export a backup (Settings) and remove large videos/photos.'),50)}console.error('BIOMOTOR save',e)}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
+function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db));save._w=0}catch(e){if(!save._w||Date.now()-save._w>60000){save._w=Date.now();setTimeout(()=>toast(CLOUD?'⚠ This device is out of storage – changes are kept in the cloud only. Free space or remove large videos/photos.':'⚠ Not saved: this device is out of storage. Export a backup (Settings) and remove large videos/photos.'),50)}console.error('BIOMOTOR save',e)}try{if(typeof BMT!=='undefined'&&BMT.commSync)BMT.commSync(db.comms)}catch(e){}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
 load();
 const MCATS=['Speed','Agility','Power','Strength','Conditioning','Mobility','Medical','Body Composition','Sport Specific','Coach Custom'];
 const DRILLS=[['10m Acceleration',10],['20m Sprint',20],['30m Sprint',30],['40 yd Dash',36.58],['Flying Sprint',20],['Max Velocity (GPS)',''],['5-10-5 Pro Agility',''],['L-Drill',''],['T-Test',''],['505 Agility',''],['Custom sprint',20]];
@@ -250,7 +252,7 @@ function pdPlanAths(){const S=new Set();pdActivePlans().forEach(r=>{const A=(r.a
 function pdPlanOpen(id){try{closeModal()}catch(e){}go('periodisation');let n=0;const t=setInterval(()=>{if(window.PPD&&typeof window.ppdNew==='function'){clearInterval(t);try{PPD.id=id;PPD.nav='wiz';PPD.step=8;render();window.scrollTo(0,0)}catch(e){}}else if(++n>40)clearInterval(t)},75)}
 const DSICO={athletes:'👥',users:'🧑‍🏫',sessions:'🧪',results:'📈',programs:'🏋️',assignments:'🎯'};
 P.dashboard=()=>{
- const it=todayItems(),cl=checklist(),me=authUser()||{},h=new Date().getHours();const first=String(me.name||db.profile.name||'').split(' ')[0];
+ const it=todayItems(),cl=checklist(),me=authUser()||{},h=new Date().getHours();const nm=[me.name,db.profile.name].map(x=>String(x||'').trim()).find(x=>x&&!x.includes('@'))||'';const first=nm.split(' ')[0];
  const greet=h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening';
  const C={a:'#ff7a2f',b:'#5fb3ff',c:'#3ee08f',d:'#b18cff',e:'#ffd23f',f:'#ff6fb1'};
  const wkDelta=rows=>{const w=dsWeekly(rows,2);return w[1]};
@@ -316,11 +318,41 @@ function commInit(){
  if(db.messages&&db.messages.length){db.messages.forEach(m=>db.comms.announcements.push({id:m.id,subject:m.subject,body:m.body,to:['all'],toLabel:m.audience||'Everyone',count:0,date:m.date}));db.messages=[]}
 }
 commInit();
-const C=()=>{if(!db.comms||!db.comms.prefs||!db.comms.threads)commInit();return db.comms};
+const C=()=>{if(!db.comms||!db.comms.prefs||!db.comms.threads)commInit();try{if(typeof BMT!=='undefined'&&BMT.commApply)BMT.commApply(db.comms)}catch(e){}return db.comms};
+// Stage 4 step 3b (55, v197): templates, drafts, scheduled, Sent and Delivery kept by the server for coaches and staff
+const CSRV=()=>{try{return MSRV()&&!!BMT.commOn&&BMT.commOn()}catch(e){return false}};
 let cTab='inbox',cThread=null;
-function directory(){return [...db.users.filter(u=>u.name!==db.profile.name).map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:u.email||'',phone:u.phone||'',team:''})),
+/* Stage 4 step 3 (51, v195): in table mode messages are kept by the server (BMT.msg, in memory only, never in the device copy).
+   Athletes and parents see a smaller hub: staff only in the directory, six tabs, direct messages only. */
+const MSRV=()=>{try{return typeof BMT!=='undefined'&&!!BMT.msgOn&&BMT.msgOn()}catch(e){return false}};
+const cMe=()=>{try{return authUser()}catch(e){return null}};
+const cPortal=()=>{const a=cMe();return !!(a&&typeof portalUser==='function'&&portalUser(a))};
+const cBroad=()=>{const a=cMe();return !(a&&typeof roUser==='function'&&roUser(a))};   // group chats, announcements, templates, scheduling, delivery: not for athletes, parents or Viewers
+const P_TABS=['inbox','direct','announcements','notifications','archived','preferences'];
+const cStaffRole=r=>!!r&&!['Athlete','Parent'].includes(r);
+const cSave=()=>{if(!cPortal())save()};   // athletes and parents: read marks and settings stay in this page only
+const ROK=()=>MSRV()?' data-ro-ok':'';   // read-only logins (athlete, parent, Viewer) may still write messages when the server keeps them
+const cMeId=()=>{const a=cMe();return a&&a.id?a.id:''};
+function TH(){if(!MSRV())return C().threads;const me=cMeId();
+ return BMT.msg.data.threads.map(t=>{const lr=new Date(t.last_read_at||0),ms=t.members||[];
+  return {id:t.id,type:t.kind==='group'?'group':'direct',name:t.title||'',srv:true,guardian:t.reason==='guardian',
+   members:ms.filter(m=>m.user_id!==me&&m.reason==='member').map(m=>'u:'+m.user_id),
+   parents:ms.filter(m=>m.reason==='guardian').map(m=>m.name),
+   messages:(t.messages||[]).map(m=>({id:m.id,from:m.sender===me?'me':'u:'+m.sender,body:m.body,date:m.at,read:m.sender===me||new Date(m.at)<=lr})),
+   archived:!!t.archived}})}
+function annLabel(x){x=String(x||'');if(x==='all')return 'Everyone';if(x==='athletes')return 'All athletes';if(x==='staff')return 'All staff';
+ if(x.startsWith('team:')){const id=BMT.teamApp(x.slice(5));const t=id&&byId('teams',id);return t?nameOf(t):'One team'}return x}
+function ANN(){if(!MSRV())return C().announcements;const me=cMeId();
+ return BMT.msg.data.announcements.map(a=>({id:a.id,srv:true,mine:a.by===me,subject:a.subject,body:a.body,toLabel:annLabel(a.audience),date:a.at,by:a.by_name||''}))}
+function msgRec(k){if(!MSRV()||!String(k).startsWith('u:'))return null;const id=String(k).slice(2);
+ for(const t of BMT.msg.data.threads)for(const m of (t.members||[]))if(m.user_id===id)return {key:k,name:m.name,role:m.role,email:'',phone:''};return null}
+function directory(){
+ if(cPortal()){const me=cMe(),my=me&&me.id;   // athletes and parents: only the coaches and staff of the academy (Owner included), never other athletes, parents or themself
+  return db.users.filter(u=>cStaffRole(u.role)&&!['Inactive','Disabled','Removed','Archived'].includes(u.status)&&u.id!==my&&(!u.authId||u.authId!==my)&&u.name!==db.profile.name)
+   .map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:'',phone:'',team:''}))}
+ return [...db.users.filter(u=>u.name!==db.profile.name).map(u=>({key:'u:'+u.id,name:u.name,role:u.role,email:u.email||'',phone:u.phone||'',team:''})),
  ...db.athletes.filter(a=>a.status!=='Inactive').map(a=>({key:'a:'+a.id,name:a.name,role:'Athlete',email:a.email||'',phone:a.phone||'',team:a.team}))]}
-const rec=k=>directory().find(d=>d.key===k)||{key:k,name:'(removed)',role:'',email:'',phone:''};
+const rec=k=>directory().find(d=>d.key===k)||msgRec(k)||{key:k,name:'(removed)',role:'',email:'',phone:''};
 function expand(keys){const d=directory(),o=new Set();(keys||[]).forEach(k=>{
  if(k==='all')d.forEach(x=>o.add(x.key));else if(k==='all:athletes')d.filter(x=>x.role==='Athlete').forEach(x=>o.add(x.key));
  else if(k==='all:staff')d.filter(x=>x.role!=='Athlete').forEach(x=>o.add(x.key));else if(k.startsWith('team:')){const tm=tMembers(byId('teams',k.slice(5)));d.filter(x=>x.key.startsWith('a:')&&tm.includes(x.key.slice(2))).forEach(x=>o.add(x.key));const t=byId('teams',k.slice(5));if(t&&t.lead&&d.some(x=>x.key==='u:'+t.lead))o.add('u:'+t.lead)}else o.add(k)});return [...o]}
@@ -328,10 +360,49 @@ function toLabel(keys){return (keys||[]).map(k=>k==='all'?'Everyone':k==='all:at
 const fillT=(t,r)=>String(t||'').replaceAll('{name}',r?r.name.split(' ')[0]:'there').replaceAll('{org}',db.org.name).replaceAll('{date}',fmtDate(today()));
 const ago=d=>{const s=(Date.now()-new Date(d))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
 function notify(text,tab){C().notifications.unshift({id:uid('no'),text,tab,date:new Date().toISOString(),read:false})}
-const unreadMsgs=()=>C().threads.filter(t=>!t.archived).reduce((n,t)=>n+t.messages.filter(m=>m.from!=='me'&&!m.read).length,0);
+const unreadMsgs=()=>TH().filter(t=>!t.archived).reduce((n,t)=>n+t.messages.filter(m=>m.from!=='me'&&!m.read).length,0);
 const unreadNotes=()=>C().notifications.filter(n=>!n.read).length;
 const phoneWa=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d};
-function sendItem(d){
+function delivRows(d,rs,body){const out=[];if(!cBroad())return out;const now=new Date().toISOString();rs.forEach(k=>{const r=rec(k);
+  if(d.ch&&d.ch.email)out.push({id:uid('dl'),channel:'Email',to:k,name:r.name,addr:r.email,subject:fillT(d.subject,r),body:fillT(body,r),status:r.email?'Queued':'No email',date:now});
+  if(d.ch&&d.ch.whatsapp)out.push({id:uid('dl'),channel:'WhatsApp',to:k,name:r.name,addr:r.phone,subject:fillT(d.subject,r),body:fillT(body,r),status:r.phone?'Ready':'No phone',date:now})});return out}
+function delivFor(d,rs,body){delivRows(d,rs,body).forEach(x=>C().delivery.unshift(x))}
+// table mode with 51: every message goes through the server, which checks who may message whom
+async function sendSrv(d){sendSrv.note='';
+ const p=C().prefs;const sig=cBroad()&&p.signature?'\n\n'+p.signature:'';const body=d.body+sig;const subj=d.subject?'**'+d.subject+'**\n':'';
+ // a person: their login; an athlete card: the athlete (the server finds the athlete's own login)
+ const who=k=>k.startsWith('u:')?{u:k.slice(2)}:k.startsWith('a:')&&BMT.athUuid(k.slice(2))?{a:BMT.athUuid(k.slice(2))}:null;
+ let rs=expand(d.to);if(!cBroad())rs=rs.filter(k=>directory().some(x=>x.key===k));
+ const bad=[],errs=[];let n=0;
+ if(d.kind==='announcement'){if(!cBroad()){toast('Only coaches and staff can send announcements');return false}
+  const aud=[];(d.to||[]).forEach(k=>{if(k==='all')aud.push('all');else if(k==='all:athletes')aud.push('athletes');else if(k==='all:staff')aud.push('staff');else if(k.startsWith('team:')){const u=BMT.teamUuid(k.slice(5));if(u)aud.push('team:'+u)}});
+  if(!aud.length){toast('An announcement goes to everyone, all athletes, all staff or a team. Use a direct message for one person.');return false}
+  for(const a of [...new Set(aud)]){try{await BMT.msgAnnounce(a,d.subject||'',body);n++}catch(e){errs.push(e.message)}}}
+ else{if(!rs.length){toast('Choose at least one recipient');return false}
+  const ids=[];rs.forEach(k=>{const w=who(k);if(w)ids.push([k,w]);else bad.push(rec(k).name)});
+  const nl=e=>/no login yet/.test(String(e&&e.message||''));
+  if(d.kind==='group'&&cBroad()){if(ids.length){try{await BMT.msgGroup(d.groupName||d.subject||'Group',ids.filter(x=>x[1].u).map(x=>x[1].u),subj+body,ids.filter(x=>x[1].a).map(x=>x[1].a));n=ids.length}catch(e){errs.push(e.message)}}}
+  else for(const [k,w] of ids){try{if(w.u)await BMT.msgDirect(w.u,fillT(subj+body,rec(k)));else await BMT.msgDirectAthlete(w.a,fillT(subj+body,rec(k)));n++}
+   catch(e){if(nl(e))bad.push(rec(k).name);else errs.push((ids.length>1?rec(k).name+': ':'')+e.message)}}}
+ delivFor(d,rs,body);const now=new Date().toISOString();
+ if(cBroad()&&(n||rs.length))C().sent.unshift({id:uid('se'),kind:d.kind,toLabel:d.kind==='group'?(d.groupName||'Group')+' ('+rs.length+')':toLabel(d.to),subject:d.subject,body,date:now,count:n});
+ await BMT.msgLoad().catch(()=>{});
+ const notes=[];if(bad.length)notes.push('No login yet, so not sent in the app: '+bad.join(', '));if(errs.length)notes.push('Not sent: '+errs.join('; '));sendSrv.note=notes.join(' · ');
+ if(!n&&!(cBroad()&&d.ch&&(d.ch.email||d.ch.whatsapp)&&rs.length)){toast(sendSrv.note||'Not sent');return false}
+ return true}
+// table mode with 55: a scheduled message keeps who it goes to (resolved now); the server sends it at the set time
+function commPlan(d,quiet){const say=m=>{if(!quiet)toast(m)};const p=C().prefs;const sig=p.signature?'\n\n'+p.signature:'';const body=String(d.body||'')+sig;const subj=d.subject?'**'+d.subject+'**\n':'';
+ const who=k=>k.startsWith('u:')?{u:k.slice(2)}:k.startsWith('a:')&&BMT.athUuid(k.slice(2))?{a:BMT.athUuid(k.slice(2))}:null;
+ const rs=expand(d.to||[]);const s={kind:d.kind||'direct',subject:d.subject||'',body,to_label:d.kind==='group'?(d.groupName||'Group')+' ('+rs.length+')':toLabel(d.to)};
+ if(s.kind==='announcement'){const aud=[];(d.to||[]).forEach(k=>{if(k==='all')aud.push('all');else if(k==='all:athletes')aud.push('athletes');else if(k==='all:staff')aud.push('staff');else if(k.startsWith('team:')){const u=BMT.teamUuid(k.slice(5));if(u)aud.push('team:'+u)}});
+  if(!aud.length){say('An announcement goes to everyone, all athletes, all staff or a team. Use a direct message for one person.');return null}s.audiences=[...new Set(aud)]}
+ else{if(!rs.length){say('Choose at least one recipient');return null}
+  const ids=[],bad=[];rs.forEach(k=>{const w=who(k);if(w)ids.push([k,w]);else bad.push(rec(k).name)});
+  if(s.kind==='group'){s.title=d.groupName||d.subject||'Group';s.users=ids.filter(x=>x[1].u).map(x=>x[1].u);s.athletes=ids.filter(x=>x[1].a).map(x=>x[1].a);s.body=subj+body}
+  else s.direct=ids.map(([k,w])=>Object.assign({name:rec(k).name,body:fillT(subj+body,rec(k))},w));
+  if(bad.length)s.no_login=bad}
+ s.delivery=delivRows(d,rs,body);return s}
+function sendItem(d){if(MSRV())return sendSrv(d);
  const p=C().prefs;const rs=expand(d.to);if(!rs.length&&d.kind!=='announcement'){toast('Choose at least one recipient');return false}
  const body=d.body+(p.signature?'\n\n'+p.signature:'');const now=new Date().toISOString();
  const msg=r=>({id:uid('ms'),from:'me',body:fillT((d.subject?'**'+d.subject+'**\n':'')+body,r),date:now,read:true});
@@ -344,48 +415,55 @@ function sendItem(d){
   if(d.ch&&d.ch.whatsapp)C().delivery.unshift({id:uid('dl'),channel:'WhatsApp',to:k,name:r.name,addr:r.phone,subject:fillT(d.subject,r),body:fillT(body,r),status:r.phone?'Ready':'No phone',date:now})});
  if(p.notifyOnSend)notify(`${d.kind==='announcement'?'Announcement':'Message'} “${d.subject||'(no subject)'}” sent to ${rs.length} recipient(s)`,'sent');
  return true}
-function processScheduled(){const now=new Date();let n=0;C().scheduled=C().scheduled.filter(s=>{if(new Date(s.at)<=now){sendItem(s);notify(`Scheduled message “${s.subject}” was sent`,'sent');n++;return false}return true});if(n){save();if(cur()==='communication')render()}}
+function processScheduled(){if(!cBroad())return;if(CSRV()){BMT.commDue();return}const now=new Date();let n=0;C().scheduled=C().scheduled.filter(s=>{if(new Date(s.at)<=now){Promise.resolve(sendItem(s)).then(()=>{if(MSRV()){save();if(cur()==='communication')render()}});notify(`Scheduled message “${s.subject}” was sent`,'sent');n++;return false}return true});if(n){save();if(cur()==='communication')render()}}
 setInterval(processScheduled,30000);
 
 /* compose */
 function openCompose(pre={}){
  const p=C().prefs;const d=Object.assign({kind:'direct',to:[],subject:'',body:'',groupName:'',at:'',ch:{email:p.email,whatsapp:p.whatsapp}},pre);
- const dir=directory();const teams=db.teams;
+ const dir=directory();const teams=cBroad()?db.teams:[];const BR=cBroad();if(!BR){d.kind='direct';d.to=d.to.filter(k=>dir.some(x=>x.key===k))}
  const opt=(v,l,sub)=>`<label class="rcp" data-s="${esc((l+' '+(sub||'')).toLowerCase())}"><input type="checkbox" name="to" value="${v}" ${d.to.includes(v)?'checked':''}> <span>${esc(l)} <span class="muted" style="font-size:12px">${esc(sub||'')}</span></span></label>`;
  modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${d.id?'Edit message':'New message'}</h3><button class="btn sm ghost" onclick="closeModal()">✕</button></div>
- <form id="cf" class="form" style="margin-top:12px">
- <div><label>Type</label><select name="kind" onchange="document.getElementById('gname').style.display=this.value==='group'?'':'none'">${[['direct','Direct message'],['group','Group chat'],['announcement','Announcement (broadcast)']].map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></div>
+ <form id="cf" class="form" style="margin-top:12px"${ROK()}>
+ <div><label>Type</label><select name="kind" onchange="document.getElementById('gname').style.display=this.value==='group'?'':'none'">${(BR?[['direct','Direct message'],['group','Group chat'],['announcement','Announcement (broadcast)']]:[['direct','Direct message']]).map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></div>
  <div id="gname" style="${d.kind==='group'?'':'display:none'}"><label>Group name</label><input name="groupName" value="${esc(d.groupName)}" placeholder="e.g. U-19 Bowlers"></div>
  <div class="full"><label>To</label><input placeholder="Search people…" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.rcp').forEach(e=>e.style.display=e.dataset.s.includes(q)?'':'none')">
- <div class="rbox">${opt('all','Everyone','('+dir.length+')')}${opt('all:athletes','All athletes')}${opt('all:staff','All coaches & staff')}${teams.map(t=>opt('team:'+t.id,t.name,'team')).join('')}
- <hr style="border:0;border-top:1px solid var(--line)">${dir.map(x=>opt(x.key,x.name,x.role+(x.email?' · '+x.email:''))).join('')||'<p class="muted">Add athletes or coaches first.</p>'}</div></div>
- <div class="full"><label>Template</label><select onchange="useTpl(this.value)"><option value="">— none —</option>${C().templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+ <div class="rbox">${BR?`${opt('all','Everyone','('+dir.length+')')}${opt('all:athletes','All athletes')}${opt('all:staff','All coaches & staff')}${teams.map(t=>opt('team:'+t.id,t.name,'team')).join('')}
+ <hr style="border:0;border-top:1px solid var(--line)">`:''}${dir.map(x=>opt(x.key,x.name,x.role+(x.email?' · '+x.email:''))).join('')||`<p class="muted">${BR?'Add athletes or coaches first.':'No coaches or staff to message yet.'}</p>`}</div></div>
+ ${BR?`<div class="full"><label>Template</label><select onchange="useTpl(this.value)"><option value="">— none —</option>${C().templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>`:''}
  <div class="full"><label>Subject</label><input name="subject" value="${esc(d.subject)}"></div>
- <div class="full"><label>Message — use {name}, {org}, {date} for personalisation</label><textarea name="body" style="min-height:140px">${esc(d.body)}</textarea></div>
- <div class="full row"><span class="muted" style="font-size:13px">Also deliver by:</span><label class="row" style="gap:6px"><input type="checkbox" name="email" style="width:auto" ${d.ch.email?'checked':''}> Email</label><label class="row" style="gap:6px"><input type="checkbox" name="whatsapp" style="width:auto" ${d.ch.whatsapp?'checked':''}> WhatsApp</label></div>
- <div class="full"><label>Schedule for later (optional)</label><input type="datetime-local" name="at" value="${esc(d.at)}"></div>
- <div class="full row" style="justify-content:flex-end"><button type="button" class="btn" id="draftBtn">Save draft</button><button class="btn pri">Send / Schedule</button></div></form>`);
+ <div class="full"><label>${BR?'Message — use {name}, {org}, {date} for personalisation':'Message'}</label><textarea name="body" style="min-height:140px">${esc(d.body)}</textarea></div>
+ ${BR?`<div class="full row"><span class="muted" style="font-size:13px">Also deliver by:</span><label class="row" style="gap:6px"><input type="checkbox" name="email" style="width:auto" ${d.ch.email?'checked':''}> Email</label><label class="row" style="gap:6px"><input type="checkbox" name="whatsapp" style="width:auto" ${d.ch.whatsapp?'checked':''}> WhatsApp</label></div>
+ <div class="full"><label>Schedule for later (optional)</label><input type="datetime-local" name="at" value="${esc(atLocal(d.at))}"></div>`:''}
+ ${MSRV()?`<p class="full muted" style="font-size:12px;margin:0">Saved for your academy. Parents of athletes under 18 see every conversation with their child.</p>`:''}
+ <div class="full row" style="justify-content:flex-end">${BR?'<button type="button" class="btn" id="draftBtn">Save draft</button>':''}<button class="btn pri">${BR?'Send / Schedule':'Send'}</button></div></form>`);
  const f=document.getElementById('cf');
- const gather=()=>{const fd=new FormData(f);return {id:d.id,kind:fd.get('kind'),to:fd.getAll('to'),groupName:fd.get('groupName')||'',subject:fd.get('subject'),body:fd.get('body'),at:fd.get('at'),ch:{email:!!fd.get('email'),whatsapp:!!fd.get('whatsapp')}}};
+ const gather=()=>{const fd=new FormData(f);return {id:d.id,kind:BR?fd.get('kind'):'direct',to:fd.getAll('to'),groupName:fd.get('groupName')||'',subject:fd.get('subject')||'',body:fd.get('body'),at:BR?fd.get('at')||'':'',ch:{email:BR&&!!fd.get('email'),whatsapp:BR&&!!fd.get('whatsapp')}}};
  const dropOld=()=>{if(d.id){C().drafts=C().drafts.filter(x=>x.id!==d.id);C().scheduled=C().scheduled.filter(x=>x.id!==d.id)}};
- document.getElementById('draftBtn').onclick=()=>{const g=gather();dropOld();g.id=uid('dr');g.date=new Date().toISOString();C().drafts.unshift(g);save();closeModal();cTab='drafts';render();toast('Draft saved')};
+ if(document.getElementById('draftBtn'))document.getElementById('draftBtn').onclick=()=>{const g=gather();dropOld();g.id=uid('dr');g.date=new Date().toISOString();C().drafts.unshift(g);save();closeModal();cTab='drafts';render();toast('Draft saved')};
  f.onsubmit=e=>{e.preventDefault();const g=gather();if(!g.body.trim()){toast('Write a message');return}
-  if(g.at&&new Date(g.at)>new Date()){if(!expand(g.to).length&&g.kind!=='announcement'){toast('Choose recipients');return}dropOld();g.id=uid('sc');C().scheduled.push(g);notify(`“${g.subject||'Message'}” scheduled for ${new Date(g.at).toLocaleString('en-IN')}`,'scheduled');save();closeModal();cTab='scheduled';render();toast('Scheduled');return}
-  if(sendItem(g)){dropOld();save();closeModal();cTab=g.kind==='announcement'?'announcements':g.kind==='group'?'groups':'direct';cThread=null;if(cur()!=='communication')go('communication');else render();toast('Sent')}};
+  if(g.at&&new Date(g.at)>new Date()){if(!expand(g.to).length&&g.kind!=='announcement'){toast('Choose recipients');return}if(CSRV()){g.at=new Date(g.at).toISOString();const pl=commPlan(g);if(!pl)return;g.srv=pl}dropOld();g.id=uid('sc');C().scheduled.push(g);notify(`“${g.subject||'Message'}” scheduled for ${new Date(g.at).toLocaleString('en-IN')}`,'scheduled');save();closeModal();cTab='scheduled';render();toast('Scheduled');return}
+  const btn=f.querySelector('button.pri');if(btn){if(btn.disabled)return;btn.disabled=true}
+  Promise.resolve(sendItem(g)).then(ok=>{if(btn)btn.disabled=false;if(!ok)return;dropOld();cSave();closeModal();cTab=g.kind==='announcement'?'announcements':g.kind==='group'?'groups':'direct';cThread=null;if(cur()!=='communication')go('communication');else render();toast(sendSrv.note||'Sent')},e=>{if(btn)btn.disabled=false;toast('Not sent: '+(e&&e.message||e))})};
 }
+const cOpen=d=>{const x={};Object.keys(d||{}).forEach(k=>{if(k[0]!=='_'&&k!=='srv')x[k]=d[k]});return x};
+// a time for the datetime-local box (the server keeps it with its time zone)
+function atLocal(v){if(!v)return '';const t=new Date(v);if(isNaN(t))return String(v);const z=n=>String(n).padStart(2,'0');return `${t.getFullYear()}-${z(t.getMonth()+1)}-${z(t.getDate())}T${z(t.getHours())}:${z(t.getMinutes())}`}
 function useTpl(id){const t=C().templates.find(x=>x.id===id);if(!t)return;const f=document.getElementById('cf');f.subject.value=t.subject;f.body.value=t.body}
 
 /* thread */
-function threadTitle(t){return t.type==='group'?t.name:rec(t.members[0]).name}
-function threadView(id){const t=C().threads.find(x=>x.id===id);if(!t){cThread=null;return ''}
- t.messages.forEach(m=>m.read=true);save();
+function threadTitle(t){return t.type==='group'?t.name:t.members.length?t.members.map(k=>rec(k).name).join(' & '):'(conversation)'}
+function threadView(id){const t=TH().find(x=>x.id===id);if(!t){cThread=null;return ''}
+ const SRV=!!t.srv,LOG=!SRV&&!cPortal();
+ if(SRV){if(t.messages.some(m=>!m.read))BMT.msgRead(t.id)}else{t.messages.forEach(m=>m.read=true);cSave()}
  return `<div class="card"><div class="row" style="justify-content:space-between"><div><button class="btn sm ghost" onclick="cThread=null;render()">‹ Back</button> <b style="font-size:18px">${esc(threadTitle(t))}</b>
- <div class="muted" style="font-size:13px">${t.type==='group'?t.members.length+' members: '+esc(t.members.map(k=>rec(k).name).join(', ')):esc(rec(t.members[0]).role+' '+(rec(t.members[0]).email||''))}</div></div>
- <div class="row"><button class="btn sm" onclick="archiveThread('${t.id}',${!t.archived})">${t.archived?'Unarchive':'Archive'}</button><button class="btn sm ghost danger" onclick="confirmBox('Delete this conversation?',()=>{db.comms.threads=db.comms.threads.filter(x=>x.id!=='${t.id}');cThread=null;save();render()})">Delete</button></div></div>
+ <div class="muted" style="font-size:13px">${t.type==='group'?t.members.length+' members: '+esc(t.members.map(k=>rec(k).name).join(', ')):t.members.length===1?esc(rec(t.members[0]).role+' '+(rec(t.members[0]).email||'')):esc(t.members.map(k=>rec(k).role).join(' & '))}</div>${t.parents&&t.parents.length?`<div class="muted" style="font-size:12px">${t.guardian?'You see this conversation as a parent.':'Parents who also see this conversation: '+esc(t.parents.join(', '))}</div>`:''}</div>
+ <div class="row"><button class="btn sm"${ROK()} onclick="archiveThread('${t.id}',${!t.archived})">${t.archived?'Unarchive':'Archive'}</button>${LOG?`<button class="btn sm ghost danger" onclick="confirmBox('Delete this conversation?',()=>{db.comms.threads=db.comms.threads.filter(x=>x.id!=='${t.id}');cThread=null;save();render()})">Delete</button>`:''}</div></div>
  <div class="chat">${t.messages.map(m=>`<div class="bub ${m.from==='me'?'me':''}"><div class="muted" style="font-size:11px">${m.from==='me'?esc(db.profile.name):esc(rec(m.from).name)} · ${ago(m.date)}</div><div style="white-space:pre-wrap">${esc(m.body).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}</div></div>`).join('')}</div>
- <form id="rf" class="row" style="flex-wrap:nowrap;margin-top:12px"><select name="from" style="width:150px" title="Post as">${['me',...t.members].map(k=>`<option value="${k}">${k==='me'?'Me':'Reply from '+esc(rec(k).name)}</option>`).join('')}</select><input name="body" placeholder="Type a message…" autocomplete="off"><button class="btn pri">Send</button></form>
- <p class="muted" style="font-size:12px">“Reply from” lets you log replies received on phone/WhatsApp. Live two-way chat needs the production backend.</p></div>`}
-function archiveThread(id,v){const t=C().threads.find(x=>x.id===id);t.archived=v;save();cThread=null;render();toast(v?'Archived':'Restored')}
+ <form id="rf" class="row" style="flex-wrap:nowrap;margin-top:12px"${ROK()}>${LOG?`<select name="from" style="width:150px" title="Post as">${['me',...t.members].map(k=>`<option value="${k}">${k==='me'?'Me':'Reply from '+esc(rec(k).name)}</option>`).join('')}</select>`:''}<input name="body" placeholder="Type a message…" autocomplete="off"><button class="btn pri">Send</button></form>
+ <p class="muted" style="font-size:12px">${SRV?'Saved for your academy: everyone in this conversation sees it on their own login.':LOG?'“Reply from” lets you log replies received on phone/WhatsApp. Live two-way chat needs the production backend.':'Messages are kept on this device only for now.'}</p></div>`}
+function archiveThread(id,v){if(MSRV()){BMT.msgArchive(id,v).then(()=>{cThread=null;render();toast(v?'Archived':'Restored')},e=>toast('Not changed: '+e.message));return}
+ const t=C().threads.find(x=>x.id===id);if(!t)return;t.archived=v;cSave();cThread=null;render();toast(v?'Archived':'Restored')}
 function threadList(list,empty){list=[...list].sort((a,b)=>String((b.messages.at(-1)||{}).date).localeCompare(String((a.messages.at(-1)||{}).date)));
  return list.length?list.map(t=>{const l=t.messages.at(-1)||{};const u=t.messages.filter(m=>m.from!=='me'&&!m.read).length;
  return `<div class="item" style="cursor:pointer" onclick="cThread='${t.id}';render()"><div style="min-width:0"><b>${t.type==='group'?'👥 ':''}${esc(threadTitle(t))}</b>${u?` <span class="pill p-warn">${u} new</span>`:''}<div class="muted" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw">${esc(String(l.body||'').replace(/\*\*/g,''))}</div></div><span class="muted" style="font-size:12px;white-space:nowrap">${l.date?ago(l.date):''}</span></div>`}).join(''):`<p class="muted">${empty}</p>`}
@@ -398,44 +476,67 @@ function delivLink(x){const s=encodeURIComponent(x.subject),b=encodeURIComponent
 function markDel(id){const x=C().delivery.find(d=>d.id===id);if(x){x.status='Sent';save();setTimeout(render,300)}}
 P.communication=()=>{
  processScheduled();const c=C();const queued=c.delivery.filter(d=>d.status==='Queued'||d.status==='Ready').length;
- const live=c.threads.filter(t=>!t.archived);
- const stats=[['Unread',unreadMsgs(),'Needs attention','inbox'],['Directory',directory().length,'Active recipients','directory'],['Conversations',live.length,'Recent threads','inbox'],['Announcements',c.announcements.length,'Org broadcasts','announcements'],['Queued delivery',queued,'Awaiting delivery','delivery']];
- const TABS=[['inbox','Inbox'],['direct','Direct'],['groups','Groups'],['announcements','Announcements'],['sent','Sent'],['drafts','Drafts'],['scheduled','Scheduled'],['archived','Archived'],['notifications','Notifications'],['templates','Templates'],['delivery','Delivery'],['directory','Directory'],['preferences','Preferences']];
+ const BR=cBroad(),PT=cPortal(),SRV=MSRV(),CS=BR&&CSRV(),ADM=SRV&&isAdmin(cMe());const ths=TH(),ann=ANN();
+ const c55=SRV&&BR&&!CS&&BMT.comm&&BMT.comm.missing?`<p class="muted" style="font-size:12px">Kept on this device only until supabase/stage3/55_comm_items.sql is run on this project.</p>`:'';
+ const live=ths.filter(t=>!t.archived);
+ let stats=[['Unread',unreadMsgs(),'Needs attention','inbox'],['Directory',directory().length,'Active recipients','directory'],['Conversations',live.length,'Recent threads','inbox'],['Announcements',ann.length,'Org broadcasts','announcements'],['Queued delivery',queued,'Awaiting delivery','delivery']];
+ let TABS=[['inbox','Inbox'],['direct','Direct'],['groups','Groups'],['announcements','Announcements'],['sent','Sent'],['drafts','Drafts'],['scheduled','Scheduled'],['archived','Archived'],['notifications','Notifications'],['templates','Templates'],['delivery','Delivery'],['directory','Directory'],['preferences','Preferences']];
+ if(PT){TABS=P_TABS.map(k=>TABS.find(x=>x[0]===k));stats=stats.filter(x=>['inbox','announcements'].includes(x[3]))}   // athletes and parents: their own inbox only
+ else if(!BR){TABS=TABS.filter(x=>!['groups','drafts','scheduled','templates','delivery','sent'].includes(x[0]));stats=stats.filter(x=>x[3]!=='delivery')}   // Viewer: direct messages only
+ if(ADM)TABS.push(['review','Review']);
+ if(!TABS.some(x=>x[0]===cTab))cTab='inbox';
  const cnt={inbox:unreadMsgs(),drafts:c.drafts.length,scheduled:c.scheduled.length,notifications:unreadNotes(),delivery:queued};
  let body='';
  if(cThread)body=threadView(cThread);
  if(!body){cThread=null;const t=cTab;
- if(t==='inbox')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Inbox</h3><button class="btn pri sm" onclick="openCompose()">+ New message</button></div>${threadList(live,'No conversations yet. Start one with “New message” or from the Directory.')}</div>`;
- if(t==='direct')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Direct messages</h3><button class="btn pri sm" onclick="openCompose({kind:'direct'})">+ Direct message</button></div>${threadList(live.filter(x=>x.type==='direct'),'No direct messages yet.')}</div>`;
+ if(t==='inbox')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Inbox</h3><button class="btn pri sm"${ROK()} onclick="openCompose()">+ New message</button></div>${threadList(live,PT?'No conversations yet. Start one with “New message” to write to your coach or the academy staff.':'No conversations yet. Start one with “New message” or from the Directory.')}</div>`;
+ if(t==='direct')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Direct messages</h3><button class="btn pri sm"${ROK()} onclick="openCompose({kind:'direct'})">+ Direct message</button></div>${threadList(live.filter(x=>x.type==='direct'),'No direct messages yet.')}</div>`;
  if(t==='groups')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Group chats</h3><button class="btn pri sm" onclick="openCompose({kind:'group'})">+ New group</button></div>${threadList(live.filter(x=>x.type==='group'),'No groups yet. Create one for a team, batch or coaching staff.')}</div>`;
- if(t==='announcements')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Announcements</h3><button class="btn pri sm" onclick="openCompose({kind:'announcement',to:['all']})">+ Announcement</button></div>${c.announcements.length?c.announcements.map(a=>`<div class="feed"><div class="row" style="justify-content:space-between"><b>📢 ${esc(a.subject||'(no subject)')}</b><span class="muted" style="font-size:12px">${ago(a.date)}</span></div><div class="muted" style="font-size:13px">To: ${esc(a.toLabel)}${a.count?' · '+a.count+' recipients':''}</div><p style="white-space:pre-wrap">${esc(a.body)}</p><div class="row"><button class="btn sm" onclick="copyText(${esc(Shubham.stringify((a.subject?a.subject+'\n\n':'')+a.body))})">Copy for WhatsApp</button><button class="btn sm" onclick="openCompose({kind:'announcement',to:${esc(Shubham.stringify(a.to||['all']))},subject:${esc(Shubham.stringify(a.subject||''))},body:${esc(Shubham.stringify(a.body))}})">Resend</button><button class="btn sm ghost danger" onclick="db.comms.announcements=db.comms.announcements.filter(x=>x.id!=='${a.id}');save();render()">Delete</button></div></div>`).join(''):'<p class="muted">No announcements yet.</p>'}</div>`;
- if(t==='sent')body=`<div class="card"><h3 style="margin-top:0">Sent</h3>${c.sent.length?`<div class="tbl"><table><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>#</th></tr>${c.sent.map(s=>`<tr><td>${ago(s.date)}</td><td>${esc(s.kind)}</td><td>${esc(s.toLabel)}</td><td>${esc(s.subject||'—')}</td><td>${s.count}</td></tr>`).join('')}</table></div>`:'<p class="muted">Nothing sent yet.</p>'}</div>`;
- if(t==='drafts')body=`<div class="card"><h3 style="margin-top:0">Drafts</h3>${c.drafts.length?c.drafts.map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b><div class="muted" style="font-size:13px">${esc(d.kind)} · To: ${esc(toLabel(d.to))} · ${ago(d.date)}</div></div><div class="row"><button class="btn sm pri" onclick='openCompose(${esc(Shubham.stringify(d))})'>Edit / Send</button><button class="btn sm ghost danger" onclick="db.comms.drafts=db.comms.drafts.filter(x=>x.id!=='${d.id}');save();render()">✕</button></div></div>`).join(''):'<p class="muted">No drafts.</p>'}</div>`;
- if(t==='scheduled')body=`<div class="card"><h3 style="margin-top:0">Scheduled</h3><p class="muted" style="font-size:13px">Messages go out automatically at the set time while the app is open.</p>${c.scheduled.length?[...c.scheduled].sort((a,b)=>a.at.localeCompare(b.at)).map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b><div class="muted" style="font-size:13px">⏰ ${new Date(d.at).toLocaleString('en-IN')} · ${esc(d.kind)} · To: ${esc(toLabel(d.to))}</div></div><div class="row"><button class="btn sm" onclick="sendNow('${d.id}')">Send now</button><button class="btn sm" onclick='openCompose(${esc(Shubham.stringify(d))})'>Edit</button><button class="btn sm ghost danger" onclick="db.comms.scheduled=db.comms.scheduled.filter(x=>x.id!=='${d.id}');save();render()">Cancel</button></div></div>`).join(''):'<p class="muted">Nothing scheduled.</p>'}</div>`;
- if(t==='archived')body=`<div class="card"><h3 style="margin-top:0">Archived</h3>${threadList(c.threads.filter(x=>x.archived),'No archived conversations.')}</div>`;
- if(t==='notifications')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Notifications</h3><div class="row"><button class="btn sm" onclick="db.comms.notifications.forEach(n=>n.read=true);save();render()">Mark all read</button><button class="btn sm ghost danger" onclick="db.comms.notifications=[];save();render()">Clear</button></div></div>${c.notifications.length?c.notifications.map(n=>`<div class="item" style="cursor:pointer;${n.read?'opacity:.6':''}" onclick="readNote('${n.id}')"><span>${n.read?'':'🔵 '}${esc(n.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(n.date)}</span></div>`).join(''):'<p class="muted">No notifications.</p>'}</div>`;
- if(t==='templates')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Templates</h3><button class="btn pri sm" onclick="tplForm()">+ Template</button></div>${c.templates.map(x=>`<div class="item"><div style="min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:13px">${esc(x.subject)}</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn sm pri" onclick='openCompose({kind:"announcement",to:["all"],subject:${esc(Shubham.stringify(x.subject))},body:${esc(Shubham.stringify(x.body))}})'>Use</button><button class="btn sm" onclick="tplForm('${x.id}')">Edit</button><button class="btn sm ghost danger" onclick="db.comms.templates=db.comms.templates.filter(t=>t.id!=='${x.id}');save();render()">✕</button></div></div>`).join('')}</div>`;
+ if(t==='announcements')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Announcements</h3>${BR?`<button class="btn pri sm" onclick="openCompose({kind:'announcement',to:['all']})">+ Announcement</button>`:''}</div>${ann.length?ann.map(a=>`<div class="feed"><div class="row" style="justify-content:space-between"><b>📢 ${esc(a.subject||'(no subject)')}</b><span class="muted" style="font-size:12px">${ago(a.date)}</span></div><div class="muted" style="font-size:13px">${a.by?'From: '+esc(a.by)+' · ':''}To: ${esc(a.toLabel)}${a.count?' · '+a.count+' recipients':''}</div><p style="white-space:pre-wrap">${esc(a.body)}</p>${BR?`<div class="row"><button class="btn sm" onclick="copyText(${esc(Shubham.stringify((a.subject?a.subject+'\n\n':'')+a.body))})">Copy for WhatsApp</button>${a.srv?'':`<button class="btn sm" onclick="openCompose({kind:'announcement',to:${esc(Shubham.stringify(a.to||['all']))},subject:${esc(Shubham.stringify(a.subject||''))},body:${esc(Shubham.stringify(a.body))}})">Resend</button>`}${!a.srv||a.mine||isAdmin(cMe())?`<button class="btn sm ghost danger" onclick="annDelete('${a.id}')">Delete</button>`:''}</div>`:''}</div>`).join(''):'<p class="muted">No announcements yet.</p>'}</div>`;
+ if(t==='sent')body=`<div class="card"><h3 style="margin-top:0">Sent</h3>${c55}${c.sent.length?`<div class="tbl"><table><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>#</th></tr>${c.sent.map(s=>`<tr><td>${ago(s.date)}</td><td>${esc(s.kind)}</td><td>${esc(s.toLabel)}${CS&&!s._mine&&s._by?`<div class="muted" style="font-size:12px">by ${esc(s._by)}</div>`:''}${s.note?`<div class="muted" style="font-size:12px">${esc(s.note)}</div>`:''}</td><td>${esc(s.subject||'—')}</td><td>${s.count}</td></tr>`).join('')}</table></div>`:'<p class="muted">Nothing sent yet.</p>'}</div>`;
+ if(t==='drafts')body=`<div class="card"><h3 style="margin-top:0">Drafts</h3>${c55}${c.drafts.length?c.drafts.map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b><div class="muted" style="font-size:13px">${esc(d.kind)} · To: ${esc(toLabel(d.to))} · ${ago(d.date)}</div></div><div class="row"><button class="btn sm pri" onclick='openCompose(${esc(Shubham.stringify(cOpen(d)))})'>Edit / Send</button><button class="btn sm ghost danger" onclick="db.comms.drafts=db.comms.drafts.filter(x=>x.id!=='${d.id}');save();render()">✕</button></div></div>`).join(''):'<p class="muted">No drafts.</p>'}</div>`;
+ if(t==='scheduled')body=`<div class="card"><h3 style="margin-top:0">Scheduled</h3><p class="muted" style="font-size:13px">${CS?(BMT.comm.auto?'The server sends the in-app message at the set time, even when the app is closed. Email and WhatsApp copies then wait in Delivery for you to open.':'In-app messages go out at the set time when the app is open on a device of the person who scheduled them.'):'Messages go out automatically at the set time while the app is open.'}</p>${c.scheduled.length?[...c.scheduled].sort((a,b)=>new Date(a.at)-new Date(b.at)).map(d=>`<div class="item"><div><b>${esc(d.subject||'(no subject)')}</b>${d._status==='held'?' <span class="pill p-warn">Waiting for a check</span>':d._status==='failed'?' <span class="pill p-bad">Not sent</span>':''}<div class="muted" style="font-size:13px">⏰ ${new Date(d.at).toLocaleString('en-IN')} · ${esc(d.kind)} · To: ${esc(d.srv&&d.srv.to_label||toLabel(d.to))}${CS&&!d._mine&&d._by?' · by '+esc(d._by):''}</div>${d._note?`<div class="muted" style="font-size:12px">${esc(d._note)}</div>`:''}</div><div class="row">${!CS||d._mine?`<button class="btn sm" onclick="sendNow('${d.id}')">Send now</button><button class="btn sm" onclick='openCompose(${esc(Shubham.stringify(cOpen(d)))})'>Edit</button>`:''}<button class="btn sm ghost danger" onclick="db.comms.scheduled=db.comms.scheduled.filter(x=>x.id!=='${d.id}');save();render()">Cancel</button></div></div>`).join(''):'<p class="muted">Nothing scheduled.</p>'}</div>`;
+ if(t==='archived')body=`<div class="card"><h3 style="margin-top:0">Archived</h3>${threadList(ths.filter(x=>x.archived),'No archived conversations.')}</div>`;
+ if(t==='review')body=`<div class="card"><h3 style="margin-top:0">Review conversations</h3><p class="muted" style="font-size:13px">Every conversation of the academy: who is in it and when it last changed. Opening one to read it writes a line in the audit log (who opened it and when).</p><div id="msgReview"><p class="muted">Loading…</p></div></div>`;
+ if(t==='notifications')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Notifications</h3><div class="row"${ROK()}><button class="btn sm" onclick="db.comms.notifications.forEach(n=>n.read=true);cSave();render()">Mark all read</button><button class="btn sm ghost danger" onclick="db.comms.notifications=[];cSave();render()">Clear</button></div></div>${c.notifications.length?c.notifications.map(n=>`<div class="item" style="cursor:pointer;${n.read?'opacity:.6':''}" onclick="readNote('${n.id}')"><span>${n.read?'':'🔵 '}${esc(n.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(n.date)}</span></div>`).join(''):'<p class="muted">No notifications.</p>'}</div>`;
+ if(t==='templates')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Templates</h3><button class="btn pri sm" onclick="tplForm()">+ Template</button></div>${c55}${CS?'<p class="muted" style="font-size:12px">Shared with the coaches and staff of the academy.</p>':''}${c.templates.map(x=>`<div class="item"><div style="min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:13px">${esc(x.subject)}</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn sm pri" onclick='openCompose({kind:"announcement",to:["all"],subject:${esc(Shubham.stringify(x.subject))},body:${esc(Shubham.stringify(x.body))}})'>Use</button><button class="btn sm" onclick="tplForm('${x.id}')">Edit</button><button class="btn sm ghost danger" onclick="db.comms.templates=db.comms.templates.filter(t=>t.id!=='${x.id}');save();render()">✕</button></div></div>`).join('')}</div>`;
  if(t==='delivery')body=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Delivery</h3>${queued?`<button class="btn sm" onclick="db.comms.delivery.forEach(d=>{if(d.status==='Queued'||d.status==='Ready')d.status='Sent'});save();render()">Mark all sent</button>`:''}</div>
- <p class="muted" style="font-size:13px">Tap “Open email” / “Open WhatsApp” to send each personalised message from your phone. Automatic sending needs the production email server.</p>
+ <p class="muted" style="font-size:13px">Tap “Open email” / “Open WhatsApp” to send each personalised message from your phone. Automatic sending needs the production email server.</p>${c55}
  ${c.delivery.length?`<div class="tbl"><table><tr><th>Channel</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr>${c.delivery.map(x=>`<tr><td>${esc(x.channel)}</td><td>${esc(x.name)}<div class="muted" style="font-size:12px">${esc(x.addr||'—')}</div></td><td>${esc(x.subject||'—')}</td><td><span class="pill ${x.status==='Sent'?'p-ok':x.status.startsWith('No')?'p-bad':'p-warn'}">${esc(x.status)}</span></td><td style="white-space:nowrap">${x.status!=='Sent'?delivLink(x):''} <button class="btn sm ghost danger" onclick="db.comms.delivery=db.comms.delivery.filter(d=>d.id!=='${x.id}');save();render()">✕</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No deliveries yet. Tick Email or WhatsApp when sending a message.</p>'}</div>`;
  if(t==='directory'){const dir=directory();body=`<div class="card"><h3 style="margin:0">Directory</h3><div class="muted">Active organization recipients — coaches, staff and athletes.</div>
  ${dir.length?dir.map(x=>`<div class="item"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.role)}${x.email?' - '+esc(x.email):''}${x.phone?' · '+esc(x.phone):''}</div></div><button class="btn sm pri" onclick="openCompose({kind:'direct',to:['${x.key}']})">Message</button></div>`).join(''):'<p class="muted">Add athletes and coaches to see them here.</p>'}</div>`}
- if(t==='preferences'){const p=c.prefs;const tg=(k,l)=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${p[k]?'checked':''} onchange="db.comms.prefs['${k}']=this.checked;save()"></div>`;
+ if(t==='preferences'&&!BR){const p=c.prefs;body=`<div class="card"><h3 style="margin-top:0">Preferences</h3><div class="toggle"${ROK()}><span>In-app notifications</span><input type="checkbox" ${p.inapp?'checked':''} onchange="db.comms.prefs.inapp=this.checked;cSave()"></div>
+ <p class="muted" style="font-size:13px">${SRV?'New messages from your coach and the academy staff show in your Inbox and in Notifications.':'Your coach and the academy staff send you messages and announcements here.'}</p></div>`}
+ else if(t==='preferences'){const p=c.prefs;const tg=(k,l)=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${p[k]?'checked':''} onchange="db.comms.prefs['${k}']=this.checked;save()"></div>`;
  body=`<div class="card"><h3 style="margin-top:0">Preferences</h3>${tg('email','Tick “Email” by default when composing')}${tg('whatsapp','Tick “WhatsApp” by default when composing')}${tg('notifyOnSend','Create a notification when a message is sent')}${tg('inapp','In-app notifications')}
  <div class="form" style="margin-top:14px"><div><label>Quiet hours start</label><input type="time" value="${esc(p.quietStart)}" onchange="db.comms.prefs.quietStart=this.value;save()"></div><div><label>Quiet hours end</label><input type="time" value="${esc(p.quietEnd)}" onchange="db.comms.prefs.quietEnd=this.value;save()"></div>
  <div class="full"><label>Signature added to every message</label><textarea onchange="db.comms.prefs.signature=this.value;save();toast('Saved')" placeholder="— Coach Shubham, ${esc(db.org.name)}">${esc(p.signature)}</textarea></div></div></div>`}
  }
  return `<div class="card hero"><div class="eyebrow" style="color:var(--accent);letter-spacing:.25em">Enterprise communication</div><h1>Communication Hub</h1>
- <p class="muted" style="font-size:17px">Messages, announcements, notifications, preferences, templates and email/WhatsApp delivery activity.</p>
- <div class="row"><div class="item" style="display:inline-flex;cursor:pointer" onclick="cThread=null;cTab='notifications';render()"><div><b>${esc(db.org.name)}</b><div class="muted">${unreadNotes()} unread notifications</div></div></div><button class="btn pri" onclick="openCompose()">✉️ New message</button></div></div>
+ <p class="muted" style="font-size:17px">${PT?'Messages and announcements from your coach and the academy staff.':'Messages, announcements, notifications, preferences, templates and email/WhatsApp delivery activity.'}</p>
+ <div class="row"><div class="item" style="display:inline-flex;cursor:pointer" onclick="cThread=null;cTab='notifications';render()"><div><b>${esc(db.org.name)}</b><div class="muted">${unreadNotes()} unread notifications</div></div></div><button class="btn pri"${ROK()} onclick="openCompose()">✉️ New message</button></div></div>
  <div class="grid g3" style="margin-bottom:18px">${stats.map(s=>`<div class="card stat" style="margin:0" onclick="cThread=null;cTab='${s[3]}';render()"><div class="eyebrow">${s[0]}</div><div class="num">${s[1]}</div><div class="muted">${s[2]}</div></div>`).join('')}</div>
  <div class="tabs">${TABS.map(([k,l])=>`<button class="tab ${k===cTab&&!cThread?'on':''}" onclick="cThread=null;cTab='${k}';render()">${l}${cnt[k]?` <span class="tc">${cnt[k]}</span>`:''}</button>`).join('')}</div>${body}`;
 };
-function sendNow(id){const s=C().scheduled.find(x=>x.id===id);if(s&&sendItem(s)){C().scheduled=C().scheduled.filter(x=>x.id!==id);save();render();toast('Sent')}}
-function readNote(id){const n=C().notifications.find(x=>x.id===id);n.read=true;save();if(n.tab){cTab=n.tab}render()}
+function annDelete(id){if(!MSRV()){db.comms.announcements=db.comms.announcements.filter(x=>x.id!==id);save();render();return}
+ confirmBox('Delete this announcement for everyone?',()=>BMT.msgAnnDelete(id).then(()=>{render();toast('Deleted')},e=>toast('Not deleted: '+e.message)))}
+// Owner / Organization Admin: every conversation; reading one is logged on the server
+async function msgReviewLoad(){const el=document.getElementById('msgReview');if(!el||el.dataset.done)return;el.dataset.done=1;
+ try{const L=await BMT.msgAdminList();const who=t=>(t.members||[]).filter(m=>m.reason==='member').map(m=>m.name+' ('+m.role+')').join(', ');
+  el.innerHTML=L.length?L.map(t=>`<div class="item"><div style="min-width:0"><b>${(()=>{const nm=(t.members||[]).filter(m=>m.reason==='member').map(m=>m.name).join(' & ');return t.kind==='group'?'👥 '+esc(t.title||nm||'Group'):esc(nm||t.title||'Unknown (old)')})()}</b><div class="muted" style="font-size:13px">${esc(who(t)||'Copied from the backup, read-only')} · ${t.messages} message(s) · ${ago(t.last_at)}${(t.members||[]).some(m=>m.reason==='guardian')?' · parents: '+esc((t.members||[]).filter(m=>m.reason==='guardian').map(m=>m.name).join(', ')):''}</div></div><button class="btn sm" onclick="msgReviewOpen('${t.id}')">Open (logged)</button></div>`).join(''):'<p class="muted">No conversations yet.</p>'}
+ catch(e){el.innerHTML=`<p class="muted">Could not load the conversations: ${esc(e.message)}</p>`}}
+function msgReviewOpen(id){confirmBox('Opening this conversation writes a line in the audit log: who opened it and when. Open it?',()=>BMT.msgAdminRead(id).then(L=>{
+ modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Conversation (read only)</h3><button class="btn sm ghost" onclick="closeModal()">✕</button></div><p class="muted" style="font-size:12px">This opening is in the audit log.</p>
+ <div class="chat">${L.map(m=>`<div class="bub"><div class="muted" style="font-size:11px">${m.sender?esc(m.name):'Old message (copied from the backup)'} · ${ago(m.at)}</div><div style="white-space:pre-wrap">${esc(m.body).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}</div></div>`).join('')||'<p class="muted">No messages.</p>'}</div>`)},e=>toast('Could not open: '+e.message)))}
+function sendNow(id){const s=C().scheduled.find(x=>x.id===id);if(!s)return;
+ if(CSRV()){if(s._status!=='waiting'){toast(s._note||'Open it with Edit, check the recipients and schedule it again');return}
+  BMT.commSendDue(id).then(()=>{const f=C().scheduled.find(x=>x.id===id);render();toast(f?(f._note||'Not sent'):'Sent')},e=>toast('Not sent: '+e.message));return}Promise.resolve(sendItem(s)).then(ok=>{if(!ok)return;C().scheduled=C().scheduled.filter(x=>x.id!==id);save();render();toast(sendSrv.note||'Sent')})}
+function readNote(id){const n=C().notifications.find(x=>x.id===id);if(!n)return;n.read=true;cSave();if(n.tab&&(cBroad()||P_TABS.includes(n.tab))){cTab=n.tab}render()}
 function bindComm(){const f=document.getElementById('rf');if(!f)return;f.onsubmit=e=>{e.preventDefault();const fd=new FormData(f);const b=fd.get('body').trim();if(!b)return;
- const t=C().threads.find(x=>x.id===cThread);const from=fd.get('from');t.messages.push({id:uid('ms'),from,body:b,date:new Date().toISOString(),read:true});
- if(from!=='me')notify(`New reply from ${rec(from).name}`,'inbox');save();render();const nf=document.getElementById('rf');if(nf){nf.from.value=from;nf.body.focus()}}}
+ if(MSRV()){const id=cThread,bt=f.querySelector('button');if(bt.disabled)return;bt.disabled=true;
+  BMT.msgPost(id,b).then(()=>{render();const nf=document.getElementById('rf');const ib=nf&&nf.querySelector('[name=body]');if(ib)ib.focus()},er=>{bt.disabled=false;toast('Not sent: '+er.message)});return}
+ const t=C().threads.find(x=>x.id===cThread);if(!t)return;const from=fd.get('from')||'me';t.messages.push({id:uid('ms'),from,body:b,date:new Date().toISOString(),read:true});
+ if(from!=='me')notify(`New reply from ${rec(from).name}`,'inbox');cSave();render();const nf=document.getElementById('rf');if(nf){const fs=nf.querySelector('[name=from]'),ib=nf.querySelector('[name=body]');if(fs)fs.value=from;if(ib)ib.focus()}}}
 /* ============ ATHLETES ============ */
 let aF={q:'',sport:'',year:'',status:''};
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
@@ -455,12 +556,29 @@ P.athletes=()=>{
  <div class="card" style="padding:0;overflow:hidden"><div class="tbl"><table class="atbl"><thead><tr><th>Athlete</th><th>Sport</th><th>School</th><th>Year</th><th>Height</th><th>Status</th><th></th></tr></thead><tbody>
  ${rows.length?rows.map(a=>`<tr style="cursor:pointer" onclick="athProfile('${a.id}')"><td><div class="row" style="flex-wrap:nowrap">${avHtml(a,42)}<div><b>${esc(a.name)}</b><div class="muted" style="font-size:13px">${esc(a.position||'')}</div></div></div></td>
  <td>${esc(a.sport||'—')}</td><td class="ell">${esc(a.school||'—')}</td><td>${esc(a.year||'—')}</td><td>${ftIn(a.height)}</td><td>${cell('athletes','status',a)}</td>
- <td style="white-space:nowrap;text-align:right" onclick="event.stopPropagation()"><button class="btn sm" title="View profile" onclick="athProfile('${a.id}')">👁</button> <button class="btn sm" title="Edit" onclick="openForm('athletes','${a.id}')">✎</button> <button class="btn sm" title="${a.status==='Inactive'?'Restore':'Archive'}" onclick="athArchive('${a.id}')">${a.status==='Inactive'?'↺':'🗄'}</button></td></tr>`).join('')
+ <td style="white-space:nowrap;text-align:right" onclick="event.stopPropagation()"><button class="btn sm" title="View profile" onclick="athProfile('${a.id}')">👁</button> ${athRowBtns(a)}</td></tr>`).join('')
  :`<tr><td colspan="7" class="empty">${all.length?'No athletes match these filters.':'No athletes yet. Click “Add Athlete”.'}</td></tr>`}</tbody></table></div></div>
  <p class="muted" style="font-size:12px">Showing ${rows.length} of ${all.length}. Tap a row to open the full athlete profile.</p>`;
 };
 function athPhoto(id,inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const z=Math.min(img.width,img.height);c.width=c.height=200;c.getContext('2d').drawImage(img,(img.width-z)/2,(img.height-z)/2,z,z,0,0,200,200);byId('athletes',id).photo=c.toDataURL('image/jpeg',.8);save();render();athProfile(id);toast('Photo saved')};img.src=r.result};r.readAsDataURL(f)}
-function athArchive(id){const a=byId('athletes',id);const v=a.status==='Inactive';confirmBox(v?`Restore ${a.name} to active roster?`:`Archive ${a.name}? They move to Inactive (data is kept).`,()=>{a.status=v?'Active':'Inactive';save();render();toast(v?'Restored':'Archived')})}
+/* Athlete action buttons. Old sync: as before. Table mode: Delete = archive (hidden from coaches); Inactive (a break) is
+   a separate status that only the Owner / an Organization Admin set or lift; coaches see an inactive athlete view only. */
+const athTbl=()=>{try{return typeof bmT==='function'&&bmT()&&!!CME}catch(e){return false}};
+const athOff=a=>!!a&&(a.status==='Inactive'||a.status==='Archived');
+const athAdm=()=>!athTbl()||isAdmin(CME);
+const athRO=a=>athTbl()&&athOff(a)&&!isAdmin(CME);
+function athRowBtns(a){const i=a.id;
+ if(!athTbl())return `<button class="btn sm" title="Edit" onclick="openForm('athletes','${i}')">✎</button> <button class="btn sm" title="${a.status==='Inactive'?'Restore':'Archive'}" onclick="athArchive('${i}')">${a.status==='Inactive'?'↺':'🗄'}</button>`;
+ if(athRO(a))return `<span class="pill" title="Only the Owner or an Organization Admin can make this athlete active again">View only</span>`;
+ return `<button class="btn sm" title="Edit" onclick="openForm('athletes','${i}')">✎</button>`+(isAdmin(CME)?` <button class="btn sm" title="${athOff(a)?'Make active again':'Set inactive (a break)'}" onclick="athArchive('${i}')">${athOff(a)?'↺':'⏸'}</button>`:'')+` <button class="btn sm" title="Delete (archive)" onclick="delRec('athletes','${i}')">🗄</button>`}
+function athProfBtns(a){const i=a.id;
+ if(!athTbl())return {edit:`<button class="btn sm" onclick="closeModal();openForm('athletes','${i}')">✎ Edit</button>`,tail:`<button class="btn sm" onclick="closeModal();athArchive('${i}')">${a.status==='Inactive'?'↺ Restore':'🗄 Archive'}</button><button class="btn sm ghost danger" onclick="closeModal();delRec('athletes','${i}')">Delete</button>`};
+ if(athRO(a))return {edit:'',tail:`<span class="pill" title="Only the Owner or an Organization Admin can make this athlete active again">Inactive · view only</span>`};
+ return {edit:`<button class="btn sm" onclick="closeModal();openForm('athletes','${i}')">✎ Edit</button>`,tail:(isAdmin(CME)?`<button class="btn sm" onclick="closeModal();athArchive('${i}')">${athOff(a)?'↺ Make active':'⏸ Set inactive'}</button>`:'')+`<button class="btn sm ghost danger" onclick="closeModal();delRec('athletes','${i}')">🗄 Delete (archive)</button>`}}
+function athArchive(id){const a=byId('athletes',id);if(!a)return;
+ if(athTbl()){if(!isAdmin(CME)){toast('Only the academy Owner or an Organization Admin can set an athlete inactive or make them active again');return}
+  const v=athOff(a);confirmBox(v?`Make ${a.name} active again?`:`Set ${a.name} inactive (a break)? Coaches still see ${a.name}, view only. Only the Owner or an Organization Admin can make them active again. This is recorded in the audit log.`,()=>{a.status=v?'Active':'Inactive';save();render();toast(v?`${a.name} is active again`:`${a.name} is inactive`)});return}
+ const v=a.status==='Inactive';confirmBox(v?`Restore ${a.name} to active roster?`:`Archive ${a.name}? They move to Inactive (data is kept).`,()=>{a.status=v?'Active':'Inactive';save();render();toast(v?'Restored':'Archived')})}
 let apTab='overview';
 function athProfile(id,tab){if(tab)apTab=tab;const a=byId('athletes',id);if(!a)return;
  const ws=db.weighins.filter(w=>w.athlete===id).sort((x,y)=>y.date.localeCompare(x.date));
@@ -485,7 +603,7 @@ function athProfile(id,tab){if(tab)apTab=tab;const a=byId('athletes',id);if(!a)r
  if(apTab==='body')body=`<button class="btn sm pri" onclick="closeModal();openForm('weighins',null,{athlete:'${id}'})">+ Weigh-in</button>${ws.length?`<table style="margin-top:10px"><tr><th>Date</th><th>Weight</th><th>Body fat</th><th>Change</th></tr>${ws.map((w,i)=>{const p=ws[i+1];const d=p?(w.weight-p.weight).toFixed(1):'';return `<tr><td>${fmtDate(w.date)}</td><td><b>${w.weight} kg</b></td><td>${w.bodyfat?w.bodyfat+'%':'—'}</td><td>${d?(d>0?'+':'')+d+' kg':'—'}</td></tr>`}).join('')}</table>`:'<p class="muted">No weigh-ins yet.</p>'}`;
  if(apTab==='fees')body=`<div class="row" style="justify-content:space-between"><span>Outstanding: <b style="color:var(--${due?'warn':'ok'})">₹${due.toLocaleString('en-IN')}</b></span><button class="btn sm pri" onclick="closeModal();openForm('payments',null,{athlete:'${id}'})">+ Payment</button></div>${pay.length?`<table style="margin-top:10px"><tr><th>Date</th><th>For</th><th>Amount</th><th>Status</th></tr>${pay.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(p.for||'')}</td><td>₹${Number(p.amount).toLocaleString('en-IN')}</td><td>${cell('payments','status',p)}</td></tr>`).join('')}</table>`:'<p class="muted">No payments recorded.</p>'}`;
  modal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><div class="row" style="flex-wrap:nowrap"><label style="cursor:pointer;position:relative" title="Tap to upload photo">${avHtml(a,58)}<span style="position:absolute;right:-4px;bottom:-4px;font-size:14px">📷</span><input type="file" accept="image/*" style="display:none" onchange="athPhoto('${id}',this)"></label><div><h3 style="margin:0">${esc(a.name)}</h3><div class="muted" style="font-size:13px">${esc([a.sport,a.position,nameOf(byId('teams',a.team))].filter(Boolean).join(' · '))}</div><div style="margin-top:4px">${cell('athletes','status',a)}</div></div></div><button class="btn sm ghost" onclick="closeModal()">✕</button></div>
- <div class="row" style="margin:12px 0"><button class="btn sm" onclick="closeModal();openForm('athletes','${id}')">✎ Edit</button><button class="btn sm" onclick="closeModal();openCompose({kind:'direct',to:['a:${id}']})">💬 Message</button>${a.phone?`<a class="btn sm" href="https://wa.me/${phoneWa(a.phone)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button class="btn sm" onclick="closeModal();window._rcA='${id}';go('recruiting')">⭐ Showcase</button><button class="btn sm" onclick="closeModal();athArchive('${id}')">${a.status==='Inactive'?'↺ Restore':'🗄 Archive'}</button><button class="btn sm ghost danger" onclick="closeModal();delRec('athletes','${id}')">Delete</button></div>
+ <div class="row" style="margin:12px 0">${athProfBtns(a).edit}<button class="btn sm" onclick="closeModal();openCompose({kind:'direct',to:['a:${id}']})">💬 Message</button>${a.phone?`<a class="btn sm" href="https://wa.me/${phoneWa(a.phone)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button class="btn sm" onclick="closeModal();window._rcA='${id}';go('recruiting')">⭐ Showcase</button>${athProfBtns(a).tail}</div>
  <div class="tabs" style="margin-bottom:12px">${T.map(([k,l])=>`<button class="tab ${apTab===k?'on':''}" onclick="athProfile('${id}','${k}')">${l}</button>`).join('')}</div>${body}`);
 }
 
@@ -1440,7 +1558,7 @@ function verifyCard(){const on=!!db.meta.selfRec;const subs=(db.submissions||[])
  <label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" style="width:auto;transform:scale(1.3)" ${on?'checked':''} onchange="db.meta.selfRec=this.checked;save();render()"> <b>Let athletes record and submit</b></label>
  <p class="muted">${on?'Athlete recording is on. Athletes (or you, on their phone) can submit below; nothing counts until you verify it.':'Athlete recording is off. Turn it on to let athletes send sprints and jumps for you to verify.'}</p>
  ${on?`<button class="btn" onclick="subForm()">+ Athlete submission</button>`:''}
- ${subs.map(s=>`<div class="item"><div><b>${esc(nameOf(byId('athletes',s.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(s.date)} · ${s.kind==='jump'?`CMJ ${s.height} cm`:`${esc(s.drill)} ${s.distance?dTo(s.distance)+' '+SU():''} · ${s.time} s (${s.method})`}${s.note?' · '+esc(s.note):''}</span></div><div class="row"><button class="btn sm pri" onclick="subVerify('${s.id}',1)">✓ Verify</button><button class="btn sm ghost danger" onclick="subVerify('${s.id}',0)">Reject</button></div></div>`).join('')}
+ ${subs.map(s=>`<div class="item"><div><b>${esc(nameOf(byId('athletes',s.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(s.date)} · ${s.kind==='jump'?`CMJ ${s.height} cm`:`${esc(s.drill)} ${s.distance?dTo(s.distance)+' '+SU():''} · ${s.time} s (${s.method})`}${s.note?' · '+esc(s.note):''}</span></div><div class="row"><button class="btn sm pri" onclick="athSubVerify('${s.id}',1)">✓ Verify</button><button class="btn sm ghost danger" onclick="athSubVerify('${s.id}',0)">Reject</button></div></div>`).join('')}
  ${on&&!subs.length?'<p class="muted" style="font-size:13px">Nothing waiting.</p>':''}</div>`}
 function subForm(){modal(`<h3 style="margin-top:0">Athlete submission</h3><form id="sbF" class="form"><div><label>Athlete</label><select name="athlete" required>${athOpts()}</select></div><div><label>Type</label><select name="kind" onchange="document.getElementById('sbS').style.display=this.value==='sprint'?'contents':'none';document.getElementById('sbJ').style.display=this.value==='jump'?'contents':'none'"><option value="sprint">Sprint</option><option value="jump">Jump (CMJ)</option></select></div>
  <div id="sbS" style="display:contents"><div><label>Drill</label><select name="drill">${DRILLS.map(([d])=>`<option ${sl.drill===d?'selected':''}>${d}</option>`).join('')}</select></div><div><label>Distance (${SU()})</label><input name="distance" type="number" step="0.1" value="${esc(sl.dist)}"></div><div><label>Time (s)</label><input name="time" type="number" step="0.01"></div><div><label>Timed with</label><select name="method"><option>Stopwatch</option><option>Video</option><option>Freelap</option><option>Timing gates</option></select></div></div>
@@ -1448,7 +1566,8 @@ function subForm(){modal(`<h3 style="margin-top:0">Athlete submission</h3><form 
  <div class="full"><label>Note / video link</label><input name="note"></div><div class="full row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn pri">Submit for verification</button></div></form>`);
  document.getElementById('sbF').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(d.kind==='sprint'&&!(+d.time>0)||d.kind==='jump'&&!(+d.height>0)){toast('Enter a time or height');return}
   db.submissions=db.submissions||[];db.submissions.push({id:uid('sb'),status:'Pending',date:today(),athlete:d.athlete,kind:d.kind,drill:d.drill,distance:d.distance?dFrom(+d.distance):'',time:+d.time||'',method:d.method,height:+d.height||'',note:d.note});save();closeModal();render();toast('Submitted — waiting for coach')}}
-function subVerify(id,ok){const s=db.submissions.find(x=>x.id===id);s.status=ok?'Verified':'Rejected';
+// athlete submissions (named apart from the payment subVerify further down, which used to replace this one)
+function athSubVerify(id,ok){const s=(db.submissions||[]).find(x=>x.id===id);if(!s)return;s.status=ok?'Verified':'Rejected';
  if(ok){if(s.kind==='jump'){if(!byId('testlib','tl_cmj'))db.testlib.push({id:'tl_cmj',name:'Countermovement Jump (CMJ)',unit:'cm',category:'Power',better:'Higher',desc:''});db.results.push({id:uid('re'),athlete:s.athlete,test:'tl_cmj',session:'',value:s.height,date:s.date})}
   else db.speed.push({id:uid('sp'),athlete:s.athlete,date:s.date,drill:s.drill,distance:['5-10-5 Pro Agility','L-Drill','T-Test','505 Agility'].includes(s.drill)?'':s.distance,time:s.time,method:s.method,type:/fly/i.test(s.drill)?'Flying':'Standing',t:Date.now(),selfRec:true})}
  save();render();toast(ok?'Verified — now counts':'Rejected')}
@@ -3055,12 +3174,13 @@ function cuInvites(){const I=db.invites;const cnt=s=>s==='All'?I.length:I.filter
  ${list.map(i=>`<div class="card" style="margin:8px 0;background:var(--card2)"><div class="row" style="justify-content:space-between"><div><b>${esc([i.first,i.last].filter(Boolean).join(' ')||i.email)}</b> <span class="pill p-${{Pending:'warn',Accepted:'ok',Expired:'bad',Revoked:'blue'}[i.status]}">${i.status==='Pending'?'Waiting to accept':i.status}</span><div class="muted" style="font-size:13px">${esc(i.email)} · ${esc(i.role)}${i.athlete?' · '+esc(nameOf(byId('athletes',i.athlete))):''} · sent ${fmtDate(i.created)} · ${i.status==='Pending'?'expires '+fmtDate(i.expires):i.status==='Accepted'?'accepted '+fmtDate(i.accepted||''):''}</div>${i.notes?`<div class="muted" style="font-size:13px">${esc(i.notes)}</div>`:''}</div>
  <div class="row">${i.status==='Pending'?`<button class="btn sm" onclick="copyText(invLink(byId('invites','${i.id}')))">Copy link</button><a class="btn sm" href="mailto:${esc(i.email)}?subject=${encodeURIComponent('Invitation to '+db.org.name)}&body=${encodeURIComponent(`Hi ${i.first||''},\n\nYou are invited to join ${db.org.name} as ${i.role}.\nAccept here: ${invLink(i)}\n\nThis link expires on ${fmtDate(i.expires)}.`)}" target="_blank">Email</a><button class="btn sm" onclick="invAccept('${i.id}')">Mark accepted</button><button class="btn sm ghost danger" onclick="invSet('${i.id}','Revoked')">Revoke</button>`:''}${i.status==='Expired'||i.status==='Revoked'?`<button class="btn sm" onclick="invResend('${i.id}')">Resend (new 14 days)</button>`:''}${i.status!=='Pending'?`<button class="btn sm ghost danger" onclick="db.invites=db.invites.filter(x=>x.id!=='${i.id}');save();render()">Delete</button>`:''}</div></div></div>`).join('')
  ||cuNote(CU.invF==='Pending'?'Everyone has accepted':'Nothing here',CU.invF==='Pending'?'No one is waiting to accept an invite. Switch to Accepted or All to see past invites.':'No invites match this filter.')}`)}
-function invCreate(direct){const d=Object.fromEntries(new FormData(document.getElementById('invF')));d.email=String(d.email||'').trim().toLowerCase();
+function invCreate(direct){const tm=direct&&bmT();if(tm)direct=false;   // table mode: a new person needs a login, so "add directly" makes an invite
+ const d=Object.fromEntries(new FormData(document.getElementById('invF')));d.email=String(d.email||'').trim().toLowerCase();
  if(!/^\S+@\S+\.\S+$/.test(d.email)){toast('Enter a valid email');return}if(!String(d.first||'').trim()){toast('Enter the first name');return}
  if(db.users.some(u=>u.status!=='Archived'&&(u.email||'').toLowerCase()===d.email&&u.role===d.role)){toast('A '+d.role+' with this email already exists');return}
  if(!direct&&db.invites.some(i=>i.status==='Pending'&&i.email===d.email)){toast('There is already a pending invite for this email');return}
- const i={id:uid('iv'),token:uid('t').slice(2)+Math.random().toString(36).slice(2,8),role:d.role,email:d.email,first:d.first.trim(),last:String(d.last||'').trim(),athlete:d.athlete||'',notes:d.notes||'',status:'Pending',created:today(),expires:addD(today(),14)};
- db.invites.push(i);if(direct){invAccept(i.id,true);toast(uName(i)+' added as '+i.role);return}save();CU.invF='Pending';render();copyText(invLink(i));toast('Invite created — link copied')}
+ const i={id:uid('iv'),token:invTok(),role:d.role,email:d.email,first:d.first.trim(),last:String(d.last||'').trim(),athlete:d.athlete||'',notes:d.notes||'',status:'Pending',created:today(),expires:addD(today(),14)};
+ db.invites.push(i);if(direct){invAccept(i.id,true);toast(uName(i)+' added as '+i.role);return}save();CU.invF='Pending';render();copyText(invLink(i));toast(tm?'Invite created — link copied. The person joins when they sign up with this link':'Invite created — link copied')}
 function invAccept(id,quiet,extra){const i=byId('invites',id);if(!i)return;i.status='Accepted';i.accepted=today();let u=db.users.find(x=>(x.email||'').toLowerCase()===i.email&&x.role===i.role&&x.status!=='Archived');
  if(!u){u={id:uid('us'),first:i.first,last:i.last,name:[i.first,i.last].filter(Boolean).join(' '),email:i.email,role:i.role,status:'Active',joined:today()};db.users.push(u)}else u.status='Active';Object.assign(u,extra||{});if(extra&&(extra.first||extra.last))u.name=[u.first,u.last].filter(Boolean).join(' ');
  const a=i.athlete||(i.role==='Athlete'?(db.athletes.find(x=>(x.email||'').toLowerCase()===i.email)||{}).id:'');
@@ -3069,7 +3189,7 @@ function invAccept(id,quiet,extra){const i=byId('invites',id);if(!i)return;i.sta
  if(a&&i.role==='Parent'&&!db.parentLinks.some(l=>l.user===u.id&&l.athlete===a&&l.status==='Active'))db.parentLinks.push({id:uid('pl'),user:u.id,athlete:a,rel:'parent',status:'Active',date:today()});
  save();if(!quiet)toast(uName(u)+' is now an active member');render();return u}
 function invSet(id,s){byId('invites',id).status=s;save();render();toast('Invite '+s.toLowerCase())}
-function invResend(id){const i=byId('invites',id);i.status='Pending';i.created=today();i.expires=addD(today(),14);i.token=uid('t').slice(2)+Math.random().toString(36).slice(2,8);save();CU.invF='Pending';render();copyText(invLink(i));toast('New invite link copied')}
+function invResend(id){const i=byId('invites',id);i.status='Pending';i.created=today();i.expires=addD(today(),14);i.token=invTok();save();CU.invF='Pending';render();copyText(invLink(i));toast('New invite link copied')}
 function renderINV(tok){if(CLOUD){if(authUser()){location.hash='dashboard';return}AU={view:'signup',msg:'',inv:tok};try{localStorage.setItem('bm_inv',tok)}catch(e){}renderAuth();return}closeModal();document.body.classList.add('tvmode');try{const s=localStorage.getItem(KEY);if(s)db=Object.assign(seed(),Shubham.parse(s))}catch(x){}cuInit();const i=db.invites.find(x=>x.token===tok);const v=document.getElementById('view');
  const w=h=>`<div style="min-height:100vh;display:grid;place-items:center;padding:20px"><div class="card" style="max-width:520px;width:100%">${bmLogo()?`<img src="${bmLogo()}" style="height:54px">`:''}${h}</div></div>`;
  if(!i||i.status==='Revoked'){v.innerHTML=w('<h2>Invite not found</h2><p class="muted">This invitation link is not valid. Ask your coach for a new one.</p>');return}
@@ -3086,6 +3206,13 @@ function cuAddCoach(){return cuSec('Owner coach setup','Add Coach / Link Login',
  <div><label class="eyebrow">Display name</label><input name="display" placeholder="e.g. Coach Deep"></div><div><label class="eyebrow">Role</label><select name="role">${UROLES.filter(r=>STAFF(r)&&r!=='Owner').map(r=>`<option ${r==='Coach'?'selected':''}>${r}</option>`).join('')}</select></div><div><label class="eyebrow">Status</label><select name="status"><option>Active</option><option>Inactive</option></select></div></form>
  <button class="btn pri" style="margin-top:12px" onclick="cuAddCoachSave()">Add Coach</button>`)}
 function cuAddCoachSave(){const f=document.getElementById('acF');const d=Object.fromEntries(new FormData(f));d.email=String(d.email||'').trim().toLowerCase();
+ if(bmT()){   // table mode: a coach needs a login, so this makes an invite link instead of a member without a login
+  if(!/^\S+@\S+\.\S+$/.test(d.email)){toast('Enter the email: the coach joins with an invite link');return}
+  if(!String(d.first||'').trim()&&!String(d.display||'').trim()){toast('Enter a first name or display name');return}
+  if(db.users.some(u=>u.status!=='Archived'&&(u.email||'').toLowerCase()===d.email&&STAFF(u.role))){toast('A staff member with this email already exists');return}
+  if(db.invites.some(i=>i.status==='Pending'&&i.email===d.email)){toast('There is already a pending invite for this email');return}
+  const i={id:uid('iv'),token:invTok(),role:d.role,email:d.email,first:String(d.first||d.display||'').trim(),last:String(d.last||'').trim(),athlete:'',notes:'Direct coach setup',status:'Pending',created:today(),expires:addD(today(),14)};
+  db.invites.push(i);save();CU.invF='Pending';render();copyText(invLink(i));toast('Invite created — link copied. The coach joins when they sign up with this link');return}
  if(!String(d.first||'').trim()&&!String(d.display||'').trim()){toast('Enter a first name or display name');return}if(d.email&&!/^\S+@\S+\.\S+$/.test(d.email)){toast('Check the email');return}
  if(d.email&&db.users.some(u=>u.status!=='Archived'&&(u.email||'').toLowerCase()===d.email&&STAFF(u.role))){toast('A staff member with this email already exists');return}
  if(d.authId&&db.users.some(u=>u.authId===d.authId.trim())){toast('That auth user ID is already linked');return}
@@ -3109,9 +3236,10 @@ function cuStatus(id,s){const u=byId('users',id);if(ADMINR(u.role)&&s!=='Active'
 function cuArchive(id){const u=byId('users',id);if(ADMINR(u.role)&&cuAdmins().length<=1){toast('You cannot remove the only Organization Admin');return}confirmBox(`Remove ${uName(u)} from the organization? Their assignments and links are archived, history is kept.`,()=>{u.status='Archived';[db.coachAsg,db.athLinks,db.parentLinks].forEach(L=>L.forEach(l=>{if(l.coach===id||l.user===id)l.status='Archived'}));save();render();toast('Member removed')})}
 function cuEdit(id){const u=byId('users',id);modal(`<h3 style="margin-top:0">Edit ${esc(uName(u))}</h3><form id="ueF" class="form"><div class="full row" style="flex-wrap:nowrap"><label style="cursor:pointer">${uAv(u,64)}<input type="file" accept="image/*" style="display:none" onchange="cuPhoto('${id}',this.files[0])"></label><span class="muted">Tap the photo to change it</span></div>
  <div><label>First name</label><input name="first" value="${esc(u.first||(u.name||'').split(' ')[0]||'')}"></div><div><label>Last name</label><input name="last" value="${esc(u.last||(u.name||'').split(' ').slice(1).join(' ')||'')}"></div><div><label>Display name</label><input name="display" value="${esc(u.display||'')}"></div><div><label>Title</label><input name="title" value="${esc(u.title||'')}" placeholder="e.g. B.S.F (CEO)"></div>
- <div><label>Email</label><input name="email" type="email" value="${esc(u.email||'')}"></div><div><label>Phone</label><input name="phone" value="${esc(u.phone||'')}"></div><div class="full"><label>Bio</label><textarea name="bio">${esc(u.bio||'')}</textarea></div><div class="full"><label>Auth user ID</label><input name="authId" value="${esc(u.authId||'')}"></div></form>
+ <div><label>Email</label><input name="email" type="email" value="${esc(u.email||'')}"${(()=>{try{return bmIsTbl()}catch(e){return false}})()?' readonly title="This is the login email. It cannot be changed here."':''}></div><div><label>Phone</label><input name="phone" value="${esc(u.phone||'')}"></div><div class="full"><label>Bio</label><textarea name="bio">${esc(u.bio||'')}</textarea></div><div class="full"><label>Auth user ID</label><input name="authId" value="${esc(u.authId||'')}"></div></form>
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="cuEditSave('${id}')">Save</button></div>`)}
-function cuEditSave(id){const u=byId('users',id);const d=Object.fromEntries(new FormData(document.getElementById('ueF')));if(d.email&&!/^\S+@\S+\.\S+$/.test(d.email)){toast('Check the email');return}Object.keys(d).forEach(k=>u[k]=String(d[k]).trim());u.name=uName(u);if(u.name&&db.profile.name&&(u.role==='Owner'||u.email===db.profile.email)&&u.email){}save();closeModal();render();toast('Profile saved')}
+function cuEditSave(id){const u=byId('users',id);const d=Object.fromEntries(new FormData(document.getElementById('ueF')));try{if(bmIsTbl())delete d.email}catch(e){}   /* table mode: the email comes from the login */
+ if(d.email&&!/^\S+@\S+\.\S+$/.test(d.email)){toast('Check the email');return}Object.keys(d).forEach(k=>u[k]=String(d[k]).trim());u.name=uName(u);if(u.name&&db.profile.name&&(u.role==='Owner'||u.email===db.profile.email)&&u.email){}save();closeModal();render();toast('Profile saved')}
 async function cuPhoto(id,f){if(!f)return;const img=await phShrink(f);if(!img){toast('Could not read the image');return}byId('users',id).photo=img;save();cuEdit(id);render()}
 /* coach-athlete assignment */
 function cuAssign(coaches){const C=byId('users',CU.coach);const q=CU.q.toLowerCase();
@@ -3208,7 +3336,7 @@ function obWzSave(id,i){const v=x=>(document.getElementById(x)||{}).value||'';
  if(id==='org'){if(!v('wzN').trim()){toast('Enter the organization name');return}if(v('wzE')&&!/^\S+@\S+\.\S+$/.test(v('wzE'))){toast('Check the email');return}Object.assign(db.org,{name:v('wzN').trim(),phone:v('wzP').trim(),email:v('wzE').trim(),city:v('wzC').trim()});applyBrand()}
  if(id==='brand'){db.brand.accent=v('wzA')||db.brand.accent;applyBrand()}
  if(id==='staff'||id==='inv'){const e=v('wzM').trim().toLowerCase();if(e||v('wzF').trim()){if(!/^\S+@\S+\.\S+$/.test(e)){toast('Enter a valid email');return}if(!v('wzF').trim()){toast('Enter the first name');return}
-  const inv={id:uid('iv'),token:uid('t').slice(2)+Math.random().toString(36).slice(2,8),role:v('wzR'),email:e,first:v('wzF').trim(),last:v('wzL').trim(),athlete:'',notes:'Onboarding wizard',status:'Pending',created:today(),expires:addD(today(),14)};db.invites.push(inv);if(id==='staff')invAccept(inv.id,true);else copyText(invLink(inv))}}
+  const inv={id:uid('iv'),token:invTok(),role:v('wzR'),email:e,first:v('wzF').trim(),last:v('wzL').trim(),athlete:'',notes:'Onboarding wizard',status:'Pending',created:today(),expires:addD(today(),14)};db.invites.push(inv);if(id==='staff')invAccept(inv.id,true);else copyText(invLink(inv))}}
  if(id==='team'&&v('wzT').trim()){if(db.teams.some(t=>t.name.toLowerCase()===v('wzT').trim().toLowerCase())){toast('That team already exists');return}db.teams.push({id:uid('tm'),name:v('wzT').trim(),group:v('wzG').trim(),sport:(db.defaults||{}).tSport||'',members:[],notes:''})}
  if(id==='ath'&&v('wzAN').trim()){db.athletes.push({id:uid('at'),name:v('wzAN').trim(),sport:v('wzAS').trim(),team:v('wzAT'),status:'Active'})}
  save();render();toast('Saved');obWizard(Math.min(i+1,WZ.length-1))}
@@ -3222,7 +3350,7 @@ function obStaff(){const S=db.users.filter(u=>STAFF(u.role)&&u.status!=='Archive
 function obParents(){const A=db.athletes.filter(a=>a.status!=='Inactive');return `<div class="card"><h3 style="margin-top:0">Parents</h3><p class="muted">Athletes under 18 should have a parent contact and, for the parent portal, a linked parent login.</p><div class="tbl" style="overflow:auto"><table><tr><th>Athlete</th><th>Age</th><th>Parent on profile</th><th>Linked parent login</th><th></th></tr>${A.map(a=>{const L=db.parentLinks.filter(l=>l.athlete===a.id&&l.status==='Active');const minor=a.dob&&ageOf(a.dob)<18;return `<tr><td><b>${esc(a.name)}</b></td><td>${a.dob?ageOf(a.dob):'—'}${minor?' <span class="pill p-blue">minor</span>':''}</td><td>${esc([a.parent,a.parentPhone,a.parentEmail].filter(Boolean).join(' · ')||'—')}</td><td>${L.map(l=>esc(uName(byId('users',l.user)))).join(', ')||'<span class="muted">none</span>'}</td><td>${!L.length?`<button class="btn sm" onclick="obInvParent('${a.id}')">Invite parent</button>`:''}</td></tr>`}).join('')}</table></div></div>`}
 function obInvParent(aid){const a=byId('athletes',aid);modal(`<h3 style="margin-top:0">Invite parent of ${esc(a.name)}</h3><div class="form"><div><label>Parent first name</label><input id="ipF" value="${esc((a.parent||'').split(' ')[0]||'')}"></div><div><label>Last name</label><input id="ipL" value="${esc((a.parent||'').split(' ').slice(1).join(' '))}"></div><div class="full"><label>Parent email</label><input id="ipE" type="email" value="${esc(a.parentEmail||'')}"></div></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="obInvParentSave('${aid}')">Create invite &amp; copy link</button></div>`)}
 function obInvParentSave(aid){const e=document.getElementById('ipE').value.trim().toLowerCase(),f=document.getElementById('ipF').value.trim();if(!/^\S+@\S+\.\S+$/.test(e)){toast('Enter a valid email');return}if(!f){toast('Enter the first name');return}const a=byId('athletes',aid);a.parentEmail=e;if(!a.parent)a.parent=(f+' '+document.getElementById('ipL').value).trim();
- const i={id:uid('iv'),token:uid('t').slice(2)+Math.random().toString(36).slice(2,8),role:'Parent',email:e,first:f,last:document.getElementById('ipL').value.trim(),athlete:aid,notes:'Parent of '+a.name,status:'Pending',created:today(),expires:addD(today(),14)};db.invites.push(i);save();closeModal();render();copyText(invLink(i));toast('Parent invite created — link copied')}
+ const i={id:uid('iv'),token:invTok(),role:'Parent',email:e,first:f,last:document.getElementById('ipL').value.trim(),athlete:aid,notes:'Parent of '+a.name,status:'Pending',created:today(),expires:addD(today(),14)};db.invites.push(i);save();closeModal();render();copyText(invLink(i));toast('Parent invite created — link copied')}
 function obTeams(){const T=db.teams.filter(t=>!t.archived);const groups=[...new Set(T.map(t=>t.group).filter(Boolean))];const none=db.athletes.filter(a=>a.status!=='Inactive'&&!athTeams(a).length);
  return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Squads</h3><button class="btn pri" onclick="go('teams')">Open Squads</button></div>
  <div class="form" style="margin-top:12px"><div><label>New team name</label><input id="obTN"></div><div><label>Training group label</label><input id="obTG" list="obGL"><datalist id="obGL">${groups.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div><div style="align-self:end"><button class="btn" onclick="const n=document.getElementById('obTN').value.trim();if(!n){toast('Enter a team name');return}if(db.teams.some(t=>t.name.toLowerCase()===n.toLowerCase())){toast('Team exists');return}db.teams.push({id:uid('tm'),name:n,group:document.getElementById('obTG').value.trim(),members:[],notes:''});save();render();toast('Team created')">Create team</button></div></div>
@@ -3280,7 +3408,7 @@ function lwBody(k){const o=db.org,D=lwDone();
  <div class="grid g2" style="margin-top:16px">${lwStat(db.users.filter(u=>u.status!=='Archived').length>1,'Members',db.users.filter(u=>u.status!=='Archived').length+' organization members found.')}${lwStat(db.invites.length>0,'Invitations',db.invites.filter(i=>i.status!=='Revoked').length+' invite records ('+db.invites.filter(i=>i.status==='Pending').length+' waiting).')}${lwStat(db.coachAsg.some(a=>a.status==='Active'),'Coach Assignments',db.coachAsg.filter(a=>a.status==='Active').length+' active assignment records.')}</div>`}
  if(k==='ath')return `<p class="muted">Add athletes one by one here, or bring the whole roster from Excel / CSV.</p><form id="lwF" class="form">${lf('aname','Athlete name','')}${lf('asport','Sport',(db.defaults||{}).tSport||'')}${lf('apos','Position / event','')}${ls('ateam','Team','',[['','—'],...db.teams.filter(t=>!t.archived).map(t=>[t.id,t.name])])}${lf('adob','Date of birth','','date')}${lf('aemail','Email','','email')}</form>
  <div class="row" style="margin-top:12px"><button class="btn" onclick="lwAddAth()">+ Add athlete</button><button class="btn" onclick="lwDraft(true);go('import-data')">Import roster (Excel / CSV)</button></div><p>${db.athletes.length} athletes on the roster${db.athletes.length?': '+esc(db.athletes.slice(-6).map(a=>a.name).join(', '))+(db.athletes.length>6?'…':''):''}.</p>`;
- if(k==='mods'){const B=db.meta.beta,M=(db.meta.ob||{}).mods||[];return `<p class="muted">Switch optional modules on or off, then confirm you reviewed the core modules.</p><div class="grid g2"><div class="card" style="margin:0;background:var(--card2)"><b>Optional modules</b>${[['aiCoach','AI Coach assistant'],['videoJump','Video Jump Test'],['liveLift','Live Team Lift'],['payments','Payments']].map(([x,l])=>`<label class="row" style="flex-wrap:nowrap;padding:6px 0"><input type="checkbox" style="width:auto" ${B[x]?'checked':''} onchange="db.meta.beta['${x}']=this.checked;save();toast('${l} '+(this.checked?'on':'off'))"> ${l}</label>`).join('')}</div>
+ if(k==='mods'){const B=db.meta.beta||(db.meta.beta={}),M=(db.meta.ob||{}).mods||[];return `<p class="muted">Switch optional modules on or off, then confirm you reviewed the core modules.</p><div class="grid g2"><div class="card" style="margin:0;background:var(--card2)"><b>Optional modules</b>${[['aiCoach','AI Coach assistant'],['videoJump','Video Jump Test'],['liveLift','Live Team Lift'],['payments','Payments']].map(([x,l])=>`<label class="row" style="flex-wrap:nowrap;padding:6px 0"><input type="checkbox" style="width:auto" ${B[x]?'checked':''} onchange="db.meta.beta['${x}']=this.checked;save();toast('${l} '+(this.checked?'on':'off'))"> ${l}</label>`).join('')}</div>
  <div class="card" style="margin:0;background:var(--card2)"><b>Core modules reviewed</b>${OBMODS.map(([x,l])=>`<div class="row" style="justify-content:space-between;padding:4px 0"><label class="row" style="flex-wrap:nowrap"><input type="checkbox" style="width:auto" ${M.includes(x)?'checked':''} onchange="db.meta.ob=db.meta.ob||{};db.meta.ob.mods=db.meta.ob.mods||[];obModTick('${x}',this.checked)"> ${l}</label><a href="javascript:void 0" style="color:var(--accent);font-size:13px" onclick="lwDraft(true);go('${x}')">open</a></div>`).join('')}</div></div><p class="muted">Save &amp; Continue marks every core module as reviewed.</p>`}
  if(k==='defs'){const d=db.defaults;return `<form id="lwF" class="form">${lf('sports','Sports offered',d.sports,'text','Football, Track, Cricket')}${lf('tSport','Default testing sport',d.tSport)}${ls('tType','Default testing type',d.tType,['','Combine','Baseline','Pre-season','In-season','Post-season','Return to play'])}${ls('phase','Default training phase',d.phase,['','General preparation','Specific preparation','Pre-competition','Competition','Transition / off-season'])}${lf('trials','Default trials per test',d.trials,'number')}${ls('units','Units',d.units,['Metric','Imperial'])}</form><p class="muted">These pre-fill new testing sessions and events.</p>`}
  if(k==='launch'){return `<p style="font-size:17px">${D.launch?`🎉 ${esc(o.name)} was launched on ${fmtDate(db.meta.ob.done)}.`:'Review every step. When all are ticked, launch the organization.'}</p>${LWS.slice(0,-1).map(([x,l],j)=>`<div class="item"><span>${D[x]?'✅':'⬜'} ${l}</span>${D[x]?'':`<button class="btn sm" onclick="lwGo(${j})">Complete</button>`}</div>`).join('')}`}
@@ -3302,7 +3430,7 @@ function lwInvite(inner){const f=document.getElementById('lwF');const d=Object.f
  if(!/^\S+@\S+\.\S+$/.test(e)){toast('Enter a valid email');return false}if(!String(d.first||'').trim()){toast('Enter the first name');return false}
  if(['Owner','Organization Admin'].includes(d.role)&&!isAdmin(authUser())){toast('Only the owner or an organization admin can invite an Organization Admin');return false}
  if(db.invites.some(i=>i.status==='Pending'&&i.email===e&&i.role===d.role)){toast('A pending invite already exists for this email');return false}
- const i={id:uid('iv'),token:uid('t').slice(2)+Math.random().toString(36).slice(2,8),role:d.role,email:e,first:d.first.trim(),last:String(d.last||'').trim(),athlete:d.athlete||'',coach:d.coach||'',notes:d.notes||'',status:'Pending',created:today(),expires:addD(today(),14)};
+ const i={id:uid('iv'),token:invTok(),role:d.role,email:e,first:d.first.trim(),last:String(d.last||'').trim(),athlete:d.athlete||'',coach:d.coach||'',notes:d.notes||'',status:'Pending',created:today(),expires:addD(today(),14)};
  db.invites.push(i);if(d.athlete&&d.coach&&!db.coachAsg.some(a=>a.coach===d.coach&&a.athlete===d.athlete&&a.status==='Active'))db.coachAsg.push({id:uid('ca'),coach:d.coach,athlete:d.athlete,notes:'From launch wizard',status:'Active',date:today()});
  delete lwS().draft.staff;save();if(!inner){render();copyText(invLink(i))}toast('Invite record created'+(inner?'':' — link copied'));return true}
 function lwAddAth(inner){const f=document.getElementById('lwF');const d=Object.fromEntries(new FormData(f));const n=String(d.aname||'').trim();if(!n){toast('Enter the athlete name');return false}if(d.aemail&&!/^\S+@\S+\.\S+$/.test(d.aemail)){toast('Check the email');return false}
@@ -3657,14 +3785,20 @@ P.beta=()=>{const L=betaItems(),done=L.filter(x=>x[1]).length,p=Math.round(done/
  ${sec('Local Beta User Setup Instructions',`<p class="muted" style="font-size:16px">Create invite records in Coaches &amp; Users first. Then copy or open the invite link and let the invited person accept it and complete their profile. <b>Set Up Existing Auth User</b> adds a person directly if they cannot open the link.</p><ol style="line-height:1.9;font-size:16px"><li>Open <a href="javascript:void 0" style="color:var(--accent)" onclick="go('coaches-users')">Coaches &amp; Users</a> and create coach, athlete, or parent invites.</li><li>Copy or open the generated invite link: <code>#inv-&lt;token&gt;</code>.</li><li>The invited person enters their name and phone and accepts, using the invited email address.</li><li>The app creates the active member and the athlete / parent / coach links automatically.</li><li>If the link cannot be opened on their device, use <b>Mark accepted</b> or <b>Set Up Existing Auth User</b>.</li><li>Use this organization ID when checking records: <code>${id}</code> <button class="btn sm" onclick="copyText('${id}')">Copy</button></li></ol><p class="muted">Each setup record stores email, first name, last name, role, organization ID, membership status, linked athlete (if any) and assigned coach (if any).</p>
  ${I.filter(i=>i.status==='Pending').length?`<h4>Pending invite links</h4>${I.filter(i=>i.status==='Pending').map(i=>`<div class="item" style="font-size:14px"><span>${esc(i.email)} · ${esc(i.role)}</span><span class="row"><button class="btn sm" onclick="copyText(invLink(byId('invites','${i.id}')))">Copy link</button><button class="btn sm" onclick="location.hash='inv-${i.token}'">Open</button></span></div>`).join('')}`:''}`)}
  ${sec('Current Link Preview',`<div class="grid g2" style="gap:14px">${lp('Coach Assignments',ca.map(a=>[nm(a.coach),an(a.athlete)]))}${lp('Athlete Login Links',al.map(a=>[nm(a.user),an(a.athlete)]))}${lp('Parent Links',pl.map(a=>[nm(a.user),an(a.athlete)]))}</div>`)}
- ${sec('Experimental modules',[['aiCoach','AI Coach assistant'],['videoJump','Video Jump Test'],['liveLift','Live Team Lift'],['payments','Payments module']].map(([x,l])=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${db.meta.beta[x]?'checked':''} onchange="db.meta.beta['${x}']=this.checked;save();render()"></div>`).join(''))}
+ ${sec('Experimental modules',[['aiCoach','AI Coach assistant'],['videoJump','Video Jump Test'],['liveLift','Live Team Lift'],['payments','Payments module']].map(([x,l])=>`<div class="toggle"><span>${l}</span><input type="checkbox" ${(db.meta.beta||{})[x]?'checked':''} onchange="(db.meta.beta=db.meta.beta||{})['${x}']=this.checked;save();render()"></div>`).join(''))}
  <div class="row" style="margin-bottom:20px">${[['organization','Organization'],['branding','Branding'],['coaches-users','Coaches & Users'],['athletes','Athletes'],['testing','Testing'],['programs','Training']].map(([g,l])=>`<button class="btn" style="padding:12px 20px;font-size:16px" onclick="go('${g}')">${l}</button>`).join('')}</div>`};
 
 /* ============ MY PROFILE ============ */
 let PRF={edit:false};
 const PRFF=[['first','First name'],['last','Last name'],['pref','Preferred name'],['phone','Phone','tel'],['email','Email','email'],['role','Role','ro'],['bio','Bio','ta']];
 const PRFS=[['title','Title'],['dept','Department'],['certs','Certifications'],['spec','Specialties'],['sports','Sports coached'],['groups','Position groups'],['contact','Contact preferences','ta'],['avail','Availability','ta']];
-function prfInit(){const p=db.profile;if(p.first===undefined){const n=String(p.name||'').trim().split(/\s+/);p.first=n[0]||'';p.last=n.slice(1).join(' ');p.pref=p.name||''}return p}
+function prfInit(){const p=db.profile;
+ /* table mode: "My profile" is this login's own member row (name, title, bio, phone, and the photo once 49_photos.sql is on the project) */
+ try{if(bmIsTbl()&&CME&&CME.id){const u=(db.users||[]).find(x=>x.id===CME.id);if(u){const n=String(u.name||'').trim().split(/\s+/);
+  Object.assign(p,{first:u.first||n[0]||'',last:u.last!==undefined?u.last:n.slice(1).join(' '),pref:u.display||'',name:u.name||p.name,email:CME.email||u.email||'',role:u.role||CME.role});
+  ['title','bio','phone','dept','certs','spec','sports','groups','contact','avail'].forEach(k=>{p[k]=u[k]||''});
+  if(BMT.ctx&&BMT.ctx.photos)p.photo=u.photo||'';return p}}}catch(e){}
+ if(p.first===undefined){const n=String(p.name||'').trim().split(/\s+/);p.first=n[0]||'';p.last=n.slice(1).join(' ');p.pref=p.name||''}return p}
 function prfComp(p){const c=[['Profile photo',p.photo],['Phone',p.phone],['Email',p.email],['Bio',p.bio],['Title',p.title],['Certifications',p.certs],['Specialties',p.spec],['Availability',p.avail]];return {p:Math.round(c.filter(x=>x[1]).length/c.length*100),done:c.filter(x=>x[1]).map(x=>x[0]),miss:c.filter(x=>!x[1]).map(x=>x[0])}}
 P['my-profile']=()=>{const p=prfInit();const C=prfComp(p);const E=PRF.edit;const nm=p.pref||[p.first,p.last].filter(Boolean).join(' ')||p.name;
  const fld=([k,l,t])=>`<label class="eyebrow" style="display:block;margin-top:14px">${l}</label>${t==='ta'?`<textarea id="pf_${k}" ${E?'':'readonly'} style="${E?'':'background:var(--card2)'}" placeholder="${E?'':'—'}">${esc(p[k]||'')}</textarea>`:t==='ro'?`<input value="${esc(p.role||'')}" readonly style="background:var(--card2)">`:`<input id="pf_${k}" type="${t||'text'}" value="${esc(p[k]||'')}" ${E?'':'readonly'} style="${E?'':'background:var(--card2)'}" placeholder="${E?'':'—'}">`}`;
@@ -3675,12 +3809,17 @@ P['my-profile']=()=>{const p=prfInit();const C=prfComp(p);const E=PRF.edit;const
  <div class="grid" style="grid-template-columns:minmax(260px,1fr) 2fr;gap:18px;align-items:start">
  <div class="card" style="margin:0"><div class="eyebrow" style="letter-spacing:.15em">Profile completion</div><div style="font-size:60px;font-weight:800">${C.p}% <span class="muted" style="font-size:22px;font-weight:400">complete</span></div><div style="height:10px;background:var(--line);border-radius:99px;overflow:hidden"><div style="height:100%;width:${C.p}%;background:linear-gradient(90deg,var(--accent),#38bdf8)"></div></div>
  <h3>Recommended next steps</h3>${C.miss.length?C.miss.map(m=>`<div class="item" style="font-size:14px"><span>Add ${m.toLowerCase()}</span><a href="javascript:void 0" style="color:var(--accent)" onclick="${m==='Profile photo'?"document.querySelector('.card input[type=file]').click()":"PRF.edit=true;render()"}">Add</a></div>`).join(''):'<p style="color:var(--ok)">🎉 Profile complete</p>'}<div class="muted" style="font-size:13px;margin-top:6px">${C.done.length?'Done: '+C.done.join(', '):''}</div><p class="muted" style="font-size:13px">Profile completion is guidance only and does not block access.</p></div>
- <div><div class="card" style="margin-top:0"><div class="eyebrow" style="letter-spacing:.15em">Media</div><h3 style="margin:4px 0;font-weight:500">Profile Photo</h3><p class="muted">JPG, PNG, or WebP. Max 5 MB. The photo is resized and stored on this device; it appears in the top bar, sidebar, and Coaches &amp; Users.</p><div class="row"><label class="btn">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="prfPhoto(this.files[0])"></label>${p.photo?`<button class="btn ghost danger" onclick="db.profile.photo='';prfSync();save();applyBrand();render()">Remove</button>`:''}</div></div>
+ <div><div class="card" style="margin-top:0"><div class="eyebrow" style="letter-spacing:.15em">Media</div><h3 style="margin:4px 0;font-weight:500">Profile Photo</h3><p class="muted">JPG, PNG, or WebP. Max 5 MB. The photo is resized${(()=>{try{return bmIsTbl()&&BMT.ctx&&BMT.ctx.photos}catch(e){return false}})()?' and saved for your academy':' and stored on this device'}; it appears in the top bar, sidebar, and Coaches &amp; Users.</p><div class="row"><label class="btn">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="prfPhoto(this.files[0])"></label>${p.photo?`<button class="btn ghost danger" onclick="db.profile.photo='';prfSync();save();applyBrand();render()">Remove</button>`:''}</div></div>
  <div class="card"><div class="row" style="justify-content:space-between"><div><div class="eyebrow" style="letter-spacing:.15em">Editable by you</div><h3 style="margin:4px 0;font-weight:500">Personal Profile</h3></div><a href="javascript:void 0" style="color:var(--accent);font-weight:600" onclick="go('dashboard')">Back to dashboard</a></div>${PRFF.map(fld).join('')}</div>
  <div class="card"><div class="eyebrow" style="letter-spacing:.15em">Editable by you</div><h3 style="margin:4px 0;font-weight:500">Owner / Staff Profile</h3>${PRFS.map(fld).join('')}
  <div class="card" style="margin:16px 0 0;background:var(--card2)"><div class="eyebrow">Profile preview</div><b style="font-size:19px">${esc(nm)}</b><div class="muted">${esc([p.title,p.certs].filter(Boolean).join(' · ')||'Add a title and certifications')}</div>${p.spec||p.sports?`<div style="font-size:14px;margin-top:4px">${esc([p.spec,p.sports&&'Coaches: '+p.sports].filter(Boolean).join(' · '))}</div>`:''}</div>
  ${E?`<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="PRF.edit=false;render()">Cancel</button><button class="btn pri" onclick="prfSave()">Save Profile</button></div>`:''}</div></div></div>`};
-function prfSync(){const p=db.profile;let u=db.users.find(x=>ADMINR(x.role)&&(x.email&&x.email===p.email||x.name===p.name))||db.users.find(x=>x.role==='Owner');if(!u)return;Object.assign(u,{first:p.first,last:p.last,display:p.pref,name:p.pref||[p.first,p.last].join(' '),email:p.email||u.email,phone:p.phone,bio:p.bio,title:p.title,photo:p.photo||''})}
+function prfSync(){const p=db.profile;let u=null;try{if(bmIsTbl()&&CME&&CME.id)u=db.users.find(x=>x.id===CME.id)||null}catch(e){}   /* table mode: my own member row */
+ if(!u)u=db.users.find(x=>ADMINR(x.role)&&(x.email&&x.email===p.email||x.name===p.name))||db.users.find(x=>x.role==='Owner');if(!u)return;let tbl=false;try{tbl=bmIsTbl()}catch(e){}
+ if(!tbl||String(p.first||'').trim())Object.assign(u,{first:p.first,last:p.last,display:p.pref,name:p.pref||[p.first,p.last].join(' ')});   /* table mode: never blank the name */
+ if(!tbl)u.email=p.email||u.email;   /* table mode: the email comes from the login */
+ Object.assign(u,{phone:p.phone,bio:p.bio,title:p.title,photo:p.photo||''})
+ try{if(bmIsTbl())['dept','certs','spec','sports','groups','contact','avail'].forEach(k=>{u[k]=p[k]||''})}catch(e){}   /* table mode: saved with the member details (47) */}
 function prfSave(){const p=db.profile;const g=k=>{const e=document.getElementById('pf_'+k);return e?e.value.trim():p[k]};const v={};[...PRFF,...PRFS].forEach(([k,,t])=>{if(t!=='ro')v[k]=g(k)});
  if(!v.first){toast('First name is required');return}if(v.email&&!/^\S+@\S+\.\S+$/.test(v.email)){toast('Check the email');return}if(v.phone&&v.phone.replace(/\D/g,'').length<7){toast('Check the phone number');return}
  Object.assign(p,v);p.name=v.pref||[v.first,v.last].filter(Boolean).join(' ');prfSync();PRF.edit=false;save();applyBrand();render();toast('Profile saved')}
@@ -4285,7 +4424,7 @@ function fcList(){const q=FC.q.toLowerCase();const L=fcDb().slice().sort((a,b)=>
   <td><b>${esc(C.client)}</b>${r.athlete?'<div class="muted" style="font-size:12px">Athlete profile linked</div>':''}</td><td>${fmtDate(r.date)}</td><td>${esc(r.staffName||'—')}<div class="muted" style="font-size:12px">${esc(C.staffRole)}</div></td>
   <td><span class="pill ${C.riskTotal>=2?'p-warn':'p-ok'}">${C.riskTotal} · ${C.riskLevel}</span></td><td>${C.clear?`<span class="pill ${C.clear==='Required'?'p-bad':'p-ok'}">${C.clear}</span>`:'<span class="muted">—</span>'}</td>
   <td><span class="pill ${r.status==='Completed'?'p-ok':'p-blue'}">${r.status}</span></td>
-  <td style="white-space:nowrap;text-align:right"><button class="btn sm" onclick="fcOpen('${r.id}')">${r.status==='Completed'?'Open':'Continue'}</button> <button class="btn sm pri" onclick="fcPdf('${r.id}')">⬇ PDF</button> <button class="btn sm" title="Delete" onclick="fcDel('${r.id}')">🗑</button></td></tr>`}).join('')}</tbody></table></div>`
+  <td style="white-space:nowrap;text-align:right"><button class="btn sm" onclick="fcOpen('${r.id}')">${r.status==='Completed'?'Open':'Continue'}</button> <button class="btn sm pri" onclick="fcPdf('${r.id}')">⬇ PDF</button>${bmShareTgl('fitConsults',r)} <button class="btn sm" title="Delete" onclick="fcDel('${r.id}')">🗑</button></td></tr>`}).join('')}</tbody></table></div>`
  :`<div style="text-align:center;padding:28px 10px"><div style="font-size:40px">🫀</div><h3 style="margin:8px 0 4px">No consultations yet</h3><p class="muted" style="margin:0 0 14px">Start one for a new client or for an athlete on your roster.</p><button class="btn pri" onclick="fcNew()">＋ New consultation</button></div>`}</div>`}
 function fcNew(){const r=fcBlank();fcDb().unshift(r);save();FC.id=r.id;FC.step=0;render();window.scrollTo(0,0)}
 function fcOpen(id){FC.id=id;FC.step=0;render();window.scrollTo(0,0)}
@@ -4298,7 +4437,7 @@ function fcPickAthlete(id){const r=fcRec();r.athlete=id;const a=byId('athletes',
   if(!r.report.clientName)r.report.clientName=a.name}fcSave(r);render()}
 function fcWizard(){const r=fcRec(),C=fcCalc(r),i=FC.step;
  const steps=`<div class="fc-steps">${FCSTEPS.map((s,k)=>`<button class="${k===i?'on':k<i?'done':''}" onclick="fcGo(${k})"><span>${k+1}</span>${s}</button>`).join('')}</div>`;
- const top=`<div class="pagehead"><div><div class="eyebrow">Fitness Consultation · ${esc(r.status)}</div><h2>${esc(C.client)}</h2><div class="muted" data-calc="hdr">${fmtDate(r.date)} · by ${esc(C.staffRole)}${r.staffName?': '+esc(r.staffName):''}</div></div><div class="row"><button class="btn" onclick="fcClose()">← All consultations</button><button class="btn pri" onclick="fcPdf('${r.id}')">⬇ Download PDF</button></div></div>`;
+ const top=`<div class="pagehead"><div><div class="eyebrow">Fitness Consultation · ${esc(r.status)}</div><h2>${esc(C.client)}</h2><div class="muted" data-calc="hdr">${fmtDate(r.date)} · by ${esc(C.staffRole)}${r.staffName?': '+esc(r.staffName):''}</div></div><div class="row"><button class="btn" onclick="fcClose()">← All consultations</button><button class="btn pri" onclick="fcPdf('${r.id}')">⬇ Download PDF</button>${bmShareTgl('fitConsults',r)}</div></div>`;
  const nav=`<div class="row" style="justify-content:space-between;margin-top:18px;flex-wrap:wrap;gap:10px"><button class="btn" ${i?'':'disabled'} onclick="fcGo(${i-1})">← Back</button><span class="muted">Step ${i+1} of ${FCSTEPS.length}</span>${i<FCSTEPS.length-1?`<button class="btn pri" onclick="fcGo(${i+1})">Next: ${FCSTEPS[i+1]} →</button>`:`<button class="btn pri" onclick="fcFinish()">✓ Complete & download PDF</button>`}</div>`;
  const body=[fcS0,fcS1,fcS2,fcS3,fcS4,fcS5,fcS6,fcS7,fcS8,fcS9,fcS10][i](r,C);
  setTimeout(()=>{fcLive();const o=document.querySelector('.fc-steps .on');if(o&&o.scrollIntoView)o.scrollIntoView({inline:'center',block:'nearest'})},0);
@@ -4980,7 +5119,7 @@ P['sports-tests']=()=>{stDb();const me=authUser()||{};const staff=!me.role||STAF
 function stFolder(sid,staff){const S=stSport(sid);if(!S){ST.sport=null;return P['sports-tests']()}const[id,n,ic,ts]=S;const sess=stDb().filter(x=>x.sport===id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return `<div class="pagehead"><div><div class="eyebrow">Sports Specific Test</div><h2>${ic} ${esc(n)}</h2><div class="muted">${ts.length} test protocols with templates, normative data and interpretation</div></div><div class="row"><button class="btn" onclick="ST.sport=null;render()">← All sports</button>${staff?`<button class="btn pri" onclick="stNew('${id}')">＋ New test session</button>`:''}</div></div>
  ${sess.length?`<div class="card"><h3 style="margin-top:0">Test sessions (${sess.length})</h3><div style="overflow:auto"><table><thead><tr><th>Athlete</th><th>Date</th><th>Tests</th><th>Tested by</th><th></th></tr></thead><tbody>${sess.map(x=>`<tr><td><b>${esc(x.name||'—')}</b><div class="muted" style="font-size:12px">${esc([x.gender,x.age?x.age+' y':'',x.level].filter(Boolean).join(' · '))}</div></td><td>${fmtDate(x.date)}</td><td>${(x.tests||[]).filter(e=>stVal(STT[e.t]||{},e)).length}/${(x.tests||[]).length}</td><td>${esc(x.staffName||'—')}<div class="muted" style="font-size:12px">${esc(x.staffRole||'')}</div></td>
-  <td style="white-space:nowrap;text-align:right">${staff?`<button class="btn sm" onclick="ST.sid='${x.id}';render();window.scrollTo(0,0)">Open</button> `:''}<button class="btn sm pri" onclick="stPdf('${x.id}')">⬇ PDF</button>${staff?` <button class="btn sm" title="Delete" onclick="stDel('${x.id}')">🗑</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  <td style="white-space:nowrap;text-align:right">${staff?`<button class="btn sm" onclick="ST.sid='${x.id}';render();window.scrollTo(0,0)">Open</button> `:''}<button class="btn sm pri" onclick="stPdf('${x.id}')">⬇ PDF</button>${bmShareTgl('sportTests',x)}${staff?` <button class="btn sm" title="Delete" onclick="stDel('${x.id}')">🗑</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
  ${typeof roUser==='function'&&roUser(authUser())?`<h3>Tests in this folder</h3><div class="row" style="gap:8px">${ts.map(t=>STT[t]?`<span class="pill p-blue">${esc(STT[t].n)}</span>`:'').join('')}</div><p class="muted">Test protocols are visible to coaches only.</p>`:`<h3>Test protocols</h3>${ts.map(t=>stProtoCard(t)).join('')}`}`}
 function stProtoCard(tid){const t=STT[tid];if(!t)return '';const N=t.nid?stNorm(t.nid):null;const P=t.p;
  return `<details class="card st-proto"><summary><span class="pill p-blue">${esc(STQ[t.q])}</span> <b>${esc(t.n)}</b> <span class="muted">· ${esc(t.u)}${N?' · normative table':' · progress tracking'}</span></summary>
@@ -5001,7 +5140,7 @@ function stResHtml(r,e,o){const{t,V,N,R,prev}=o;if(!V)return '<span class="muted
  {const I=stInterp(r,e,o);if(I)h+=`<div class="st-rec" style="margin-top:6px">💡 ${esc(I.rec)}</div>`}
  return h}
 function stSession(){const r=stRec();const S=stSport(r.sport)||['','Sport','🏅',[]];
- const top=`<div class="pagehead"><div><div class="eyebrow">Sports Specific Test · ${esc(S[1])}</div><h2>${S[2]} ${esc(r.name||'New test session')}</h2></div><div class="row"><button class="btn" onclick="save();ST.sid=null;render()">← ${esc(S[1])}</button><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button></div></div>`;
+ const top=`<div class="pagehead"><div><div class="eyebrow">Sports Specific Test · ${esc(S[1])}</div><h2>${S[2]} ${esc(r.name||'New test session')}</h2></div><div class="row"><button class="btn" onclick="save();ST.sid=null;render()">← ${esc(S[1])}</button><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button>${bmShareTgl('sportTests',r)}</div></div>`;
  const f=(k,l,t='text',x='')=>`<div><label>${l}</label><input type="${t}" data-p="${k}" value="${esc(r[k]??'')}" oninput="stIn(this)" ${x}></div>`;
  const info=`<div class="card"><h3 style="margin-top:0">Athlete & session</h3><div class="fc-g" style="grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))">
  <div><label>Athlete on roster</label><select onchange="stPickAth(this.value)"><option value="">— Type below —</option>${db.athletes.map(a=>`<option value="${a.id}" ${a.id===r.athlete?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div>
@@ -5025,7 +5164,7 @@ function stSession(){const r=stRec();const S=stSport(r.sport)||['','Sport','🏅
  const add=`<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 16px"><select id="stAdd" style="max-width:360px"><option value="">＋ Add a test from the library…</option>${STQ.map((q,qi)=>`<optgroup label="${esc(q)}">${L.filter(k=>STT[k].q===qi).map(k=>`<option value="${k}">${esc(STT[k].n)}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn sm" onclick="stAdd(document.getElementById('stAdd').value)">Add</button></div>`;
  const fin=`<div class="card"><h3 style="margin-top:0">Interpretation & recommendations</h3><label>Summary</label><textarea id="stSum" data-p="summary" rows="5" oninput="stIn(this)">${esc(r.summary)}</textarea><button class="btn sm" style="margin:6px 0 12px" onclick="stAuto()">↻ Write from the results</button>
  <label>Recommendations</label><textarea id="stRecs" data-p="recs" rows="5" oninput="stIn(this)">${esc(r.recs)}</textarea></div>`;
- return top+info+`<h3>Tests (${r.tests.length})</h3>`+tests+add+fin+`<div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button></div>`}
+ return top+info+`<h3>Tests (${r.tests.length})</h3>`+tests+add+fin+`<div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="stPdf('${r.id}')">⬇ Download PDF report</button>${bmShareTgl('sportTests',r)}</div>`}
 function stPickAth(id){const r=stRec();r.athlete=id;const a=byId('athletes',id);if(a){const w=(db.weighins||[]).filter(x=>x.athlete===id&&+x.weight>0).sort((x,y)=>String(y.date).localeCompare(String(x.date)))[0];if(w)r.bm=String(w.weight);if(a.height&&!r.ht)r.ht=String(a.height);r.name=a.name;r.gender=a.gender||r.gender;r.position=a.position||r.position;if(a.dob){const d=new Date(a.dob),n=new Date(r.date||today());let y=n.getFullYear()-d.getFullYear();if(n<new Date(n.getFullYear(),d.getMonth(),d.getDate()))y--;r.age=String(y)}}stxLink(r);save();render()}
 function stMove(i,d){const r=stRec();[r.tests[i],r.tests[i+d]]=[r.tests[i+d],r.tests[i]];save();render()}
 function stRemove(i){const r=stRec();r.tests.splice(i,1);save();render()}
@@ -5399,8 +5538,10 @@ let AXP={aid:''};
 function axCur(me){const L=axMine(me);if(!L.some(a=>a.id===AXP.aid))AXP.aid=L[0]?L[0].id:'';return {L,a:byId('athletes',AXP.aid)}}
 const axNm=s=>String(s||'').trim().toLowerCase();
 const axFor=(a,r,nameKeys)=>r.athlete===a.id||(!r.athlete&&nameKeys.some(k=>axNm(fcGet(r,k))&&axNm(fcGet(r,k))===axNm(a.name)));
-function axHead(me,title,sub){const {L,a}=axCur(me);const pick=L.length>1?`<select data-ro-ok style="width:auto" onchange="AXP.aid=this.value;render()">${L.map(x=>`<option value="${x.id}" ${x.id===AXP.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
- return head(me.role==='Parent'?'Parent portal':'Athlete portal',title,sub,pick)+`<div class="pill p-blue" style="display:inline-block;margin-bottom:12px">👁 View only — your coach updates this information</div>`}
+function axHead(me,title,sub,note){const {L,a}=axCur(me);const pick=L.length>1?`<select data-ro-ok style="width:auto" onchange="AXP.aid=this.value;render()">${L.map(x=>`<option value="${x.id}" ${x.id===AXP.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
+ return head(me.role==='Parent'?'Parent portal':'Athlete portal',title,sub,pick)+(note===''?'':`<div class="pill p-blue" style="display:inline-block;margin-bottom:12px">${note?note:'👁 View only — your coach updates this information'}</div>`)}
+/* note for pages where the athlete or parent can also enter data themselves */
+const axSelfNote=(me,what)=>{const a=axCur(me).a;const who=me.role==='Parent'&&a?esc(String(a.name||'').split(' ')[0])+'\'s':'your';return '✍️ You can '+what.replace('{your}',who)+' here. Your coach can see it.'};
 function axNone(me){return `<div class="card"><h3 style="margin-top:0">Your account is not linked yet</h3><p class="muted">${me.role==='Parent'?'Your account needs to be linked to your child\'s athlete profile.':'Your account needs to be linked to your athlete profile.'} Ask your coach or ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to link it in <b>Coaches &amp; Users → ${me.role==='Parent'?'Parent':'Athlete'} links</b>. Use the same email you signed in with: <b>${esc(me.email||'')}</b>.</p>${axDiag(me)}</div>`}
 function axDiag(me){try{const F=(typeof SC!=='undefined'&&SC.full)||db;const em=normEmail(me.email||'');const L=(F.athletes||[]).filter(Boolean);
  const hit=L.filter(a=>me.role==='Parent'?[a.parentEmail,a.guardianEmail].filter(Boolean).map(normEmail).includes(em):normEmail(a.email||'')===em).length;
@@ -5454,7 +5595,7 @@ function axRank(ids,meId){const per={};ids.forEach(id=>per[id]=axMetrics(id));co
  const mets=Object.keys(keys).filter(k=>keys[k]>=2).map(k=>{const L=ids.filter(id=>per[id][k]).map(id=>({id,m:per[id][k]}));const lo=L[0].m.dir==='lo';L.sort((x,y)=>lo?x.m.val-y.m.val:y.m.val-x.m.val);L.forEach((x,i)=>x.rank=i&&x.m.val===L[i-1].m.val?L[i-1].rank:i+1);return {k,m:L[0].m,L}});
  const sc={};mets.forEach(({L})=>{const n=L.length;L.forEach(x=>{(sc[x.id]=sc[x.id]||[]).push(n>1?(1-(x.rank-1)/(n-1))*100:100)})});
  const ov=Object.entries(sc).map(([id,a])=>({id,s:a.reduce((t,v)=>t+v,0)/a.length,n:a.length})).sort((x,y)=>y.s-x.s);ov.forEach((x,i)=>x.rank=i+1);return {mets,ov}}
-function axRankCard(title,sub,ids,meId){const {mets,ov}=axRank(ids,meId);const nm=id=>(byId('athletes',id)||{}).name||'—';const me=ov.find(x=>x.id===meId);
+function axRankCard(title,sub,ids,meId){const {mets,ov}=axRank(ids,meId);const nm=id=>bmRankNm(id,meId);const me=ov.find(x=>x.id===meId);
  if(!mets.length)return `<div class="card"><h3 style="margin-top:0">${esc(title)}</h3><p class="muted">${ids.length} members · no shared test results yet to compare.</p></div>`;
  return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">${esc(title)}</h3><div class="muted">${esc(sub)} · ${ids.length} members · ${mets.length} tests compared</div></div>${me?`<div class="ac-rank">#${me.rank}<span>of ${ov.length}</span></div>`:''}</div>
  <h4 style="margin:14px 0 6px">Overall fitness ranking</h4><div class="tbl" style="overflow:auto"><table><tr><th>Rank</th><th>Athlete</th><th>Fitness score</th><th>Tests</th></tr>${ov.map(x=>`<tr class="${x.id===meId?'ac-me':''}"><td><b>${x.rank<=3?['🥇','🥈','🥉'][x.rank-1]:'#'+x.rank}</b></td><td>${esc(nm(x.id))}${x.id===meId?' <span class="pill p-blue">You</span>':''}</td><td><div class="ac-bar"><i style="width:${Math.max(3,x.s)}%"></i></div>${Math.round(x.s)}/100</td><td>${x.n}</td></tr>`).join('')}</table></div>
@@ -5779,16 +5920,16 @@ function mcOnClick(mode){const me=authUser()||{},m=mcCfg()[mode];const go=()=>{m
  if(me.owner&&!(+m.rate>0))confirmBox('The rate is ₹0, so the bill will show zero. Switch on anyway?',go);else go()}
 /* switch card: full settings for the owner, ON/OFF only for staff with access */
 function mcCard(mode,owner){const c=mcCfg(),m=c[mode],sc=m.sched,D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],me=authUser()||{},al=mcAllowed(me),mx=+c.acc.maxHours||2,s=c.sessions.find(x=>x.mode===mode&&!x.end);
- const durs=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>owner||+v<=mx).concat(owner?[['0','Until I switch it off']]:[]);
+ const unl=owner&&!(typeof mcSrv==='function'&&mcSrv()&&!mcSt().po),durs=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>unl||+v<=mx).concat(unl?[['0','Until I switch it off']]:[]);
  if(!durs.some(([v])=>v===MC.hours[mode]))MC.hours[mode]=durs[0][0];
  const ctrl=m.on?(mcCanStop(mode)?`<button class="btn" style="background:var(--bad);color:#fff;border-color:var(--bad)" onclick="mcStop('${mode}');render()">⏹ Switch OFF</button>`:`<span class="muted">Switched on by ${esc(s&&s.by||'another user')} — only they or the owner can switch it off.</span>`)
   :(!m.url?`<span class="muted">The owner has not connected this server yet.</span>`:!al.ok?`<span class="muted">🔒 ${esc(al.why)}</span>`:`<div class="row" style="gap:8px;flex-wrap:wrap"><select style="width:auto" onchange="MC.hours['${mode}']=this.value">${durs.map(([v,l])=>`<option value="${v}" ${MC.hours[mode]===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn pri" onclick="mcOnClick('${mode}')">▶ Switch ON</button></div>`);
  return `<div class="card" style="margin:0;flex:1;min-width:300px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${mode==='gpu'?'🟩 '+esc(m.label||'NVIDIA GPU')+' server':'⬜ '+esc(m.label||'CPU')+' server'}</h3><span class="pill ${m.on?'p-ok':''}" style="font-weight:700">${m.on?'ON':'OFF'}</span></div>
  <div class="row" style="gap:18px;flex-wrap:wrap;margin:12px 0"><div><div class="muted" style="font-size:12px">Running for</div><b data-mclive="${mode}:t" style="font-size:20px">—</b></div><div><div class="muted" style="font-size:12px">This run (live)</div><b data-mclive="${mode}:c" style="font-size:20px">₹0.00</b></div><div><div class="muted" style="font-size:12px">Auto-off in</div><b data-mclive="${mode}:left" style="font-size:20px">—</b></div></div>
- ${ctrl}${!owner&&!m.on&&al.ok&&m.url?`<p class="muted" style="font-size:12px;margin-bottom:0">Rate ${mcINR((+m.rate||0)*(1+(+c.markup||0)/100))} per hour while it runs, taken from your deposit. Maximum ${mx} h per start.</p>`:''}
+ ${ctrl}${!owner&&!m.on&&al.ok&&m.url?`<p class="muted" style="font-size:12px;margin-bottom:0">Rate ${mcINR((+m.rate||0)*(1+(+c.markup||0)/100))} per hour while it runs, taken from ${typeof mcSrv==='function'&&mcSrv()?'the academy’s Motion Lab balance':'your deposit'}. Maximum ${mx} h per start.</p>`:''}
  ${owner?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
  <div><label>Machine name</label><input value="${esc(m.label)}" placeholder="e.g. NVIDIA L4" onchange="mcSet('${mode}','label',this.value)"></div>
- <div><label>Rate (₹ per hour, from your cloud bill)</label><input type="number" min="0" step="0.01" value="${+m.rate||''}" placeholder="0.00" onchange="mcSet('${mode}','rate',+this.value||0);render()"></div>
+ ${typeof mcSrv==='function'&&mcSrv()?`<div><label>Rate (₹ per hour)</label><div style="padding:6px 0"><b>${mcINR(m.rate)}</b> <span class="muted" style="font-size:12px">set by BIOMOTOR (Prices below)</span></div></div>`:`<div><label>Rate (₹ per hour, from your cloud bill)</label><input type="number" min="0" step="0.01" value="${+m.rate||''}" placeholder="0.00" onchange="mcSet('${mode}','rate',+this.value||0);render()"></div>`}
  <div style="grid-column:1/-1"><label>Server URL</label><div class="row" style="gap:8px"><input value="${esc(m.url)}" placeholder="https://gpu.biomotorsports.com" onchange="mcSet('${mode}','url',this.value.trim())"><button class="btn sm" onclick="mcHealth('${mode}')">Check</button></div><div class="muted" style="font-size:12px;margin-top:4px">${esc(MC.health[mode]||'')}</div></div></div>
  <details style="margin-top:12px"><summary><b>Schedule</b> <span class="muted">${sc.on?`${esc(sc.start)}–${esc(sc.end)} · ${sc.days.map(d=>D[d-1]).join(' ')}`:'off'}</span></summary>
  <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" ${sc.on?'checked':''} onchange="mcCfg()['${mode}'].sched.on=this.checked;save();render()"> Switch on and off by schedule</label>
@@ -5897,6 +6038,139 @@ try{const _ne=notifExtra;notifExtra=function(){const it=_ne.apply(this,arguments
    if(me&&me.owner){const o=mcOwnerState();if(o.lim>0&&o.pct>=.8)it.push({u:1,txt:o.pct>=1?`⛔ NVIDIA budget used up this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`:`⚠️ NVIDIA budget ${Math.round(o.pct*100)}% used this month (${mcINR(o.spent)} of ${mcINR(o.lim)})`,go:'motion-billing'});
      Object.values(db.motionAccess||{}).forEach(a=>{const st=mcUserState(a.uid,a.role);if(st.lim>0&&st.pct>=.8)it.push({u:1,txt:`${st.pct>=1?'⛔':'⚠️'} ${a.name||'A coach'} used ${Math.round(st.pct*100)}% of the monthly 3D Motion Lab limit (${mcINR(st.spent)} of ${mcINR(st.lim)})`,go:'motion-billing'})})}
    else if(me){const st=mcUserState(mcUid(me),me.role),a=(db.motionAccess||{})[mcUid(me)];if(a&&a.status==='granted'&&st.lim>0&&st.pct>=.8)it.push({u:1,txt:st.pct>=1?`⛔ Your monthly 3D Motion Lab limit is reached (${mcINR(st.lim)})`:`⚠️ You used ${Math.round(st.pct*100)}% of your monthly 3D Motion Lab limit`,go:'motion-access'})}}catch(e){}return it}}catch(e){}
+/* ============ 3D MOTION LAB in table mode with the server wallet (57_motion_lab.sql) ============
+   One Motion Lab balance per academy, kept by the server. The academy Owner or an Organization Admin sends a deposit (paid by UPI);
+   only the BIOMOTOR Owner verifies or rejects it. Coaches and staff use that balance; the academy Owner may set a monthly limit
+   for each of them. At a balance of 0 a running server finishes, but no new server starts; a warning shows before a start when
+   the balance is low. Prices, running time and every charge are worked out on the server. Without 57 (or on the live site)
+   everything above this block works as before. */
+const mcSrv=()=>{try{return typeof BMT!=='undefined'&&!!BMT.mcOn&&BMT.mcOn()}catch(e){return false}};
+const mcSt=()=>(mcSrv()&&BMT.mc.st)||{};
+const mcsINR=p=>mcINR((+p||0)/100);
+const mcsDate=t=>{const d=new Date(t);return isNaN(d)?'—':d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+const mcsKind=k=>({deposit:'Deposit',adjust:'Correction by BIOMOTOR',session:'Server running time',processing_gpu:'Online GPU processing',processing_cpu:'Online CPU processing',storage:'Online storage'}[k]||k);
+var MCS2={depErr:'',dep:{amt:'',ref:''},adj:{amt:'',note:''},busy:false,all:false};
+function mcsOverlay(c){const st=mcSt(),pr=st.prices||{};
+ c.gpu.rate=(+pr.gpu_rate||0)/100;c.cpu.rate=(+pr.cpu_rate||0)/100;c.markup=+pr.markup_pct||0;c.fee=(+pr.fee||0)/100;c.gst=+pr.gst_pct||0;
+ c.acc.maxHours=+pr.max_hours||2;c.acc.storageRate=(+pr.storage_per_gb||0)/100;c.service.on=pr.service_on!==false;c.service.until=null;
+ const ses=[];['gpu','cpu'].forEach(mode=>{const o=(st.open||[]).find(x=>x.mode===mode),k=c[mode];
+  if(o){k.on=true;k.since=Date.parse(o.started_at);k.until=o.planned_end?Date.parse(o.planned_end):null;k.byUid=o.user_id;
+   ses.push({id:o.id,mode,label:k.label,start:k.since,end:null,rate:(+o.rate||0)/100,markup:+o.markup_pct||0,by:o.name||'',byUid:o.user_id,byOwner:!!o.free,srv:true})}
+  else{k.on=false;k.since=null;k.until=null;k.byUid=''}});
+ c.sessions=ses;return c}
+{const _cfg=mcCfg;mcCfg=function(){const c=_cfg();if(mcSrv())mcsOverlay(c);return c}}
+{const _al=mcAllowed;mcAllowed=function(u){if(!mcSrv())return _al(u);if(!u)return {ok:false,why:'Not signed in'};
+ if(typeof portalUser==='function'&&portalUser(u))return {ok:false,why:'Not available for athlete accounts'};const st=mcSt();
+ if(!st.ok)return {ok:false,why:st.why||'Online processing is for the academy’s coaches and staff'};
+ if(st.can_use)return {ok:true,owner:!!st.po,low:!!st.low,start:!!st.can_start,startWhy:st.why||''};
+ return {ok:false,why:st.why||'Online processing is not available',paused:!(st.prices||{}).service_on}}}
+{const _cs=mcCanStop;mcCanStop=function(mode){if(!mcSrv())return _cs(mode);const st=mcSt(),s=mcCfg().sessions.find(x=>x.mode===mode&&!x.end);
+ return !!s&&(s.byUid===(authUser()||{}).id||!!st.admin||!!st.po)}}
+{const _start=mcStart;mcStart=function(mode,hours,why){if(!mcSrv())return _start(mode,hours,why);const st=mcSt(),c=mcCfg();if(c[mode].on)return;
+ if(why==='schedule'&&!(st.admin||st.po))return;
+ const go=()=>BMT.mcStart(mode,+hours||0).then(r=>{mcHook('start',mode);if(why!=='schedule')toast(`${mcName(mode)} server switched on`+(r&&r.low?' · the academy’s Motion Lab balance is low':''));render()},
+  e=>{if(why!=='schedule')toast('Not switched on: '+bmErr(e));render()});
+ if(why!=='schedule'&&st.low&&!st.po){const adm=!!st.admin;
+  confirmBox(`Low balance: the academy’s Motion Lab balance is low${adm&&st.balance!=null?' ('+mcsINR(st.balance)+')':''}. A server that is running finishes even if the balance goes a little below ₹0, but no new server can start at ₹0. ${adm?'You can add a deposit on Processing & Access.':'The academy Owner or an Organization Admin can add a deposit.'} Switch on anyway?`,go)}
+ else go()}}
+{const _stop=mcStop;mcStop=function(mode,why){if(!mcSrv())return _stop(mode,why);if(!mcCfg()[mode].on)return;
+ BMT.mcStop(mode,why||'manual').then(r=>{mcHook('stop',mode);if(!why||why==='manual')toast(`${mcName(mode)} server switched off`+(r&&+r.charged>0?' · '+mcsINR(r.charged)+' for its running time':''));render()},
+  e=>{toast('Not switched off: '+bmErr(e));render()})}}
+{const _tick=mcTick;mcTick=function(){if(!mcSrv())return _tick();let me=null;try{me=authUser()}catch(e){}if(!me||(typeof portalUser==='function'&&portalUser(me))||!db)return;
+ const c=mcCfg(),st=mcSt();MCS2.closing=MCS2.closing||{};
+ for(const mode of ['gpu','cpu']){const m=c[mode];
+  // the server closes a session when its time is up (every minute, and each time the app reads it); then the machine is switched off
+  if(m.on&&m.until&&Date.now()>=m.until&&!MCS2.closing[mode]){MCS2.closing[mode]=1;BMT.mcLoad().then(()=>{if(!mcCfg()[mode].on)mcHook('stop',mode);render()},()=>{}).finally(()=>{setTimeout(()=>{MCS2.closing[mode]=0},20000)})}
+  if((st.admin||st.po)&&st.can_start){const inW=mcInWindow(m.sched);if(inW&&!m.on&&m.lastSchedDay!==today()){m.lastSchedDay=today();mcStart(mode,(mcWindowEnd(m.sched)-Date.now())/3600e3,'schedule')}}}
+ document.querySelectorAll('[data-mclive]').forEach(el=>{const [mode,kind]=el.dataset.mclive.split(':');const m=c[mode];const s=c.sessions.find(x=>x.mode===mode&&!x.end);
+  if(kind==='t')el.textContent=m.on&&s?mcDur(Date.now()-s.start):'—';if(kind==='c')el.textContent=mcINR(s&&!s.byOwner?mcSessCost(s)*(1+(+s.markup||0)/100):0);if(kind==='left')el.textContent=m.on&&m.until?mcDur(m.until-Date.now()):(m.on?'until switched off':'—')})}}
+/* ---- actions ---- */
+function mcsDep(){const st=mcSt();if(!st.admin)return;const amt=+MCS2.dep.amt||0,ref=String(MCS2.dep.ref||'').trim();
+ if(!(amt>=1))return toast('Enter the amount you paid');if(ref.replace(/[^A-Za-z0-9]/g,'').length<6)return toast('Enter the UPI reference (UTR) number from your payment app');
+ if(MCS2.busy)return;MCS2.busy=true;mcsDepMsg('');BMT.mcDeposit(amt,ref).then(()=>{MCS2.dep={amt:'',ref:''};toast('Sent to BIOMOTOR for checking');render()},e=>{const m=mcsDepErrText(e);mcsDepMsg(m);toast(m)}).finally(()=>{MCS2.busy=false})}
+// a refused deposit: say why on the form itself (stays until the next change). A repeated UTR comes back from the server as 409 / 23505.
+function mcsDepErrText(e){const c=String(e&&e.code||''),st=+(e&&e.status)||0,m=bmErr(e);
+ if(c==='23505'||st===409||/already sent|already used|duplicate|conflict|\b409\b/i.test(m))return 'This UPI reference (UTR) was already used. Check the number from your payment app.';
+ return 'Not sent: '+m}
+function mcsDepMsg(t){MCS2.depErr=t||'';const el=document.getElementById('mcsDepErr');if(el){el.textContent=MCS2.depErr;el.style.display=MCS2.depErr?'':'none'}}
+function mcsDecide(id,ok){const d=(BMT.mc.pend||[]).find(x=>x.id===id);if(!d)return;
+ if(ok){confirmBox(`Verify ${mcsINR(d.amount)} from ${d.academy||'this academy'} (UPI reference ${d.upi_ref})? Verify only after you see this payment in your bank account. It goes into the academy’s Motion Lab balance.`,()=>
+  BMT.mcDecide(id,true,'').then(()=>{toast('Deposit verified');render()},e=>toast('Not verified: '+bmErr(e))));return}
+ modal(`<h3 style="margin-top:0">Reject this deposit?</h3><p>${esc(mcsINR(d.amount))} from ${esc(d.academy||'this academy')}, UPI reference ${esc(d.upi_ref)}. The academy sees the reason.</p>
+ <label>Reason</label><input id="mcsRejWhy" placeholder="e.g. payment not received"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="mcsRejBtn">Reject</button></div>`);
+ document.getElementById('mcsRejBtn').onclick=()=>{const why=(document.getElementById('mcsRejWhy')||{}).value||'';closeModal();BMT.mcDecide(id,false,why).then(()=>{toast('Deposit rejected');render()},e=>toast('Not rejected: '+bmErr(e)))}}
+function mcsAdj(){const v=+MCS2.adj.amt||0,n=String(MCS2.adj.note||'').trim();if(!v)return toast('Enter the amount (minus for a charge)');if(n.length<3)return toast('Write the reason');
+ confirmBox(`Add a correction of ${mcINR(v)} to this academy’s Motion Lab balance? Reason: ${n}`,()=>BMT.mcAdjust(BMT.org,v,n).then(()=>{MCS2.adj={amt:'',note:''};toast('Correction added');render()},e=>toast('Not added: '+bmErr(e))))}
+function mcsLimit(uid,v){v=String(v).trim();BMT.mcLimit(uid,v===''?null:Math.max(0,+v||0)).then(()=>{toast(v===''?'Limit removed':'Monthly limit saved');render()},e=>{toast('Not saved: '+bmErr(e));render()})}
+function mcsPrices(all){const g=id=>(document.getElementById(id)||{}).value;const r=v=>Math.round((+v||0)*100);
+ const p={gpu_rate:r(g('mcsPgpu')),cpu_rate:r(g('mcsPcpu')),markup_pct:+g('mcsPmk')||0,fee:r(g('mcsPfee')),storage_per_gb:r(g('mcsPst')),gst_pct:+g('mcsPgst')||0,
+  max_hours:Math.min(24,Math.max(.5,+g('mcsPmax')||2)),low_balance:r(g('mcsPlow')),service_on:!!(document.getElementById('mcsPon')||{}).checked};
+ confirmBox(all?'Save these prices as the default for every academy that has no prices of its own?':'Save these prices for this academy only?',()=>BMT.mcPrices(all,p).then(()=>{toast('Prices saved');render()},e=>toast('Not saved: '+bmErr(e))))}
+/* ---- cards ---- */
+function mcsWalletCard(st){const bal=+st.balance||0,low=!!st.low,col=bal<=0?'var(--bad,#e5322d)':low?'var(--warn,#c98a00)':'var(--ok,#18a957)',D=st.deposits||[],L=st.ledger||[];
+ const pst={pending:'Waiting for BIOMOTOR',verified:'✓ Verified',rejected:'✗ Rejected'};
+ return `<div class="card" style="border-left:4px solid ${col}"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Academy Motion Lab balance</h3><b style="font-size:26px;color:${col}" data-mcsbal>${mcsINR(bal)}</b></div>
+ <p class="muted" style="font-size:13px;margin:6px 0 0">One balance for the whole academy. Coaches and staff use it for online processing and for the time they keep the NVIDIA server on.${bal<=0?' <b>The balance is used up: a running server finishes, but no new server can start.</b>':low?' <b>The balance is low.</b>':''}</p>
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><b>Add a deposit</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Pay by UPI, then send the amount and the UPI reference (UTR). BIOMOTOR checks the payment and adds it to the balance.</p>
+ <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><img src="${UPI_QR}" alt="UPI QR code" style="width:140px;height:140px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">
+ <div style="flex:1;min-width:240px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:monospace;background:var(--card2);padding:8px 12px;border-radius:8px">${UPI_ID}</span><button class="btn sm" onclick="copyText('${UPI_ID}')">Copy UPI ID</button></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label>Amount paid (₹)</label><input id="mcsDepAmt" type="number" min="1" value="${esc(MCS2.dep.amt)}" oninput="MCS2.dep.amt=this.value;mcsDepMsg('')"></div><div><label>UPI reference (UTR)</label><input id="mcsDepRef" value="${esc(MCS2.dep.ref)}" placeholder="12-digit UTR" oninput="MCS2.dep.ref=this.value;mcsDepMsg('')"></div></div>
+ <div id="mcsDepErr" role="alert" style="${MCS2.depErr?'':'display:none;'}margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(229,50,45,.1);color:var(--bad,#e5322d);font-size:13px">${esc(MCS2.depErr||'')}</div>
+ <button class="btn pri" style="margin-top:10px" onclick="mcsDep()">Send to BIOMOTOR for checking</button></div></div></div>
+ ${D.length?`<div style="margin-top:14px"><b>Deposits</b><div class="tbl" style="overflow:auto;margin-top:6px"><table><tr><th>Sent</th><th>Amount</th><th>UPI reference</th><th>Sent by</th><th>Status</th></tr>${D.map(d=>`<tr><td>${mcsDate(d.requested_at)}</td><td>${mcsINR(d.amount)}</td><td>${esc(d.upi_ref)}</td><td>${esc(d.requested_by||'')}</td><td>${pst[d.status]||esc(d.status)}${d.status==='rejected'&&d.note?'<div class="muted" style="font-size:12px">'+esc(d.note)+'</div>':''}${d.copied?'<div class="muted" style="font-size:12px">Copied from the old app</div>':''}</td></tr>`).join('')}</table></div></div>`:''}
+ <div style="margin-top:14px"><b>History</b>${L.length?`<div class="tbl" style="overflow:auto;margin-top:6px;max-height:420px"><table><tr><th>Date</th><th>What</th><th>Who</th><th style="text-align:right">Amount</th></tr>${L.map(l=>`<tr><td>${mcsDate(l.at)}</td><td>${esc(mcsKind(l.kind))}${l.note&&l.kind==='adjust'?' · '+esc(l.note):''}${l.detail&&l.detail.hours?' · '+(+l.detail.hours).toFixed(2)+' h':''}</td><td>${esc(l.name||'')}</td><td style="text-align:right;color:${+l.amount<0?'var(--bad,#e5322d)':'var(--ok,#18a957)'}">${+l.amount>0?'+':''}${mcsINR(l.amount)}</td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:4px 0 0">Nothing yet.</p>'}</div></div>`}
+function mcsMyCard(st){const me=st.me||{},lim=me.limit,spent=+me.spent_month||0,L=me.lines||[];
+ const bar=lim==null?`<div class="muted" style="font-size:13px">${mcsINR(spent)} used this month · no monthly limit</div>`:mcBar({spent:spent/100,lim:(+lim||0)/100,pct:+lim>0?spent/+lim:1});
+ return `<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">My online use</h3><span class="pill ${st.can_start?'p-ok':'p-warn'}" style="font-weight:700">${st.can_start?'Online available':'Online not available'}</span></div>
+ ${st.can_start?'':`<p class="muted" style="font-size:13px">🔒 ${esc(st.why||'')}</p>`}${!st.admin&&st.can_start&&st.low?'<p style="font-size:13px;color:var(--warn,#c98a00)"><b>The academy’s Motion Lab balance is low.</b> The academy Owner or an Organization Admin can add a deposit.</p>':''}
+ <div style="margin-top:10px"><b>This month</b>${bar}${lim===0?'<p class="muted" style="font-size:12px;margin:4px 0 0">The academy Owner has not allowed online processing for you.</p>':''}</div>
+ ${L.length?`<div class="tbl" style="overflow:auto;margin-top:10px"><table><tr><th>Date</th><th>What</th><th style="text-align:right">Amount</th></tr>${L.map(l=>`<tr><td>${mcsDate(l.at)}</td><td>${esc(mcsKind(l.kind))}</td><td style="text-align:right">${mcsINR(-l.amount)}</td></tr>`).join('')}</table></div>`:''}
+ <p class="muted" style="font-size:12px;margin:10px 0 0">The charges are taken from the academy’s Motion Lab balance. Processing on your own device is free.</p></div>`}
+function mcsLimitsCard(st){const M=st.members||[],own=st.role==='Owner';
+ return `<div class="card"><h3 style="margin-top:0">Monthly limit for each coach and staff member</h3><p class="muted" style="font-size:13px;margin:0 0 10px">${own?'Empty = no limit (only the academy balance counts). 0 = no online processing for that person. A limit restarts on the 1st of each month (India time).':'Only the academy Owner can change these limits.'}</p>
+ ${M.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Name</th><th>Role</th><th>Used this month</th><th>Limit (₹ / month)</th></tr>${M.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.role)}</td><td style="min-width:180px">${m.limit==null?mcsINR(m.spent_month):mcBar({spent:(+m.spent_month||0)/100,lim:(+m.limit||0)/100,pct:+m.limit>0?(+m.spent_month||0)/+m.limit:1})}</td>
+  <td>${own?`<input type="number" min="0" step="100" value="${m.limit==null?'':(+m.limit/100)}" placeholder="no limit" style="width:120px" onchange="mcsLimit('${esc(m.user_id)}',this.value)">`:(m.limit==null?'no limit':mcsINR(m.limit))}</td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:0">No coach or staff member yet.</p>'}</div>`}
+function mcsPricesCard(st){const p=st.prices||{},po=!!st.po,r=v=>((+v||0)/100);
+ const f=(id,l,v,step)=>`<div><label>${l}</label>${po?`<input id="${id}" type="number" min="0" step="${step||'0.01'}" value="${v}">`:`<div style="padding:6px 0"><b>${v}</b></div>`}</div>`;
+ return `<div class="card"><h3 style="margin-top:0">Prices ${po?'<span class="muted" style="font-size:13px;font-weight:400">(only the BIOMOTOR Owner can change them)</span>':''}</h3>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${f('mcsPgpu','NVIDIA GPU (₹ per hour)',r(p.gpu_rate))}${f('mcsPcpu','Cloud CPU (₹ per hour)',r(p.cpu_rate))}${f('mcsPmk','Markup (%)',+p.markup_pct||0,'1')}${f('mcsPfee','Fee per online analysis (₹)',r(p.fee))}
+ ${f('mcsPst','Online storage (₹ per GB)',r(p.storage_per_gb))}${f('mcsPgst','GST on bills (%)',+p.gst_pct||0,'0.5')}${f('mcsPmax','Max ON time per start (hours)',+p.max_hours||2,'0.5')}${f('mcsPlow','Low balance warning below (₹)',r(p.low_balance),'100')}</div>
+ ${po?`<label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input id="mcsPon" type="checkbox" style="width:auto" ${p.service_on!==false?'checked':''}> Online service is on (off = nobody can switch a server on)</label>
+ <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" onclick="mcsPrices(false)">Save for this academy</button><button class="btn" onclick="mcsPrices(true)">Save as default for all academies</button></div>
+ <p class="muted" style="font-size:12px;margin:8px 0 0">${p.own_row?'This academy has its own prices.':'This academy uses the default prices.'}</p>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Online service: <b>${p.service_on!==false?'on':'paused by BIOMOTOR'}</b>. Server time costs rate × (1 + markup). Online processing while no academy server is running costs processing time × rate × (1 + markup) + the fee.</p>`}</div>`}
+function mcsPoCard(st){const L=BMT.mc.pend||[];
+ return `<div class="card" style="border-left:4px solid var(--warn,#e6a817)"><h3 style="margin-top:0">BIOMOTOR Owner · deposits waiting for your check (${L.length})</h3>
+ ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Academy</th><th>Amount</th><th>UPI reference</th><th>Sent by</th><th>Sent</th><th>Balance now</th><th></th></tr>${L.map(d=>`<tr><td><b>${esc(d.academy||'—')}</b></td><td>${mcsINR(d.amount)}</td><td>${esc(d.upi_ref)}</td><td>${esc(d.requested_by||'')}</td><td>${mcsDate(d.requested_at)}</td><td>${mcsINR(d.balance)}</td>
+  <td style="white-space:nowrap"><button class="btn sm pri" onclick="mcsDecide('${esc(d.id)}',true)">Verify</button> <button class="btn sm" onclick="mcsDecide('${esc(d.id)}',false)">Reject</button></td></tr>`).join('')}</table></div>`:'<p class="muted" style="margin:0">No deposit is waiting.</p>'}
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><b>Correction for this academy</b><p class="muted" style="font-size:12px;margin:4px 0 8px">A new line in the history; nothing is changed or deleted. Minus = a charge.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap"><input id="mcsAdjAmt" type="number" step="0.01" placeholder="₹ (e.g. 500 or -200)" style="width:170px" value="${esc(MCS2.adj.amt)}" oninput="MCS2.adj.amt=this.value"><input id="mcsAdjNote" placeholder="Reason" style="flex:1;min-width:200px" value="${esc(MCS2.adj.note)}" oninput="MCS2.adj.note=this.value"><button class="btn" onclick="mcsAdj()">Add correction</button></div></div></div>`}
+function mcsProcCard(me,st){const pr=mcPref(me),al=mcAllowed(me),c=mcCfg();
+ return `<div class="card"><h3 style="margin-top:0">My processing</h3><div class="row" style="gap:10px;flex-wrap:wrap">
+ <button class="btn ${pr.compute!=='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto" onclick="mcSetMode(false)"><b>📱 Offline · this device (free)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">Videos are processed and saved on this device</div></button>
+ <button class="btn ${pr.compute==='online-gpu'?'pri':''}" style="flex:1;min-width:220px;text-align:left;display:block;padding:12px 14px;height:auto${al.ok?'':';opacity:.55'}" onclick="mcSetMode(true)"><b>${al.ok?'':'🔒 '}☁️ Online · ${esc(c.gpu.label||'NVIDIA GPU')} (paid)</b><div style="font-size:12px;opacity:.8;font-weight:500;margin-top:3px">NVIDIA is ${c.gpu.on?'ON':'OFF'} · paid from the academy’s Motion Lab balance</div></button></div>
+ ${!al.ok?`<p class="muted" style="font-size:13px;margin-bottom:0">🔒 Online options: ${esc(al.why)}</p>`:''}</div>`}
+function mcsAccessPage(){const me=authUser();if(!me)return '';const st=mcSt();
+ return head('3D Motion Lab','Processing & Access','Choose where your videos are processed: Offline on your own device (free) or Online on the BIOMOTOR NVIDIA server, paid from the academy’s Motion Lab balance.',motionTabs('acc'))+
+  mcsProcCard(me,st)+(st.admin?mcsWalletCard(st):'')+(st.ok?mcsMyCard(st):'')+
+  ((st.prices||{}).service_on===false?`<div class="card" style="border-left:4px solid var(--warn,#e6a817)"><b>⏸ Online service paused by BIOMOTOR.</b> <span class="muted">Use Offline (this device), it is free.</span></div>`:'')+
+  `<h3 style="margin:18px 0 10px">NVIDIA server</h3><div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',false)}</div>`}
+function mcsBillingPage(){const me=authUser();if(!(me&&me.owner))return head('3D Motion Lab','GPU & Billing','')+`<div class="card">This page is for the owner only.</div>`;const st=mcSt();
+ return head('3D Motion Lab','GPU & Billing','The academy’s Motion Lab balance, the monthly limits for coaches and staff, and the NVIDIA server. Prices and deposit checks are set by BIOMOTOR.',motionTabs('gpu'))+
+  (st.po?mcsPoCard(st):'')+mcsWalletCard(st)+mcsLimitsCard(st)+
+  `<div class="row" style="gap:14px;flex-wrap:wrap;align-items:stretch">${mcCard('gpu',true)}</div>`+mcsPricesCard(st)+
+  `<div class="card"><h3 style="margin-top:0">Server ON/OFF control address</h3><input value="${esc(mcCfg().hook)}" placeholder="https://…/gpu-control" onchange="mcSet(null,'hook',this.value.trim())"><p class="muted" style="font-size:12px;margin:6px 0 0">Optional. Starts and stops the machine when a server is switched on or off (server/README.md).</p></div>`}
+{const _acc=P['motion-access'],_bill=P['motion-billing'];
+ P['motion-access']=function(){if(mcSrv())return mcsAccessPage();return _acc.apply(this,arguments)};
+ P['motion-billing']=function(){if(mcSrv())return mcsBillingPage();return _bill.apply(this,arguments)};}
+/* the lab (motion-lab/index.html) asks the server to charge a processing or a stored video */
+try{Object.assign(window.BMP,{mcServer:()=>mcSrv(),
+ mcCharge:(kind,qty,ref)=>{if(!mcSrv())return false;BMT.mcUsage(kind,qty,ref).then(()=>BMT.mcLoad()).then(()=>{try{if(/^motion-/.test(cur()))BMT.mcRedraw()}catch(e){}},e=>{try{toast('Online charge not saved: '+bmErr(e))}catch(x){}});return true},
+ nvMaxH:()=>{const me=authUser()||{};if(mcSrv()){const st=mcSt();return st.po?0:(+(st.prices||{}).max_hours||2)}return me.owner?0:(+mcCfg().acc.maxHours||2)}})}catch(e){}
+/* bell: in server mode, the waiting deposits (BIOMOTOR Owner) and a low academy balance (Owner / Organization Admin) */
+try{const _ne2=notifExtra;notifExtra=function(){let it=_ne2.apply(this,arguments)||[];try{if(mcSrv()){const st=mcSt();it=it.filter(x=>!/^motion-(billing|access)$/.test(x&&x.go));
+  const n=(BMT.mc.pend||[]).length;if(st.po&&n)it.push({u:1,txt:`💳 ${n} 3D Motion Lab deposit(s) waiting for your check`,go:'motion-billing'});
+  if(st.admin&&st.balance!=null&&(st.low||+st.balance<=0))it.push({u:1,txt:+st.balance<=0?`⛔ The academy’s 3D Motion Lab balance is used up (${mcsINR(st.balance)})`:`⚠️ The academy’s 3D Motion Lab balance is low (${mcsINR(st.balance)})`,go:'motion-access'});
+  const me=st.me||{};if(me.limit!=null&&+me.limit>0&&+me.spent_month>=.8*+me.limit)it.push({u:1,txt:+me.spent_month>=+me.limit?'⛔ Your monthly 3D Motion Lab limit is reached':'⚠️ You used 80% of your monthly 3D Motion Lab limit',go:'motion-access'})}}catch(e){}return it}}catch(e){}
 /* keep the lab (and a video being processed) alive when the platform re-renders for sync or timers */
 /* phone join links (?motioncam=CODE): after sign-in, open the lab once so the phone lands on "Join as camera" */
 try{const qs=new URLSearchParams(location.search),q=qs.get('motioncam')||qs.get('monocam');if(q)MOTION.join=q.toUpperCase().slice(0,6)}catch(e){}
@@ -6069,7 +6343,14 @@ function lnAccs(){let A=[];try{A=(typeof accs==='function'?accs():[])||[]}catch(
  const seen=new Set(A.map(a=>normEmail(a.email||'')));
  (db.users||[]).filter(u=>['Athlete','Parent'].includes(u.role)&&u.email&&u.status!=='Archived'&&!seen.has(normEmail(u.email))).forEach(u=>A.push({id:'u_'+u.id,name:uName(u),email:u.email,role:u.role,status:u.status||'Active'}));
  return A.filter(a=>['Athlete','Parent'].includes(a.role)&&a.email)}
-function lnLinked(a){const em=normEmail(a.email);return db.athletes.filter(x=>a.role==='Athlete'?normEmail(x.email||'')===em:[x.parentEmail,x.guardianEmail].filter(Boolean).map(normEmail).includes(em))}
+// the login's user ids: the account id and any academy member with the same email (table mode: the login id)
+function lnUids(a){const em=normEmail(a.email||''),s=new Set();const id=String(a.id||'');s.add(id.startsWith('u_')?id.slice(2):(a.user||id));
+ (db.users||[]).forEach(u=>{if(u&&em&&normEmail(u.email||'')===em)s.add(u.id)});return s}
+function lnLinked(a){const em=normEmail(a.email);const U=lnUids(a);
+ const ids=new Set(((a.role==='Athlete'?db.athLinks:db.parentLinks)||[]).filter(l=>l&&l.status==='Active'&&U.has(l.user)).map(l=>l.athlete));
+ return db.athletes.filter(x=>ids.has(x.id)||(a.role==='Athlete'?normEmail(x.email||'')===em:[x.parentEmail,x.guardianEmail].filter(Boolean).map(normEmail).includes(em)))}
+// table mode: the portal reads athlete_links on the server, so Link / Unlink here also writes the link (saved with save_people)
+function lnUser(a){const U=lnUids(a);return (db.users||[]).find(u=>u&&U.has(u.id)&&u.role===a.role&&u.status!=='Archived')}
 function lnCard(){const me=authUser();if(!isAdmin(me))return '';const A=lnAccs();
  const rows=A.map((a,i)=>{const L=lnLinked(a);return `<tr><td><b>${esc(a.name||a.email)}</b><div class="muted" style="font-size:12px">${esc(a.email)}</div></td><td><span class="pill ${a.role==='Parent'?'p-blue':'p-ok'}">${esc(a.role)}</span>${a.status!=='Active'?` <span class="pill">${esc(a.status)}</span>`:''}</td>
  <td>${L.length?L.map(x=>`✅ ${esc(x.name)} <button class="btn sm ghost" title="Unlink" onclick="lnUnlink(${i},'${x.id}')">✕</button>`).join('<br>'):'<span style="color:var(--bad)">Not linked</span>'}</td>
@@ -6078,10 +6359,17 @@ function lnCard(){const me=authUser();if(!isAdmin(me))return '';const A=lnAccs()
  <p class="muted" style="margin:0 0 10px;font-size:13px">Choose the athlete profile for each login and press <b>Link</b>. The athlete (or parent) then taps ⟳ and sees their own dashboard. Approve the account first if it is Pending.</p>
  ${A.length?`<div style="overflow:auto"><table class="st-nt"><thead><tr><th>Login</th><th>Role</th><th>Linked to</th><th>Link to profile</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No athlete or parent logins yet.</p>'}</div>`}
 function lnLink(i){const a=lnAccs()[i];const id=(document.getElementById('lnSel'+i)||{}).value;if(!a||!id){toast('Choose an athlete profile first');return}const x=byId('athletes',id);if(!x)return;
+ if(typeof bmT==='function'&&bmT()){const u=lnUser(a);if(!u){toast('This login is not a member of the academy yet: approve it first');return}
+  const ath=a.role==='Athlete',L=ath?(db.athLinks=db.athLinks||[]):(db.parentLinks=db.parentLinks||[]);
+  if(!L.some(l=>l.user===u.id&&l.athlete===id&&l.status==='Active')){
+   if(ath){const o=db.athLinks.find(l=>l.athlete===id&&l.status==='Active');if(o){toast('This athlete profile is already linked to '+uName(byId('users',o.user))+': unlink that login first');return}
+    const o2=db.athLinks.find(l=>l.user===u.id&&l.status==='Active');if(o2){toast('This login is already linked to '+nameOf(byId('athletes',o2.athlete))+': unlink it first');return}u.athlete=id}
+   L.push({id:uid(ath?'al':'pl'),user:u.id,athlete:id,rel:ath?'self':'parent',status:'Active',date:today()})}}
  if(a.role==='Athlete'){const other=db.athletes.find(y=>y.id!==id&&normEmail(y.email||'')===normEmail(a.email));if(other)other.email='';x.email=a.email}
  else{if(!x.parentEmail||normEmail(x.parentEmail)===normEmail(a.email))x.parentEmail=a.email;else x.guardianEmail=a.email}
  save();render();toast(`${a.name||a.email} linked to ${x.name} — ask them to tap ⟳`)}
 function lnUnlink(i,id){const a=lnAccs()[i],x=byId('athletes',id);if(!a||!x)return;const em=normEmail(a.email);
+ if(typeof bmT==='function'&&bmT()){const U=lnUids(a);((a.role==='Athlete'?db.athLinks:db.parentLinks)||[]).forEach(l=>{if(l&&l.status==='Active'&&l.athlete===id&&U.has(l.user)){l.status='Archived';const u=byId('users',l.user);if(u&&a.role==='Athlete'&&u.athlete===id)u.athlete=''}})}
  if(normEmail(x.email||'')===em)x.email='';if(normEmail(x.parentEmail||'')===em)x.parentEmail='';if(normEmail(x.guardianEmail||'')===em)x.guardianEmail='';save();render();toast('Unlinked')}
 {const _cu=P['coaches-users'];if(_cu)P['coaches-users']=function(){const h=_cu.apply(this,arguments);try{return lnCard()+h}catch(e){return h}}}
 
@@ -6112,7 +6400,7 @@ function sess(){try{return Shubham.parse(localStorage.getItem(SESS_KEY)||session
 function authUser(){if(CLOUD)return CME&&CME.status==='Active'?CME:null;const s=sess();if(!s)return null;authDb();const a=accs().find(x=>x.id===s.id);if(!a||a.status!=='Active'||a.ver!==s.ver&&a.ver)return null;return a}
 const isAdmin=a=>a&&(a.owner||['Owner','Organization Admin'].includes(a.role));
 function signIn(a,remember){const v={id:a.id,ver:a.ver||0,at:Date.now()};try{(remember?localStorage:sessionStorage).setItem(SESS_KEY,Shubham.stringify(v));(remember?sessionStorage:localStorage).removeItem(SESS_KEY)}catch(e){}a.lastLogin=new Date().toISOString();save()}
-function signOut(){try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
+function signOut(){try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
 function authShell(body){const b=brInit();return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,color-mix(in srgb,${b.accent} 25%,transparent),transparent 45%),linear-gradient(160deg,#8f0c1c,#d81f36)">
  <div class="card" style="max-width:460px;width:100%;margin:0"><div style="text-align:center"><img src="${bmLogo()}" style="max-width:380px;width:100%"><div class="muted" style="margin-top:6px">${esc(b.platform||'Performance Platform')}</div>${bmSlogan()?`<div class="bm-slogan" style="margin-top:8px;font-weight:700;font-style:italic;font-size:15px;line-height:1.35;color:var(--accent)">${bmSloganHTML()}</div>`:''}</div>${AU.msg?`<div style="margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--card2);font-size:14px">${AU.msg}</div>`:''}${body}
  <div class="muted" style="text-align:center;font-size:12px;margin-top:16px">Owner: ${esc(OWNER_ACC.name)} · ${esc(OWNER_ACC.email)} · ${esc(OWNER_ACC.phone)}<br><a href="javascript:void 0" onclick="location.hash='legal-terms'" style="color:inherit">Terms</a> · <a href="javascript:void 0" onclick="location.hash='legal-privacy'" style="color:inherit">Privacy</a>${dlAppOk()?` · <a href="download.html" style="color:var(--accent);font-weight:700">📲 Download the app</a>`:''}<br><a href="${esc(siteUrl())}" target="_blank" rel="noopener" style="color:inherit;font-weight:600">🌐 ${esc(siteName())}</a></div></div></div>`}
@@ -6161,7 +6449,7 @@ function accPanel(){const me=authUser();if(!isAdmin(me))return '';authDb();if(CL
  const R=['Organization Admin','Head Coach','Staff Manager','Coach','Sport Scientist','Trainer','Assistant','Physio','Doctor','Nutritionist','Sport Psychologist','Viewer','Athlete','Parent'];
  return `<div class="card" style="border:2px solid var(--accent)"><div class="eyebrow" style="letter-spacing:.15em;color:var(--accent)">Owner control</div><h3 style="margin:4px 0 6px;font-weight:500;font-size:24px">Accounts &amp; sign-in</h3><p class="muted" style="margin:0 0 12px">Everyone needs an account to open the platform. New sign-ups wait here until you approve them. Owner account (${esc(OWNER_ACC.name)}) cannot be removed or changed by anyone else.</p>${cloudCard()}
  ${pend.length?`<h4 style="margin:6px 0">Waiting for approval (${pend.length})</h4>${pend.map(a=>`<div class="item"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.phone)} <span class="muted">asked for ${esc(a.role)} · ${fmtDate(a.created)}</span>${cLoginChip(a)}</span><span class="row"><select id="ap_${a.id}" style="width:auto">${R.map(r=>`<option ${r===a.role?'selected':''}>${r}</option>`).join('')}</select><button class="btn sm pri" onclick="accApprove('${a.id}')">Approve</button><button class="btn sm ghost danger" onclick="accSet('${a.id}','Rejected')">Reject</button></span></div>`).join('')}`:'<p class="muted">No accounts waiting for approval.</p>'}
- ${CLOUD&&CLI.err==='missing'?`<p class="pill p-warn" style="display:inline-block;margin:6px 0">One-time step for login help (email confirmed?, Set password, Confirm email): run <b>supabase/account-help.sql</b> in Supabase → SQL Editor.</p>`:''}<details style="margin-top:10px" ${CLOUD&&A.some(a=>CLI[a.id]&&!CLI[a.id].c)?'open':''}><summary style="cursor:pointer;font-weight:600">All accounts (${A.length})</summary><div class="tbl" style="overflow:auto;margin-top:8px"><table><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>${A.map(a=>`<tr><td><b>${esc(a.name)}</b>${a.owner?' <span class="pill p-ok">Owner</span>':''}</td><td style="font-size:13px">${esc(a.email)}<br>${esc(a.phone||'')}</td><td>${a.owner?'Owner':`<select style="width:auto" onchange="accRole('${a.id}',this.value)">${R.map(r=>`<option ${r===a.role?'selected':''}>${r}</option>`).join('')}</select>`}</td><td><span class="pill p-${a.status==='Active'?'ok':a.status==='Pending'?'warn':'bad'}">${a.status}</span>${cLoginChip(a)}</td><td style="font-size:13px">${cLoginLast(a)}</td>
+ ${CLOUD&&CLI.err==='missing'?`<p class="pill p-warn" style="display:inline-block;margin:6px 0">One-time step for login help (email confirmed?, Set password, Confirm email): run <b>${typeof bmT==='function'&&bmT()?'supabase/stage3/53_account_help.sql':'supabase/account-help.sql'}</b> in Supabase → SQL Editor.</p>`:''}<details style="margin-top:10px" ${CLOUD&&A.some(a=>CLI[a.id]&&!CLI[a.id].c)?'open':''}><summary style="cursor:pointer;font-weight:600">All accounts (${A.length})</summary><div class="tbl" style="overflow:auto;margin-top:8px"><table><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>${A.map(a=>`<tr><td><b>${esc(a.name)}</b>${a.owner?' <span class="pill p-ok">Owner</span>':''}</td><td style="font-size:13px">${esc(a.email)}<br>${esc(a.phone||'')}</td><td>${a.owner?'Owner':`<select style="width:auto" onchange="accRole('${a.id}',this.value)">${R.map(r=>`<option ${r===a.role?'selected':''}>${r}</option>`).join('')}</select>`}</td><td><span class="pill p-${a.status==='Active'?'ok':a.status==='Pending'?'warn':'bad'}">${a.status}</span>${cLoginChip(a)}</td><td style="font-size:13px">${cLoginLast(a)}</td>
  <td style="white-space:nowrap">${a.owner?(me.owner?`<button class="btn sm" onclick="accOwnPw()">Change my password</button>`:''):`<button class="btn sm" onclick="accResetPw('${a.id}')">${CLOUD?'Send reset link':'Reset password'}</button>${cLoginBtns(a)} ${a.status==='Active'?`<button class="btn sm ghost danger" onclick="accSet('${a.id}','Disabled')">Disable</button>`:`<button class="btn sm" onclick="accSet('${a.id}','Active')">Enable</button>`} <button class="btn sm ghost danger" onclick="accDel('${a.id}')">✕</button>`}</td></tr>`).join('')}</table></div></details></div>`}
 function accLink(a){let u=db.users.find(x=>normEmail(x.email)===a.email&&x.status!=='Archived');const parts=a.name.split(/\s+/);if(!u){u={id:uid('us'),first:parts[0],last:parts.slice(1).join(' '),name:a.name,email:a.email,phone:a.phone,role:a.role,status:'Active',joined:today()};db.users.push(u)}else Object.assign(u,{role:a.role,status:'Active',phone:u.phone||a.phone});a.user=u.id;
  if(a.role==='Athlete'){const at=db.athletes.find(x=>normEmail(x.email)===a.email||x.name.toLowerCase()===a.name.toLowerCase());if(at&&!db.athLinks.some(l=>l.user===u.id&&l.status==='Active'))db.athLinks.push({id:uid('al'),user:u.id,athlete:at.id,rel:'self',status:'Active',date:today()})}}
@@ -6177,13 +6465,39 @@ async function accOwnPwSave(){if(CLOUD)return cOwnPwSave();const me=authUser();i
 /* ============ CLOUD SYNC & LOGIN (Supabase) ============
    Fill sk/config.sk (or the BIOMOTOR_CLOUD block at the top of the single file) with your Supabase
    Project URL + anon public key. Empty = the platform runs on this device only. */
-var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key)}})();
+var CLOUD_CFG=(()=>{const c=globalThis.BIOMOTOR_CLOUD||{};let l={};try{l=Shubham.parse(localStorage.getItem('bm_cloud_cfg')||'{}')||{}}catch(e){}return {url:String(c.url||l.url||'').trim().replace(/\/+$/,''),key:String(c.key||l.key||'').trim(),fromCode:!!(c.url&&c.key),tables:!!(c.url&&c.key&&c.tables===true)}})();
+/* Stage 3 table mode (js/cloud-tables.js): only on a test project with localStorage bm_tables = '1'. Off = the org_data sync below. */
+const bmT=keep=>!!(globalThis.BMT&&(keep?BMT.keepLocalCfg():BMT.on()));
+/* Safety guard for a copy running on this computer (localhost, 127.x, 0.0.0.0, [::1]):
+   - it never reads sk/config.sk (that file holds the live project), so with no bm_cloud_cfg it runs on this device only;
+   - it may connect only to a test project (BMT.TEST_REFS). Any other project, the live one included, stops the app with an
+     error before a single request is sent.
+   A test project saved on the device (bm_cloud_cfg) is also kept on any other address, never swapped for the live one.
+   On the production domain (app.biomotorsports.com) and in the installed apps (Android, iOS, desktop) the live project
+   from sk/config.sk keeps working as before, with or without table mode (table mode itself runs only on a test project). */
+const bmDevHost=()=>{try{return !bmInApp()&&/^https?:$/.test(location.protocol)&&/^(localhost|127\.|0\.0\.0\.0$|\[::1\]$)/.test(location.hostname)}catch(e){return false}};
+const bmCfgRef=u=>{const m=/^https:\/\/([a-z0-9]+)\.supabase\.(co|in)\/?$/i.exec(String(u||'').trim());return m?m[1].toLowerCase():''};
+// a test project saved on this device also counts, so sk/config.sk never swaps it for the live one
+const bmSafeMode=()=>bmDevHost()||(!CLOUD_CFG.fromCode&&((globalThis.BMT&&BMT.TEST_REFS)||[]).includes(bmCfgRef(CLOUD_CFG.url)));
+var BM_BLOCKED='';
+function bmGuard(){if(BM_BLOCKED)return true;if(!bmDevHost()||!CLOUD)return false;
+ const ok=(globalThis.BMT&&BMT.TEST_REFS)||[],ref=bmCfgRef(CLOUD_CFG.url);if(ref&&ok.includes(ref))return false;
+ BM_BLOCKED=ref||String(CLOUD_CFG.url||'?');CLOUD=false;SB=null;CME=null;
+ const v=document.getElementById('view');if(v){document.body.classList.add('tvmode');v.innerHTML=`<div style="max-width:560px;margin:60px auto;padding:22px;border:2px solid #ff5a5a;border-radius:14px">
+  <h2 style="margin-top:0;color:#ff5a5a">Stopped: this test copy points to a project that is not a test project</h2>
+  <p>Project: <b>${esc(BM_BLOCKED)}</b>. Nothing was sent to it.</p>
+  <p class="muted">A copy running on this computer (localhost) may only use a test project (${ok.map(esc).join(', ')||'none set'}).
+  Set the test project in the browser console with <code>localStorage.setItem('bm_cloud_cfg', …)</code>, then reload.</p></div>`}
+ try{console.error('BIOMOTOR safety guard: blocked project '+BM_BLOCKED+' (a copy on this computer may use only '+ok.join(', ')+')')}catch(e){}
+ return true}
 var CLOUD=!!(CLOUD_CFG.url&&CLOUD_CFG.key),SB=null,CME=null,CREADY=false,CPROF=[],CSYNC={state:'',at:0,err:''},cPushT=null,cPulling=false,CREC=false;
 /* reads sk/config.sk (url = … / key = … lines) */
-function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
-async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode)return;
- try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true};CLOUD=true}}catch(e){}}
+function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v;if(k==='tables')o.tables=/^(on|yes|true|1)$/i.test(v)});return o}
+async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode||bmT(true)||bmSafeMode())return;
+ try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true,tables:!!o.tables};CLOUD=true}}catch(e){}}
 async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="muted" style="padding:80px 20px;text-align:center">Loading…</div>';await skCfgLoad()}
+ if(bmGuard())return;
+ if(bmDevHost()&&!CLOUD)setTimeout(()=>toast('Copy on this computer: no test project set, so this runs on this device only'),800);
  applyBrand();render();if(CLOUD)cloudInit()}
 const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const APP_URL='https://app.biomotorsports.com/';
@@ -6203,7 +6517,7 @@ function bmOffStart(){let c=null;try{c=JSON.parse(localStorage.getItem('bm_cme_o
 function bmOffMerge(local){let n=0;const since=new Date(OFF.since-60000).toISOString();Object.keys(local||{}).forEach(k=>{const L=local[k];if(!Array.isArray(L))return;if(!Array.isArray(db[k]))db[k]=[];
  const ids=new Set(db[k].map(x=>x&&x.id));L.forEach(x=>{if(x&&typeof x==='object'&&x.id&&!ids.has(x.id)&&String(x.at||x.createdAt||x.created||'')>=since){db[k].push(x);n++}})});
  try{const lp=(local.meta||{}).dvPair;if(lp){db.meta=db.meta||{};db.meta.dvPair=Object.assign({},db.meta.dvPair||{},lp)}}catch(e){}return n}
-async function bmOffBack(){if(!OFF.on||OFF.busy)return;OFF.busy=true;const local=Shubham.parse(Shubham.stringify(db));
+async function bmOffBack(){if(!OFF.on||OFF.busy||bmGuard())return;OFF.busy=true;const local=Shubham.parse(Shubham.stringify(db));
  try{await cloudLib();if(!SB)SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
   const keep=CME;CME=null;OFF.on=false;await cloudMe();if(!CME){CME=keep;OFF.on=true;OFF.busy=false;return}
   const n=bmOffMerge(local);if(n){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}await cloudPush(true)}
@@ -6212,13 +6526,17 @@ async function bmOffBack(){if(!OFF.on||OFF.busy)return;OFF.busy=true;const local
  OFF.busy=false}
 // athlete logs (meal_logs rows) made without internet wait here
 function bmOutbox(){try{return JSON.parse(localStorage.getItem('bm_outbox')||'[]')}catch(e){return []}}
-function bmOutboxAdd(row){const L=bmOutbox();L.push(Object.assign({_id:uid('ob')},row));try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
-async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const left=[];for(const r of L){try{const row=Object.assign({},r);delete row._id;const t=row.table||'meal_logs';delete row.table;const {error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row);if(error)throw error}catch(e){left.push(r)}}
+// table mode (Stage 3, 45_meal_hr_tables.sql): every log row carries its academy, and reads ask only for this academy
+const bmLogTbl=()=>{try{return bmIsTbl()&&!!BMT.org}catch(e){return false}};
+const bmLogOrg=q=>bmLogTbl()?q.eq('org_id',BMT.org):q;
+const bmLogRow=r=>bmLogTbl()&&r&&!r.org_id?Object.assign({},r,{org_id:BMT.org}):r;
+function bmOutboxAdd(row){const L=bmOutbox();L.push(Object.assign({_id:uid('ob')},bmLogRow(row)));try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
+async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const left=[];for(const r of L){try{const row=bmLogRow(Object.assign({},r));delete row._id;const t=row.table||'meal_logs';delete row.table;const {error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row);if(error)throw error}catch(e){left.push(r)}}
  try{localStorage.setItem('bm_outbox',JSON.stringify(left))}catch(e){}if(L.length>left.length)toast(`☁ ${L.length-left.length} saved log(s) uploaded`)}
 const bmIsOff=()=>OFF.on||navigator.onLine===false;
 window.addEventListener('online',()=>{setTimeout(()=>{if(OFF.on)bmOffBack();else bmOutboxFlush()},1500)});
 window.addEventListener('offline',()=>{if(CLOUD&&CME&&!OFF.on){OFF.on=true;OFF.since=Date.now();CSYNC={state:'Offline – saved on this device',at:Date.now(),err:''};toast('📴 Internet lost – working offline, data is saved on this device');clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}});
-async function cloudInit(){
+async function cloudInit(){if(bmGuard())return;
  try{await cloudLib();SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
   SB.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){CREC=true;AU={view:'newpw',msg:'',inv:''};render()}});
   const {data}=await SB.auth.getSession();if(data&&data.session)await cloudMe();
@@ -6226,7 +6544,7 @@ async function cloudInit(){
  if(!CME&&(!navigator.onLine||bmNetErr(CSYNC.err)))bmOffStart();
  CREADY=true;applyBrand();render()}
 const cRow=r=>({id:r.id,name:r.name||r.email,email:r.email,phone:r.phone||'',role:r.role,status:r.status,owner:!!r.owner,created:String(r.created_at||'').slice(0,10),lastLogin:r.last_login||''});
-async function cloudMe(){const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
+async function cloudMe(){if(bmT())return BMT.me();const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
  let {data:p,error}=await SB.from('profiles').select('*').eq('id',u.user.id).maybeSingle();if(error)throw error;
  if(!p){CME=null;CSYNC.err='Your profile row is missing — run supabase/setup.sql again.';return}
  let tok='';try{tok=localStorage.getItem('bm_inv')||''}catch(e){}
@@ -6283,11 +6601,11 @@ function cApplyPending(){if(cBusy())return;if(CPEND){const r=CPEND;CPEND=null;cA
 function cRefreshView(){if(cBusy()){cRefreshView._p=true;return}cRefreshView._p=false;try{authDb()}catch(e){}try{applyBrand()}catch(e){}render()}
 setInterval(()=>{if((CPEND||cRefreshView._p)&&!cBusy())cApplyPending()},4000);
 const cTs=t=>t?Date.parse(t)||0:0;
-function cApplyRemote(remote,ts){if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
+function cApplyRemote(remote,ts){if(bmT())return BMT.apply(remote,ts);if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
  if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()}
-async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
+async function cloudPull(rerender){if(bmT())return BMT.pull(rerender);if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
   if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
@@ -6298,7 +6616,7 @@ async function cloudPull(rerender){if(!SB||!CME)return;cPulling=true;CSYNC.state
  }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
 function cloudQueue(){CDIRTY=true;if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
-async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
+async function cloudPush(force){if(bmT())return BMT.push(force);if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
  try{for(let tries=0;;tries++){if(tries>4)throw new Error('the cloud copy keeps changing – try again in a moment');
    const {data:head,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();if(he)throw he;
    if(head&&head.updated_at!==CBASE.ts){const {data:rem,error:re}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(re)throw re;
@@ -6317,7 +6635,7 @@ async function cloudPush(force){if(!SB||!CME||CME.status!=='Active')return;if(cl
 /* Safety net for live updates: big records can arrive without their data, and phones/tablets drop the live connection
    when the screen sleeps. So every 20 s (only while the app is on screen) and whenever the app comes back to the front,
    ask the cloud for its last-saved time (a tiny request) and load the data only if it changed. */
-async function cCheckRemote(){if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
+async function cCheckRemote(){if(bmT())return BMT.check();if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
  try{const {data:h}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();
   if(h&&h.updated_at&&h.updated_at!==CBASE.ts&&(!CBASE.ts||cTs(h.updated_at)>cTs(CBASE.ts))){const {data:r}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();
    let d=r&&r.data;if(typeof d==='string')d=Shubham.parse(d);
@@ -6325,7 +6643,7 @@ async function cCheckRemote(){if(!SB||!CME||CME.status!=='Active'||cloudPush._ru
  catch(e){}finally{cCheckRemote._run=false}}
 setInterval(()=>{if(document.visibilityState==='visible')cCheckRemote()},20000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(cCheckRemote,500)});
-function cloudLive(){if(!SB||SB._bmLive)return;SB._bmLive=1;
+function cloudLive(){if(bmT())return BMT.live();if(!SB||SB._bmLive)return;SB._bmLive=1;
  SB.channel('org_data_main').on('postgres_changes',{event:'*',schema:'public',table:'org_data',filter:'id=eq.main'},pl=>{const r=pl.new||{};if(typeof r.data==='string')try{r.data=Shubham.parse(r.data)}catch(e){return}if(!r.data){cCheckRemote();return}if(r.updated_at&&CBASE.ts&&cTs(r.updated_at)<=cTs(CBASE.ts))return;
   if(cBusy()||cloudPush._run){CPEND={data:r.data,ts:r.updated_at};toast('Another device saved changes – they will be merged when you finish');return}
   CPEND=null;cApplyRemote(r.data,r.updated_at);toast('Updated by another device')}).subscribe()}
@@ -6370,17 +6688,17 @@ async function cAuthNewPw(){const w=aval('cnW');if(!pwOk(w)){toast('Password: at
  const {error}=await SB.auth.updateUser({password:w});if(error){toast(cErr(error));return}CREC=false;AU={view:'login',msg:'',inv:''};try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}await cloudMe();location.hash='dashboard';render();toast(/Android/i.test(navigator.userAgent)&&!aoSecure()?'Password updated – open the BIOMOTOR app and sign in with the new password':'Password updated')}
 async function cAuthCheck(){await cloudMe();render();if(CME&&CME.status!=='Active')toast('Still waiting for approval')}
 /* owner control — cloud accounts */
-async function cloudProfiles(){if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
-async function cProfUpd(id,patch,msg){const {error}=await SB.from('profiles').update(patch).eq('id',id);if(error){toast(cErr(error));return false}const a=CPROF.find(x=>x.id===id);if(a)Object.assign(a,patch);if(msg)toast(msg);return true}
+async function cloudProfiles(){if(bmT())return BMT.profiles();if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
+async function cProfUpd(id,patch,msg){if(bmT())return BMT.profUpd(id,patch,msg);const {error}=await SB.from('profiles').update(patch).eq('id',id);if(error){toast(cErr(error));return false}const a=CPROF.find(x=>x.id===id);if(a)Object.assign(a,patch);if(msg)toast(msg);return true}
 async function cAccApprove(id){const a=CPROF.find(x=>x.id===id),role=document.getElementById('ap_'+id).value;if(!await cProfUpd(id,{status:'Active',role}))return;cuInit();accLink(a);save();render();toast(a.name+' approved as '+role)}
 async function cAccSet(id,s){const a=CPROF.find(x=>x.id===id);if(!a||a.owner)return;if(!await cProfUpd(id,{status:s}))return;const u=a.user&&byId('users',a.user)||db.users.find(x=>normEmail(x.email)===a.email);if(u){u.status=s==='Active'?'Active':'Disabled';save()}render();toast(a.name+': '+s)}
 async function cAccRole(id,r){const a=CPROF.find(x=>x.id===id);if(!a||a.owner)return;if(!await cProfUpd(id,{role:r}))return;const u=db.users.find(x=>normEmail(x.email)===a.email);if(u){u.role=r;save()}render();toast(a.name+' is now '+r)}
 var CLI={};
-async function cLoginInfo(){if(!SB)return;try{const {data,error}=await SB.rpc('admin_login_info');if(error){CLI={err:/function|does not exist|schema cache/i.test(error.message||'')?'missing':error.message};return}CLI={};(data||[]).forEach(r=>CLI[r.id]={c:r.confirmed,last:r.last_sign_in})}catch(e){CLI={err:String(e.message||e)}}}
+async function cLoginInfo(){if(!SB)return;try{const {data,error}=typeof bmT==='function'&&bmT()&&typeof BMT!=='undefined'&&BMT.org?await SB.rpc('admin_login_info',{p_org:BMT.org}):await SB.rpc('admin_login_info');if(error){CLI={err:/function|does not exist|schema cache/i.test(error.message||'')?'missing':error.message};return}CLI={};(data||[]).forEach(r=>CLI[r.id]={c:r.confirmed,last:r.last_sign_in})}catch(e){CLI={err:String(e.message||e)}}}
 function cLoginChip(a){if(!CLOUD||CLI.err)return '';const i=CLI[a.id];if(!i)return '';return i.c?'':` <span class="pill p-warn" title="This person has not opened the confirmation mail – they cannot sign in yet">✉ email not confirmed</span>`}
 function cLoginLast(a){const i=CLOUD&&CLI[a.id];const t=i&&i.last||a.lastLogin;return t?new Date(t).toLocaleString('en-IN'):'—'}
 function cLoginBtns(a){if(!CLOUD)return '';const i=CLI[a.id];return ` <button class="btn sm" onclick="cAccSetPw('${a.id}')">Set password</button>${i&&!i.c?` <button class="btn sm" onclick="cAccConfirm('${a.id}')">Confirm email</button>`:''}`}
-const cNeedSql=()=>toast('One-time step: run supabase/account-help.sql in Supabase → SQL Editor, then try again');
+const cNeedSql=()=>toast('One-time step: run '+((typeof bmT==='function'&&bmT())?'supabase/stage3/53_account_help.sql':'supabase/account-help.sql')+' in Supabase → SQL Editor, then try again');
 async function cAccConfirm(id){const a=CPROF.find(x=>x.id===id);const {data,error}=await SB.rpc('admin_confirm_email',{target:id});if(error){/function|does not exist|schema cache/i.test(error.message||'')?cNeedSql():toast(cErr(error));return}if(data!=='ok'){toast('Not allowed ('+data+')');return}await cLoginInfo();render();toast('Email confirmed for '+a.name+' – they can sign in now')}
 function cAccSetPw(id){const a=CPROF.find(x=>x.id===id);if(!a)return;const t='Bm'+Math.random().toString(36).slice(2,7)+Math.floor(Math.random()*90+10);
  modal(`<h3 style="margin-top:0">Set a password for ${esc(a.name)}</h3><p class="muted" style="margin-top:0">${esc(a.email)} · the email is also confirmed. Share the password privately; they can change it in <b>My account</b>.</p><label>New password</label><input id="cspW" value="${esc(t)}" autocomplete="off"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="cAccSetPwGo('${id}')">Set password</button></div>`)}
@@ -6399,8 +6717,10 @@ function cloudConnect(){const u=aval('ccU').trim(),k=aval('ccK').trim();if(!/^ht
  confirmBox('Connect this device to Supabase? You will sign in again with your Supabase account (owner email '+OWNER_ACC.email+'). Your current data uploads to the cloud on first owner sign-in.',()=>{try{localStorage.setItem('bm_cloud_cfg',Shubham.stringify({url:u,key:k}))}catch(e){}location.reload()})}
 function cloudForget(){confirmBox('Disconnect this device from the cloud? Data stays in Supabase; this device goes back to device-only mode.',async()=>{try{await SB.auth.signOut()}catch(e){}try{localStorage.removeItem('bm_cloud_cfg')}catch(e){}location.reload()})}
 
-function accProfile(me){return head('Account','My account','Your sign-in details for '+esc(db.org.name))+`<div class="card"><div class="tbl"><table><tr><th>Name</th><td>${esc(me.name)}</td></tr><tr><th>Email</th><td>${esc(me.email)}</td></tr><tr><th>Mobile</th><td>${esc(me.phone||'')}</td></tr><tr><th>Role</th><td>${esc(me.role)}</td></tr><tr><th>Member since</th><td>${fmtDate(me.created)}</td></tr></table></div><div class="row" style="margin-top:14px"><button class="btn pri" onclick="accOwnPw()">Change password</button><button class="btn" onclick="signOut()">Sign out</button></div><p class="muted" style="margin-top:12px">To change your name, email or role, contact ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}).</p></div>`}
+function accProfile(me){let u=null;try{if(bmIsTbl()&&me&&me.id)u=(db.users||[]).find(x=>x.id===me.id)||null}catch(e){}   /* table mode: my saved member details (47) */
+ return head('Account','My account','Your sign-in details for '+esc(db.org.name))+`<div class="card"><div class="tbl"><table><tr><th>Name</th><td>${esc(me.name)}</td></tr><tr><th>Email</th><td>${esc(me.email)}</td></tr>${u&&u.title?`<tr><th>Title</th><td>${esc(u.title)}</td></tr>`:''}<tr><th>Mobile</th><td>${esc((u&&u.phone)||me.phone||'')}</td></tr><tr><th>Role</th><td>${esc(me.role)}</td></tr><tr><th>Member since</th><td>${fmtDate(me.created)}</td></tr></table></div><div class="row" style="margin-top:14px"><button class="btn pri" onclick="accOwnPw()">Change password</button><button class="btn" onclick="signOut()">Sign out</button></div><p class="muted" style="margin-top:12px">To change your name, email or role, contact ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}).</p></div>`}
 function render(){
+ if(BM_BLOCKED)return;   // safety guard screen stays (see bmGuard)
  if(location.hash.startsWith('#tv-')){renderTV(location.hash.slice(4));return}
  if(location.hash.startsWith('#rp-')){renderRP(location.hash.slice(4));return}
  if(db.meta&&db.meta.suspended&&/^#(ev|rp|inv|login)-/.test(location.hash)){closeModal();document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="card empty" style="margin:80px auto;max-width:520px">'+esc(db.org.name)+' is temporarily unavailable. Please try again later.</div>';return}
@@ -6414,7 +6734,7 @@ function render(){
  const g=GATED[p];const v=document.getElementById('view');
  {const LK=!me.owner&&axLocked();if(LK){document.getElementById('nav').innerHTML='';v.innerHTML=axLockPage(me,LK);return}}
  if(portalUser(me)&&!PORTAL_PAGES.includes(p)){location.hash='my-portal';return}
- v.innerHTML=axBlocked(me,p)?head('Restricted','Owner access only','This section is managed by '+esc(OWNER_ACC.name)+'. Contact '+esc(OWNER_ACC.phone)+' if you need access.',`<button class="btn pri" onclick="go('dashboard')">Back to dashboard</button>`):p==='my-profile'&&!me.owner?accProfile(me):g&&!db.meta.beta[g]?head('Beta','Feature turned off','Enable it in Beta Setup',`<button class="btn pri" onclick="go('beta')">Open Beta Setup</button>`):P[p]();
+ v.innerHTML=axBlocked(me,p)?head('Restricted','Owner access only','This section is managed by '+esc(OWNER_ACC.name)+'. Contact '+esc(OWNER_ACC.phone)+' if you need access.',`<button class="btn pri" onclick="go('dashboard')">Back to dashboard</button>`):p==='my-profile'&&!me.owner?accProfile(me):g&&!(db.meta.beta||{})[g]?head('Beta','Feature turned off','Enable it in Beta Setup',`<button class="btn pri" onclick="go('beta')">Open Beta Setup</button>`):P[p]();
  if(db.meta.suspended&&p!=='app-settings')v.insertAdjacentHTML('afterbegin',`<div class="card" style="border:2px solid var(--bad);color:var(--bad)">⚠ Organization suspended since ${fmtDate(db.meta.suspended)} — public pages are offline. <a href="javascript:void 0" style="color:inherit;font-weight:700" onclick="STG.tab='danger';go('app-settings')">Reactivate</a></div>`);
  if(p==='coaches-users'&&isAdmin(me)){const ph=v.querySelector('.pagehead');ph?ph.insertAdjacentHTML('afterend',accPanel()):v.insertAdjacentHTML('afterbegin',accPanel())}
  if(p==='app-settings'&&db.meta)db.meta.annSeen=1;
@@ -6425,9 +6745,9 @@ function render(){
  if(p==='speed-log'){bindLL();spBtns()}
  if(p==='video-jump'||p==='speed-log')mlInject(p);
  if(p==='calendar'){const f=document.getElementById('cForm');if(f){f.onsubmit=e=>{e.preventDefault();calSave()};calCheck()}}
- if(p==='communication')bindComm();
+ if(p==='communication'){bindComm();msgReviewLoad()}
  if(p==='teams')bindTeams();
- aiBtn.style.display=db.meta.beta.aiCoach?'':'none';
+ aiBtn.style.display=(db.meta.beta||{}).aiCoach?'':'none';
  const n=todayItems().length;bellCount.textContent=n||'';
  document.getElementById('side').classList.remove('show');
 }
@@ -7382,16 +7702,16 @@ create policy ml_insert on public.meal_logs for insert to authenticated with che
 create policy ml_delete on public.meal_logs for delete to authenticated using (user_id = auth.uid() or is_admin());`;
 const nutLocalLogs=()=>{try{return JSON.parse(localStorage.getItem('bm_meal_logs')||'[]')}catch(e){return []}};
 async function nutLogsLoad(aid,force){if(!aid)return;const c=NUT.logs[aid];if(c&&!force&&Date.now()-c.t<60000)return;NUT.logs[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await SB.from('meal_logs').select('*').eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
+ try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&r.log_date>=daysAgo(60));rows=rows.filter(r=>!['LOAD','WELL'].includes(r.meal));NUT.logErr='';NUT.logs[aid]={t:Date.now(),rows,busy:false}}
  catch(e){NUT.logs[aid]={t:Date.now(),rows:[],busy:false};NUT.logErr=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e))}
  if(['#nutrition','#my-nutrition'].includes(location.hash))render()}
 async function nutLogAdd(aid,row){const me=authUser();row=Object.assign({athlete_id:aid,email:normEmail(me&&me.email||''),log_date:NUT.logDate||today()},row);
- try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(row);if(error)throw error}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
+ try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(bmLogRow(row));if(error)throw error}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
   toast('✓ Saved');await nutLogsLoad(aid,true)}catch(e){toast('Could not save: '+(/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'meal log is not set up yet – ask the owner':e.message||e))}}
 async function nutLogDel(aid,id){try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').delete().eq('id',id);if(error)throw error}else localStorage.setItem('bm_meal_logs',JSON.stringify(nutLocalLogs().filter(r=>r.id!==id)));await nutLogsLoad(aid,true)}catch(e){toast('Could not delete: '+(e.message||e))}}
 function nutLogSetupCard(){const me=authUser();if(NUT.logErr!=='setup')return NUT.logErr?`<div class="card"><p class="muted">Meal log: ${esc(NUT.logErr)}</p></div>`:'';
- return `<div class="card" style="border:2px solid var(--warn)"><h3 style="margin-top:0">Meal log needs a one-time setup</h3>${isAdmin(me)?`<p>Open <b>Supabase → SQL Editor → New query</b>, paste this and press <b>Run</b>. Athletes can then log meals.</p><textarea readonly data-ro-ok style="min-height:140px;font:12px monospace">${esc(NUT_SQL)}</textarea><button class="btn sm" data-ro-ok onclick="navigator.clipboard&&navigator.clipboard.writeText(NUT_SQL).then(()=>toast('SQL copied'))">Copy SQL</button>`:'<p class="muted">Ask the owner to finish the meal-log setup.</p>'}</div>`}
+ return `<div class="card" style="border:2px solid var(--warn)"><h3 style="margin-top:0">Meal log needs a one-time setup</h3>${bmLogTbl()?(isAdmin(me)?'<p>The meal log and heart-rate tables are not on this project yet. Run <b>45_meal_hr_tables.sql</b> in the Supabase SQL Editor of this project.</p>':'<p class="muted">Ask the owner to finish the meal-log setup.</p>'):isAdmin(me)?`<p>Open <b>Supabase → SQL Editor → New query</b>, paste this and press <b>Run</b>. Athletes can then log meals.</p><textarea readonly data-ro-ok style="min-height:140px;font:12px monospace">${esc(NUT_SQL)}</textarea><button class="btn sm" data-ro-ok onclick="navigator.clipboard&&navigator.clipboard.writeText(NUT_SQL).then(()=>toast('SQL copied'))">Copy SQL</button>`:'<p class="muted">Ask the owner to finish the meal-log setup.</p>'}</div>`}
 function nutDayGroups(rows){const g={};rows.forEach(r=>{(g[r.log_date]=g[r.log_date]||[]).push(r)});return Object.entries(g).sort((x,y)=>y[0].localeCompare(x[0]))}
 const nutRowItems=r=>(r.data&&r.data.items)||[];
 function nutDayTarget(aid,date){const p=nutActiveProg(aid);if(!p)return null;const T=nutTargets(p).T;const wd=(new Date(date+'T00:00').getDay()+6)%7;return T[(p.week||[])[wd]||'mod']}
@@ -7433,7 +7753,7 @@ async function nutPdf(id){const p=nutPl(id);if(!p)return;toast('Preparing PDF…
 /* ---------- athlete / parent portal ---------- */
 P['my-nutrition']=()=>{nutInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'My Nutrition','')+axNone(me);
  const tabs=[['plan','My diet plan'],['log','Log meals'],['tests','Test results']];
- const h=axHead(me,'My Nutrition','Your diet plan, meal log and nutrition test results.')+`<div class="tabs" data-ro-ok>${tabs.map(([k,l])=>`<button class="tab ${NUT.mtab===k?'on':''}" data-ro-ok onclick="NUT.mtab='${k}';render()">${l}</button>`).join('')}</div>`;
+ const h=axHead(me,'My Nutrition','Your diet plan, meal log and nutrition test results.',NUT.mtab==='log'?axSelfNote(me,'log {your} meals'):undefined)+`<div class="tabs" data-ro-ok>${tabs.map(([k,l])=>`<button class="tab ${NUT.mtab===k?'on':''}" data-ro-ok onclick="NUT.mtab='${k}';render()">${l}</button>`).join('')}</div>`;
  if(NUT.mtab==='tests'){const L=NUT_TESTS.map(t=>[t,nutHist(a.id,t.id).pop()]).filter(x=>x[1]);
   return h+`<div class="card">${L.length?L.map(([t,r])=>{const e=nutEval(r,a);return `<div class="item" style="flex-wrap:wrap"><span style="flex:1"><b>${esc(t.n)}</b><br><span style="font-size:18px;font-weight:800">${nutFmt(t,nutVal(r))}</span> ${nutPill(e)} <span class="muted" style="font-size:12px">${fmtDate(r.date)}</span>${e.r?`<div class="muted" style="font-size:12px">Norm: ${esc(e.r)}</div>`:''}${nutAdvHtml(r,a,false)}</span></div>`}).join(''):'<p class="muted">No nutrition tests yet.</p>'}</div>`}
  const plans=(db.nutPlans||[]).filter(p=>p.athlete===a.id&&p.status==='Published').sort((x,y)=>String(y.pubAt||y.at).localeCompare(String(x.pubAt||x.at)));
@@ -7710,7 +8030,7 @@ var LM={tab:'team',aid:'',cloud:{},mtab:'log'};
 function lmInit(){['loadLogs','loadWell','loadNotes'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]})}
 const lmEdit=me=>!!me&&!roUser(me)&&!portalUser(me);
 async function lmCloudLoad(aid,force){if(!aid)return;const c=LM.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;LM.cloud[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await SB.from('meal_logs').select('*').eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
+ try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));LM.cloud[aid]={t:Date.now(),rows,busy:false};LM.err=''}
  catch(e){LM.cloud[aid]={t:Date.now(),rows:[],busy:false};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}
  if(['#load','#my-load','#my-portal'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser())))render()}
@@ -7853,7 +8173,7 @@ function lmNormsPage(){return `<div class="card"><h3 style="margin-top:0">Normat
 /* ---------- athlete / parent: log own RPE + wellness ---------- */
 P['my-load']=()=>{lmInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'Load & Wellness','')+axNone(me);lmCloudLoad(a.id);const m=lmMetrics(a);const r=lmRisk(m);const X=LM_EXT[nutSportKey(a)]||LM_EXT.general;
  const N=(db.loadNotes||[]).filter(n=>n.athlete===a.id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).slice(0,5);
- return axHead(me,'Load & Wellness','Log every session and how you feel each morning. Your coach uses this to plan your training.')+(LM.err==='setup'?nutLogSetupCard():'')+
+ return axHead(me,'Load & Wellness','Log every session and how you feel each morning. Your coach uses this to plan your training.',axSelfNote(me,'log {your} sessions and morning wellness'))+(LM.err==='setup'?nutLogSetupCard():'')+
  `<div class="card" data-ro-ok><h3 style="margin-top:0">☀️ Morning wellness</h3>${lmWellForm()}<button class="btn pri" data-ro-ok style="margin-top:10px" onclick="lmMyWell('${a.id}')">Save wellness</button></div>
  <div class="card" data-ro-ok><h3 style="margin-top:0">🏋️ After training</h3>${lmSessForm(a.id)}<button class="btn pri" data-ro-ok onclick="lmMySess('${a.id}')">Save session</button></div>
  <div class="card" style="border:2px solid var(--${r.b})"><b>My status:</b> ${lmPill(r.b,r.l)}<div class="muted" style="font-size:13px;margin-top:6px">7-day load ${Math.round(m.acute)} AU${m.days>=21&&isFinite(m.ewma)?' · ACWR '+m.ewma.toFixed(2):''}${m.lastW?' · wellness '+lmWellTot(m.lastW)+'/25':''}</div></div>
@@ -8562,13 +8882,14 @@ P['my-portal'] = () => { const me = authUser(); const { a } = axCur(me); if (!a)
   const ld = st.find(x => x.l === 'Load'), m = ld && ld.m, W = m && m.lastW, wToday = W && W.date === today();
   const k = (l, v, g) => `<button class="card ac-k" data-ro-ok onclick="go('${g}')"><div class="eyebrow">${l}</div><div style="font-size:28px;font-weight:800">${v}</div></button>`;
   const dayItem = x => `<div class="item"><span><b>${esc(x.title)}</b><div class="muted" style="font-size:12px">${x.date === today() ? 'Today' : fmtDate(x.date)}${x.time ? ' · ' + esc(x.time) : ''}${x.type ? ' · ' + esc(x.type) : ''}</div></span>${x.date > today() ? `<span class="pill">${Math.round((new Date(x.date) - new Date(today())) / 864e5)} d</span>` : ''}</div>`;
-  return axHead(me, me.role === 'Parent' ? esc(a.name) : 'Welcome, ' + esc(a.name.split(' ')[0]), 'Today, your progress, records, goals and recovery – updated by your coach.') +
+  const who = bmPoss(a.name);
+  return axHead(me, me.role === 'Parent' ? esc(a.name) : 'Welcome, ' + esc(a.name.split(' ')[0]), me.role === 'Parent' ? `Today, ${esc(who)} progress, records, goals and recovery – updated by the coach.` : 'Today, your progress, records, goals and recovery – updated by your coach.') +
   `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:14px">${st.map(s => `<button class="card" data-ro-ok onclick="go('${s.go}')" style="margin:0;text-align:left;border:2px solid var(--${s.b === 'blue' ? 'line' : s.b === 'info' ? 'line' : s.b})"><div class="eyebrow">${s.ic} ${esc(s.l)}</div><div style="font-weight:800;font-size:15px">${esc(s.v)}</div></button>`).join('')}</div>
   <div class="card" data-ro-ok><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📅 Today · ${fmtDate(today())}</h3>${me.role === 'Parent' ? '' : `<button class="btn ${wToday ? '' : 'pri'}" data-ro-ok onclick="axdCheckin('${a.id}')">${wToday ? '✓ Checked in · ' + lmWellTot(W) + '/25' : '☀️ Daily check-in'}</button>`}</div>
    ${day.today.length ? day.today.map(dayItem).join('') : '<p class="muted" style="margin:8px 0 0">No session scheduled today.</p>'}
    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-ro-ok onclick="go('my-program')">My program</button>${me.role === 'Parent' ? '' : `<button class="btn sm" data-ro-ok onclick="go('my-load')">Log session RPE</button>`}<button class="btn sm" data-ro-ok onclick="go('calendar')">Calendar</button></div></div>
   ${day.next.length || notes.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px">${day.next.length ? `<div class="card" style="margin:0"><h3 style="margin-top:0">⏳ Coming up</h3>${day.next.map(dayItem).join('')}</div>` : ''}${notes.length ? `<div class="card" style="margin:0"><h3 style="margin-top:0">💬 From your coach</h3>${notes.map(n => `<div class="item" style="font-size:13px"><span><b>${n.d ? fmtDate(String(n.d).slice(0, 10)) : ''}</b> · ${esc(n.src)}${n.by ? ' · ' + esc(n.by) : ''}<br>${esc(n.txt)}</span></div>`).join('')}</div>` : ''}</div>` : ''}
-  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📊 My progress</h3><button class="btn sm" data-ro-ok onclick="go('my-reports')">All results</button></div>
+  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📊 ${me.role === 'Parent' ? esc(who) + ' progress' : 'My progress'}</h3><button class="btn sm" data-ro-ok onclick="go('my-reports')">All results</button></div>
    ${tests.length ? `<div style="margin-top:8px">${tests.slice(0, 8).map(o => { const p = pos['r:' + o.t.id]; const u = esc(o.t.unit || '');
      return `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><div><b>${esc(o.t.name)}</b><div class="muted" style="font-size:12px">${fmtDate(o.last.d)} · best ${o.best} ${u}</div></div><div style="text-align:right;white-space:nowrap"><b style="font-size:17px">${o.last.v}</b> ${u}${o.prev ? ` <span style="color:var(--${o.chg ? (o.good ? 'ok' : 'bad') : 'muted'});font-weight:700;font-size:13px">${o.chg > 0 ? '▲' : o.chg < 0 ? '▼' : '='}${+Math.abs(o.chg).toFixed(2)}</span>` : ''}</div><div>${axdSpark(o.L.slice(-8), o.lo)}</div><div style="text-align:right">${p ? `<span class="pill p-${p.b}">${p.l}</span> <span class="muted" style="font-size:11px">#${p.rank}/${p.n}</span>` : ''}</div></div>`; }).join('')}</div><p class="muted" style="font-size:11px;margin:6px 0 0">Graph line going up = getting better (also for times). ▲▼ green = better than your previous test.${Object.keys(pos).length ? ' Team = your place among team-mates on the latest result (not population norms).' : ''}</p>` : '<p class="muted">No test results yet.</p>'}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:12px">
@@ -8619,7 +8940,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v176-2026-12-11';
+const BM_APP_VER='biomotor-v201-2026-12-13';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -8859,7 +9180,7 @@ function dvStaff(){const me=authUser();return !!me&&!portalUser(me)&&!roUser(me)
 const dvHrCloud=()=>!!(CLOUD&&SB&&DV.hrTab!==false);
 const dvTabErr=e=>/hr_logs|42P01|PGRST20|schema cache/.test(String((e&&(e.message||e.code))||e)+(e&&e.code||''));
 function dvRow(kind,aid,S,id){const me=authUser();return {id,athlete_id:aid,kind,log_date:S.date,data:S,email:normEmail(me&&me.email||'')}}
-async function dvPut(rows){if(!rows.length)return true;const {error}=await SB.from('hr_logs').upsert(rows,{onConflict:'id',ignoreDuplicates:true});if(error){if(dvTabErr(error))DV.hrTab=false;throw error}DV.hrTab=true;return true}
+async function dvPut(rows){if(!rows.length)return true;const {error}=await SB.from('hr_logs').upsert(rows.map(bmLogRow),{onConflict:'id',ignoreDuplicates:true});if(error){if(dvTabErr(error))DV.hrTab=false;throw error}DV.hrTab=true;return true}
 function dvSave(kind,aid,S,load){dvInit();const staff=dvStaff(),id=uid(kind==='HR'?'hs':'hv'),me=nutMe();Object.assign(S,{by:me.name,at:new Date().toISOString()});
  if(load){if(staff){lmInit();db.loadLogs.push({id:'ll_'+id,hr:id,athlete:aid,date:S.date,type:load.type,min:load.min,rpe:load.rpe,ext:load.ext,by:me.name,at:new Date().toISOString()});save()}
   else if(CLOUD&&bmIsOff())bmOutboxAdd({athlete_id:aid,email:me.em,log_date:S.date,meal:'LOAD',data:load});else nutLogAdd(aid,{meal:'LOAD',log_date:S.date,data:load})}
@@ -8871,14 +9192,15 @@ function dvSave(kind,aid,S,load){dvInit();const staff=dvStaff(),id=uid(kind==='H
   if(DV.hrTab===false){if(staff){local();toast('✓ Saved (heart-rate table not set up yet – run supabase/hr.sql)')}else{nutLogAdd(aid,{meal:kind,log_date:S.date,data:S}).then(()=>dvCloudLoad(aid,true))}}
   else{bmOutboxAdd(Object.assign({table:'hr_logs'},row));toast('Saved on this device – will upload later ('+(e.message||e)+')')}render()})}
 // move old sessions out of the big organisation record into hr_logs (staff, once, when the table exists)
-async function dvMigrate(){if(DV.migBusy||!dvStaff()||!CLOUD||!SB||bmIsOff()||DV.hrTab===false)return;dvInit();const H=db.hrSessions,V=db.hrvTests;if(!H.length&&!V.length)return;DV.migBusy=true;
+async function dvMigrate(){if(bmLogTbl())return; // table mode: staff sessions are already their own rows (athlete_records), nothing to move
+ if(DV.migBusy||!dvStaff()||!CLOUD||!SB||bmIsOff()||DV.hrTab===false)return;dvInit();const H=db.hrSessions,V=db.hrvTests;if(!H.length&&!V.length)return;DV.migBusy=true;
  try{const rows=H.map(x=>Object.assign(dvRow('HR',x.athlete,x,x.id),{email:''})).concat(V.map(x=>Object.assign(dvRow('HRV',x.athlete,x,x.id),{email:''})));rows.forEach(r=>{r.data=Object.assign({},r.data);delete r.data.athlete;delete r.data.id});
   for(let i=0;i<rows.length;i+=50)await dvPut(rows.slice(i,i+50));const n=rows.length;db.hrSessions=[];db.hrvTests=[];save();DV.cloud={};toast(`☁ ${n} heart-rate record(s) moved to their own cloud table`);if(['#devices','#my-devices'].includes(location.hash))render()}
  catch(e){}DV.migBusy=false}
 async function dvCloudLoad(aid,force){if(!aid)return;const c=DV.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;DV.cloud[aid]={t:Date.now(),rows:c?c.rows:[]};dvMigrate();
- try{let rows=[];if(CLOUD&&SB){const old=await SB.from('meal_logs').select('*').eq('athlete_id',aid).in('meal',['HR','HRV']).gte('log_date',daysAgo(400)).order('log_date');if(old.error&&!dvTabErr(old.error))throw old.error;
+ try{let rows=[];if(CLOUD&&SB){const old=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['HR','HRV']).gte('log_date',daysAgo(400)).order('log_date');if(old.error&&!dvTabErr(old.error))throw old.error;
    rows=(old.data||[]).map(r=>({id:r.id,kind:r.meal,log_date:r.log_date,data:r.data,src:'athlete'}));
-   if(DV.hrTab!==false){const h=await SB.from('hr_logs').select('id,kind,log_date,data,email').eq('athlete_id',aid).gte('log_date',daysAgo(400)).order('log_date');
+   if(DV.hrTab!==false){const h=await bmLogOrg(SB.from('hr_logs').select('id,kind,log_date,data,email')).eq('athlete_id',aid).gte('log_date',daysAgo(400)).order('log_date');
     if(h.error){if(dvTabErr(h.error))DV.hrTab=false;else throw h.error}else{DV.hrTab=true;rows=rows.concat((h.data||[]).map(r=>Object.assign(r,{src:'cloud'})))}}}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['HR','HRV'].includes(r.meal)).map(r=>({id:r.id,kind:r.meal,log_date:r.log_date,data:r.data,src:'athlete'}));
   DV.cloud[aid]={t:Date.now(),rows};try{localStorage.setItem('bm_dvc2_'+aid,JSON.stringify(rows))}catch(e){}}
@@ -11453,3 +11775,180 @@ function pgRampPrev(){const el=document.getElementById('rpPrev');if(el)el.innerH
 function pgRampGo(){const p=curP();const s=p&&p.sessions[pgSess];if(!s)return;const L=rampBuild(document.getElementById('rpF').value,document.getElementById('rpL').value);
  const rows=L.map(x=>row(x.name,{sets:x.sets,reps:x.reps||'',work:x.sec||'',notes:RAMP_PH[x.phase]+(x.cue?' · '+x.cue:'')}));s.blocks.warm=document.getElementById('rpM').value==='add'?[...s.blocks.warm,...rows]:rows;save();closeModal();render();toast(`✓ RAMP warm-up added (≈ ${rampMinutes(L)} min)`)}
 (()=>{const _se=secEditor;secEditor=function(p,si,k,l){const h=_se(p,si,k,l);if(k!=='warm')return h;return h.replace(`<button class="btn sm" onclick="addRow('warm')">+ Exercise</button>`,`<span class="row" style="gap:6px"><button class="btn sm pri" onclick="pgRampOpen()">⚡ RAMP warm-up</button><button class="btn sm" onclick="addRow('warm')">+ Exercise</button></span>`)}})();
+
+/* ============ DEC 12 (test project, table mode): delete = archive, Live Speed Track permission, ranking privacy ============
+   The database rules (14_archive_speed_rankings.sql) decide; these screens only show what each role may do.
+   On the live project (old sync) the speed tools stay locked for athletes and parents, and rankings hide
+   the names of team-mates under 18. */
+/* "Rohan Patil" -> "Rohan's" (parent portal wording) */
+function bmPoss(name){const f=String(name||'').trim().split(/\s+/)[0]||'Your child';return /s$/i.test(f)?f+"'":f+"'s"}
+const bmIsTbl=()=>{try{return bmT()&&!!CME}catch(e){return false}};
+const bmErr=e=>String(e&&(e.message||e.error_description||e.code)||e||'error');
+
+/* ---------- 1) Delete athlete = archive for 30 days; the academy Owner or an Organization Admin restores ---------- */
+{const _d=delRec;delRec=function(c,id){if(c!=='athletes'||!bmIsTbl())return _d(c,id);const a=byId('athletes',id);if(!a)return;
+ if(athRO(a)){toast(`${a.name} is inactive: view only. Only the Owner or an Organization Admin can change this athlete.`);return}
+ confirmBox(`Delete (archive) ${a.name}? The athlete and their records are archived for 30 days and then deleted for good. Coaches, the athlete and parents no longer see them; only the Owner and Organization Admins see the Archived athletes list. Only the academy Owner or an Organization Admin can restore them. This delete is recorded in the audit log.`,
+  ()=>{BMT.dropAthlete(db,id);save();render();toast(`${a.name} archived for 30 days`)})}}
+/* an inactive athlete is view only for coaches; only Owner / Organization Admin pick Inactive in the form */
+{const _o=openForm;openForm=function(c,id,preset){if(c!=='athletes'||!bmIsTbl()||isAdmin(CME))return _o(c,id,preset);
+ const a=id&&byId('athletes',id);if(athRO(a)){toast(`${a.name} is inactive: view only. Only the Owner or an Organization Admin can make them active again.`);return}
+ const f=(S.athletes.fields||[]).find(x=>x.k==='status'),keep=f&&f.o;if(f)f.o=keep.filter(x=>x!=='Inactive'&&x!=='Archived');try{return _o(c,id,preset)}finally{if(f)f.o=keep}}}
+{const _a=P.athletes;P.athletes=function(){const h=_a();if(!bmIsTbl()||!isAdmin(CME))return h;
+ const btn=`<button class="btn" onclick="go('import-data')">⇪ Import</button>`;
+ return h.replace(btn,`<button class="btn" id="bmArchBtn" onclick="bmArchList()">🗄 Archived athletes</button>`+btn)}}
+async function bmArchList(){modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted">Loading…</p>`);
+ let L=[];try{L=await BMT.archived()||[]}catch(e){modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted">Could not load the archive: ${esc(bmErr(e))}</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Close</button></div>`);return}
+ const d=x=>fmtDate(String(x||'').slice(0,10));
+ modal(`<h3 style="margin-top:0">Archived athletes</h3><p class="muted" style="font-size:13px">A deleted athlete stays here for 30 days with their records, then is deleted for good. Restore brings back the athlete, their records and their team places.</p>
+ ${L.length?`<div class="tbl" style="overflow:auto"><table><tr><th>Athlete</th><th>Deleted by</th><th>Deleted on</th><th>Deleted for good on</th><th></th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.archived_by||'Unknown')}</td><td>${d(r.archived_at)}</td><td>${d(r.purge_after)}</td><td><button class="btn sm pri" onclick="bmRestore('${esc(r.id)}')">↺ Restore</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No archived athletes.</p>'}
+ <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
+ window._bmArch=L}
+function bmRestore(id){const r=(window._bmArch||[]).find(x=>x.id===id);if(!r)return;
+ confirmBox(`Restore ${r.name}? The athlete, their records and their team places come back.`,async()=>{
+  try{const ok=await BMT.restore(id);if(!ok){toast('This athlete is no longer in the archive');return}BMT.gone.delete(String(r.app_id));await cloudPull(false);render();toast(`${r.name} restored`)}
+  catch(e){toast('Restore failed: '+bmErr(e))}})}
+
+/* ---------- 2) Live Speed Track: athletes need permission; their sprints wait for a coach ---------- */
+const BM_SPD_TOOLS=['Start live sprint','Video','Record sprint','Use a video from this phone','Stopwatch','Import a file'];
+const bmSpTxt=x=>`${esc(x.drill||'Sprint')}${x.distance?' '+esc(String(dTo(+x.distance)))+' '+SU():''}${x.time?' · '+esc(String(x.time))+' s':x.topSpeed?' · '+esc(String(x.topSpeed))+' m/s':''}${x.method?' ('+esc(x.method)+')':''}`;
+function bmSpCan(me,a){return !!(a&&me&&me.role==='Athlete'&&bmIsTbl()&&BMT.hasPerm(db,a.id))}
+function bmSpMine(me,a){const P0=(db.speedPending||[]).filter(x=>x.athlete===a.id).sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+ const n=(db.speed||[]).filter(x=>x.athlete===a.id).length;
+ return `<div class="card" id="bmSpMine"><h3 style="margin-top:0">${me.role==='Parent'?esc(bmPoss(a.name))+' sprints':'My sprints'}</h3>
+ ${P0.length?P0.map(x=>`<div class="item"><span><b>${bmSpTxt(x)}</b><div class="muted" style="font-size:12px">${fmtDate(x.date)}</div></span><span class="pill ${x.status==='Rejected'?'p-bad':'p-warn'}">${x.status==='Rejected'?'Not approved':'Pending – waiting for coach'}</span></div>`).join(''):''}
+ <p class="muted" style="font-size:13px;margin-bottom:0">${n} approved sprint${n===1?'':'s'}. A sprint counts in reports, progress and rankings only after the coach approves it.</p></div>`}
+{const _s=P['speed-log'];P['speed-log']=function(){const me=authUser();
+ if(!portalUser(me))return _s()+(bmIsTbl()?bmSpStaff():'');
+ const {a}=axCur(me);if(!a)return axHead(me,'Live Speed Track','')+axNone(me);
+ if(bmSpCan(me,a)){const vc=verifyCard;let h='';verifyCard=()=>'';try{h=_s()}finally{verifyCard=vc}
+  return `<div data-ro-ok id="bmSpOpen"><div class="card" style="border:1px solid var(--line)">✅ Your coach has allowed you to record your own sprints. Every sprint you save is sent as <b>Pending</b> and counts only after your coach approves it.</div>${h}</div>`+bmSpMine(me,a)}
+ const msg=me.role==='Parent'?`Only ${esc(a.name.split(' ')[0])} can record sprints, after the coach gives permission.`:'Recording your own sprints is switched off for your account. Your coach, the academy admin or the Owner can switch it on.';
+ return axHead(me,'Live Speed Track','Time sprints with a stopwatch or video and track your bests.')+
+ `<div class="card" id="bmSpLock"><h3 style="margin-top:0">🔒 Ask your coach for permission</h3><p class="muted">${msg}</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap">${BM_SPD_TOOLS.map(t=>`<button class="btn" disabled data-ro-ok title="Ask your coach for permission">🔒 ${t}</button>`).join('')}</div></div>`+bmSpMine(me,a)}}
+// an athlete with permission saves a sprint: send it to the cloud as Pending (nothing else an athlete changes is saved)
+var BM_SENT=new Set();
+{const _sv=save;save=function(){try{const me=authUser();
+  if(portalUser(me)&&db&&db.__sc){const {a}=axCur(me);
+   if(bmSpCan(me,a)){let old=[];try{old=(Shubham.parse(localStorage.getItem(KEY)||'{}')||{}).speed||[]}catch(e){}
+    const seen=new Set(old.map(x=>x&&x.id));const fresh=(db.speed||[]).filter(x=>x&&x.athlete===a.id&&x.id&&!seen.has(x.id)&&!BM_SENT.has(x.id));
+    if(fresh.length){AX_TT=Date.now();fresh.forEach(x=>BM_SENT.add(x.id));bmSpSend(fresh.map(x=>cClone(x)))}}}}catch(e){console.error('BIOMOTOR sprint',e)}
+ return _sv.apply(this,arguments)}}
+async function bmSpSend(L){let ok=0,why='';for(const x of L){try{await BMT.submitSprint(x);ok++}catch(e){why=bmErr(e);BM_SENT.delete(x.id)}}
+ toast(ok?`Sent to your coach: ${ok} sprint${ok>1?'s':''} pending approval`:'Not sent: '+(/permission/i.test(why)?'Ask your coach for permission':why));
+ try{await cloudPull(false)}catch(e){}render()}
+// staff: sprints waiting for approval, and who may record their own sprints
+function bmSpCanSet(aid){if(!CME)return false;if(isAdmin(CME))return true;
+ return (db.coachAsg||[]).some(c=>c.coach===CME.id&&c.athlete===aid&&c.status==='Active')}
+function bmSpStaff(){const P0=(db.speedPending||[]).filter(x=>x.status==='Pending'&&byId('athletes',x.athlete)).sort((x,y)=>String(x.date||'').localeCompare(String(y.date||'')));
+ const ath=db.athletes.filter(a=>a.status!=='Inactive'&&bmSpCanSet(a.id)).sort((x,y)=>x.name.localeCompare(y.name));
+ const OLD=bmSpOld();
+ return `<div class="card" id="bmSpPend"><h3 style="margin-top:0">Athlete sprints waiting for approval</h3>
+ ${P0.length?P0.map(x=>`<div class="item"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${bmSpTxt(x)}</span></span><span class="row"><button class="btn sm pri" onclick="bmSpReview('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="bmSpReview('${esc(x.id)}',0)">Reject</button></span></div>`).join(''):''}
+ ${OLD.map(x=>`<div class="item bmSpOld"><span><b>${esc(nameOf(byId('athletes',x.athlete)))}</b> <span class="pill p-warn" style="font-size:11px">Older submission</span> <span class="muted" style="font-size:13px">${fmtDate(x.date)} · ${x.kind==='jump'?`CMJ ${esc(String(x.height))} cm`:`${esc(x.drill||'Sprint')}${x.distance?' '+esc(String(dTo(+x.distance)))+' '+SU():''} · ${esc(String(x.time))} s${x.method?' ('+esc(x.method)+')':''}`}${x.note?' · '+esc(x.note):''}</span></span><span class="row"><button class="btn sm pri" onclick="athSubVerify('${esc(x.id)}',1)">✓ Approve</button><button class="btn sm ghost danger" onclick="athSubVerify('${esc(x.id)}',0)">Reject</button></span></div>`).join('')}
+ ${!P0.length&&!OLD.length?'<p class="muted" style="margin:0">Nothing waiting.</p>':''}
+ <p class="muted" style="font-size:12px;margin-bottom:0">An athlete's sprint counts in reports, progress and rankings only after it is approved. Every approval is recorded in the audit log.</p></div>
+ <div class="card" id="bmSpPerm"><h3 style="margin-top:0">Who may record their own sprints</h3><p class="muted" style="font-size:13px">Off by default. ${isAdmin(CME)?'You can switch it for every athlete.':'You can switch it for the athletes assigned to you.'} Every change is recorded in the audit log.</p>
+ ${ath.length?ath.map(a=>{const on=BMT.hasPerm(db,a.id);return `<div class="item"><span><b>${esc(a.name)}</b></span><button class="btn sm ${on?'pri':''}" onclick="bmSpPerm('${esc(a.id)}',${on?0:1})">${on?'On – switch off':'Off – switch on'}</button></div>`}).join(''):'<p class="muted" style="margin:0">No athletes you can change.</p>'}</div>`}
+// older athlete submissions from the old "To verify" card (before 43_move_old_submissions.sql moves the sprints)
+function bmSpOld(){return (db.submissions||[]).filter(x=>x&&x.status==='Pending'&&byId('athletes',x.athlete)).sort((x,y)=>String(x.date||'').localeCompare(String(y.date||'')))}
+// table mode: the old academy-wide "To verify" card (and its "Let athletes record and submit" box) is replaced by the
+// per-athlete permission and the "waiting for approval" list above
+{const _vc=verifyCard;verifyCard=function(){return bmIsTbl()?'':_vc.apply(this,arguments)}}
+// an athlete or parent without permission: no live sprint card, and its buttons do nothing even if called
+function bmSpLocked(){let me=null;try{me=authUser()}catch(e){}if(!portalUser(me))return false;const {a}=axCur(me);return !bmSpCan(me,a)}
+{const _mi=mlInject;mlInject=function(p){if(p==='speed-log'&&bmSpLocked()){const c=document.getElementById('mlSpCard');if(c)c.remove();return}return _mi.apply(this,arguments)}}
+{const _mo=mlOpen;mlOpen=function(mode){if(mode==='sprint'&&bmSpLocked()){toast('Ask your coach for permission');return}return _mo.apply(this,arguments)}}
+{const _bc=btCheck;btCheck=function(){if(cur()==='speed-log'&&bmSpLocked()){toast('Ask your coach for permission');return}return _bc.apply(this,arguments)}}
+function bmSpReview(id,ok){const i=(db.speedPending||[]).findIndex(x=>x.id===id);if(i<0)return;const x=db.speedPending[i];
+ if(ok){db.speedPending.splice(i,1);db.speed.push(Object.assign({},x,{status:'Approved'}))}else x.status='Rejected';
+ save();render();toast(ok?'Approved – the sprint now counts':'Rejected')}
+async function bmSpPerm(aid,on){const a=byId('athletes',aid);try{await BMT.setPerm(aid,!!on);await cloudPull(false);render();toast(`${a?a.name:'Athlete'}: recording own sprints switched ${on?'on':'off'}`)}
+ catch(e){toast('Not changed: '+bmErr(e))}}
+
+/* ---------- 3) Team rankings privacy ---------- */
+// old (live) sync: on the athlete / parent pages, a team-mate's name shows only if they are 18+ (or a parent allowed it)
+function bmRankNm(id,meId){const a=byId('athletes',id)||{};let me=null;try{me=authUser()}catch(e){}
+ if(!(me&&portalUser(me))||id===meId)return a.name||'—';return BMT.nameShown(db,a)?(a.name||'—'):'Team-mate'}
+var RKS={aid:'',at:0,data:null,err:'',busy:false};
+function bmRankLoad(aid){RKS.aid=aid;RKS.at=Date.now();RKS.busy=true;RKS.err='';
+ BMT.rankings(aid).then(d=>{RKS.data=d;RKS.busy=false;if(cur()==='my-team')render()}).catch(e=>{RKS.data=null;RKS.busy=false;RKS.err='Rankings could not be loaded: '+bmErr(e);if(cur()==='my-team')render()})}
+function bmRankPrivacy(me,a){const adult=BMT.isAdult(a.dob),shown=BMT.nameShown(db,a),first=esc(a.name.split(' ')[0]);
+ let body='';
+ if(me.role==='Athlete'&&adult)body=`<p class="muted" style="margin:0 0 8px">You are 18 or older, so you decide whether team-mates see your name next to your rank.</p><button class="btn ${shown?'pri':''}" onclick="bmRankName('${esc(a.id)}',${shown?0:1})">Show my name in rankings: ${shown?'On':'Off'}</button>`;
+ else if(me.role==='Athlete')body=`<p class="muted" style="margin:0">You are under 18, so team-mates see only your rank and result, not your name${shown?'. Your parent has allowed your name to be shown.':'. A parent can allow your name to be shown.'}</p>`;
+ else if(adult)body=`<p class="muted" style="margin:0">${first} is 18 or older and decides whether team-mates see their name.</p>`;
+ else body=`<p class="muted" style="margin:0 0 8px">${first} is under 18, so team-mates see only ${esc(bmPoss(a.name))} rank and result, not the name, unless you allow it.</p><button class="btn ${shown?'pri':''}" onclick="bmRankName('${esc(a.id)}',${shown?0:1})">Show ${esc(bmPoss(a.name))} name in rankings: ${shown?'On':'Off'}</button>`;
+ return `<div class="card" data-ro-ok id="bmRankPriv"><h3 style="margin-top:0">Name in team rankings</h3>${body}</div>`}
+async function bmRankName(aid,show){try{await BMT.setRankName(aid,!!show);await cloudPull(false);RKS.at=0;render();toast(show?'Name shown in team rankings':'Name hidden in team rankings')}catch(e){toast('Not changed: '+bmErr(e))}}
+function bmRankTeam(t){const tests=(t.tests||[]).filter(x=>(x.rows||[]).length>=2);
+ if(!tests.length)return `<div class="card"><h3 style="margin-top:0">${esc(t.team_name||'Team')}</h3><p class="muted">${t.members||0} members · no shared test results yet to compare.</p></div>`;
+ const sc={},nm={};let meK='';
+ tests.forEach(x=>{const n=x.rows.length;x.rows.forEach(r=>{(sc[r.k]=sc[r.k]||[]).push(n>1?(1-(r.rank-1)/(n-1))*100:100);if(r.name)nm[r.k]=r.name;if(r.me)meK=r.k})});
+ const ov=Object.entries(sc).map(([k,v])=>({k,s:v.reduce((a,b)=>a+b,0)/v.length,n:v.length})).sort((x,y)=>y.s-x.s);ov.forEach((x,i)=>x.rank=i+1);
+ const who=k=>k===meK?`${esc(nm[k]||'You')} <span class="pill p-blue">You</span>`:nm[k]?esc(nm[k]):'<span class="muted">Team-mate</span>';
+ const mine=ov.find(x=>x.k===meK);const f=v=>String(+(+v).toFixed(2));
+ return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">${esc(t.team_name||'Team')}</h3><div class="muted">${esc(t.sport||'Team')} · ${t.members||0} members · ${tests.length} tests compared</div></div>${mine?`<div class="ac-rank">#${mine.rank}<span>of ${ov.length}</span></div>`:''}</div>
+ <h4 style="margin:14px 0 6px">Overall fitness ranking</h4><div class="tbl" style="overflow:auto"><table><tr><th>Rank</th><th>Athlete</th><th>Fitness score</th><th>Tests</th></tr>${ov.map(x=>`<tr class="${x.k===meK?'ac-me':''}"><td><b>${x.rank<=3?['🥇','🥈','🥉'][x.rank-1]:'#'+x.rank}</b></td><td>${who(x.k)}</td><td><div class="ac-bar"><i style="width:${Math.max(3,x.s)}%"></i></div>${Math.round(x.s)}/100</td><td>${x.n}</td></tr>`).join('')}</table></div>
+ <p class="muted" style="font-size:12px">Fitness score = average team position across all shared tests (100 = best in the team on every test). Latest result of each test is used. Names of team-mates under 18 are hidden unless a parent allows them.</p>
+ <h4 style="margin:14px 0 6px">Test by test</h4>${tests.map(x=>{const me=x.rows.find(r=>r.me);const u=x.unit&&x.unit!=='ratio'?' '+x.unit:'';
+  return `<details class="ac-met"><summary><b>${esc(x.name||'Test')}</b> <span class="muted">${me?`· your rank <b>#${me.rank}</b> of ${x.rows.length} · ${f(me.value)}${esc(u)}`:`· ${x.rows.length} athletes`} · team best ${f(x.rows[0].value)}${esc(u)}</span></summary>
+  <div class="tbl" style="overflow:auto;margin-top:6px"><table><tr><th>Rank</th><th>Athlete</th><th>Result</th><th>Date</th></tr>${x.rows.map(r=>`<tr class="${r.me?'ac-me':''}"><td>#${r.rank}</td><td>${who(r.k)}</td><td><b>${f(r.value)}</b>${esc(u)}</td><td>${fmtDate(String(r.date||'').slice(0,10))}</td></tr>`).join('')}</table></div></details>`}).join('')}</div>`}
+{const _mt2=P['my-team'];P['my-team']=function(){const me=authUser();if(!bmIsTbl()||!portalUser(me))return _mt2();
+ const {a}=axCur(me);if(!a)return axHead(me,'Team Rankings','')+axNone(me);
+ if(!RKS.busy&&(RKS.aid!==a.id||Date.now()-RKS.at>60000))bmRankLoad(a.id);
+ const h=axHead(me,'Team Rankings','Fitness ranking and test-by-test comparison with your team-mates.')+bmRankPrivacy(me,a);
+ const D=RKS.aid===a.id?RKS.data:null;
+ if(!D)return h+`<div class="card"><p class="muted" style="margin:0">${RKS.err?esc(RKS.err):'Loading rankings…'}</p></div>`;
+ if(D.enabled===false)return h+`<div class="card" id="bmRankOff"><h3 style="margin-top:0">Team rankings are switched off</h3><p class="muted" style="margin:0">Your academy has switched team rankings off for now.</p></div>`;
+ const T=D.teams||[];return h+(T.length?T.map(bmRankTeam).join(''):`<div class="card"><p class="muted" style="margin:0">${esc(a.name)} is not in a team yet. The coach adds athletes to teams in Athletes → Teams.</p></div>`)}}
+// academy switch (Owner, Organization Admin, Head Coach, Coach) on the Teams page
+function bmRankAcademyCard(){if(!bmIsTbl()||!CME||!['Owner','Organization Admin','Head Coach','Coach'].includes(CME.role))return '';const on=BMT.rankingsOn(db);
+ return `<div class="card" id="bmRankAcad"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">Team rankings for athletes and parents</h3><div class="muted" style="font-size:13px">${on?'On: athletes see their place in each team. Names of team-mates under 18 stay hidden unless a parent allows them.':'Off: athletes and parents do not see team rankings.'}</div></div><button class="btn ${on?'':'pri'}" onclick="bmRankAcademy(${on?0:1})">${on?'Switch rankings off':'Switch rankings on'}</button></div></div>`}
+async function bmRankAcademy(on){try{await BMT.setAcademyRankings(!!on);await cloudPull(false);render();toast(`Team rankings switched ${on?'on':'off'} for the academy`)}catch(e){toast('Not changed: '+bmErr(e))}}
+{const _t=P.teams;P.teams=function(){const h=_t();const c=bmRankAcademyCard();if(!c)return h;const k='</div></div></div>',i=h.indexOf(k,Math.max(0,h.indexOf('class="pagehead"')));
+ return i<0?h+c:h.slice(0,i+k.length)+c+h.slice(i+k.length)}}
+
+/* =====================================================================
+   DEC 12, part 2 (test project, table mode, needs 18_share_reports_programs.sql):
+   "Share with athlete" for Sports Specific Test and Fitness Consultation reports.
+   Off by default. Owner / Organization Admin / the athlete's coach switch it per report.
+   The athlete and parent then read a view-only copy without coach notes, test notes or medical notes.
+   ===================================================================== */
+var BM_SHARE={sportTests:{label:'Sports Specific Test',page:'sports-tests'},fitConsults:{label:'Fitness Consultation',page:'fitness-consultation'}};
+function bmShareName(kind,r){return kind==='fitConsults'?String(r&&r.demo&&r.demo.name||''):String(r&&r.name||'')}
+function bmShareAth(kind,r){if(!r)return null;if(r.athlete){return byId('athletes',r.athlete)||null}
+ const n=axNm(bmShareName(kind,r));if(!n)return null;const M=db.athletes.filter(a=>axNm(a.name)===n);return M.length===1?M[0]:null}
+// who sees the switch: Owner / Organization Admin, or the coach the report's athlete is assigned to (the server checks the same).
+// Table mode on the test project only; everyone else (other staff, athletes, parents) sees nothing.
+function bmShareCan(kind,r){if(!r||!BM_SHARE[kind]||typeof bmIsTbl!=='function'||!bmIsTbl()||!CME)return null;const a=bmShareAth(kind,r);
+ if(a)return bmSpCanSet(a.id)?{a,why:BMT.shareReady()?'':'Run 18_share_reports_programs.sql on the test project first'}:null;
+ return isAdmin(CME)?{a:null,why:'Pick the athlete in this report first, then it can be shared'}:null}
+function bmShareTgl(kind,r){let c=null;try{c=bmShareCan(kind,r)}catch(e){c=null}if(!c)return '';const on=!c.why&&BMT.isShared(db,kind,r.id);const id=esc(r.id);
+ const tip=c.why||(on?`Shared with ${c.a.name} (view only). Switch off to hide it.`:`Off: only staff can see this report. Switch on to let ${c.a.name} and their parent read it (view only, without coach or medical notes).`);
+ return ` <label class="bm-sw${on?' on':''}${c.why?' dis':''}" data-share-for="${id}" title="${esc(tip)}" onclick="event.stopPropagation()"><input type="checkbox" role="switch" aria-checked="${on}" data-share="${id}"${on?' checked':''}${c.why?' disabled':''} onchange="bmShare('${kind}','${id}',this.checked?1:0,this)"><span class="bm-sw-k"></span><span>Share with athlete: ${on?'On':'Off'}</span></label>`}
+(function(){try{if(document.getElementById('bmSwCss'))return;const st=document.createElement('style');st.id='bmSwCss';
+ st.textContent='.bm-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;vertical-align:middle;margin-left:6px;white-space:nowrap;user-select:none;position:relative}.bm-sw input{position:absolute;opacity:0;width:1px;height:1px}.bm-sw-k{width:30px;height:17px;border-radius:9px;background:var(--line,#ccc);position:relative;transition:background .15s;flex:none}.bm-sw-k:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}.bm-sw.on .bm-sw-k{background:var(--accent,#c8102e)}.bm-sw.on .bm-sw-k:after{left:15px}.bm-sw.dis{opacity:.55;cursor:not-allowed}.bm-sw input:focus-visible+.bm-sw-k{outline:2px solid var(--accent,#c8102e);outline-offset:2px}';
+ document.head.appendChild(st)}catch(e){}})();
+/* Dec 12 part 6: the switch changes only on a press. One press = one call = one audit line.
+   While a change is on its way, every switch of that report is locked.
+   Dec 12 part 7 (v184): a press is never decided by this device's copy of the data. That copy can be a moment old
+   (a sync that was waiting while the switch had focus), so v183 could skip a real press and show On while the server
+   stayed Off. Now every press goes to the server with the value the switch shows; the server decides whether
+   anything changes and writes the audit line in the same step. The switch then shows the server's answer. */
+const BM_SHARE_BUSY=new Set();
+function bmShareLock(rid,on){try{document.querySelectorAll('input[data-share]').forEach(x=>{if(x.getAttribute('data-share')===String(rid))x.disabled=!!on})}catch(e){}}
+const BM_TAB=(()=>{try{return Math.random().toString(36).slice(2,7)}catch(e){return 'tab'}})();let BM_SHARE_N=0;
+async function bmShare(kind,rid,on,el){const k=kind+'|'+rid;const want=on===1||on===true;
+ if(BM_SHARE_BUSY.has(k)){if(el)el.checked=!want;toast('Wait a moment: the last change of this switch is still being saved');return}
+ const r=byId(kind,rid);const a=bmShareAth(kind,r);if(!r||!a){if(el)el.checked=!want;toast('Pick the athlete in the report first');return}
+ BM_SHARE_BUSY.add(k);bmShareLock(rid,true);CPEND=null;
+ const req=`p-${BM_TAB}-${++BM_SHARE_N}-${Date.now().toString(36)}`;const src=`press tab ${BM_TAB} ${String(BM_APP_VER).replace(/^biomotor-/,'').replace(/-\d{4}-\d{2}-\d{2}$/,'')}`;
+ try{const res=await BMT.setShare(kind,rid,want,r.athlete?null:a.id,req,src);const now=(res===true||res===false)?res:want;
+  BMT.markShared(db,kind,rid,now,a.id);CPEND=null;
+  try{await cloudPull(false)}catch(e){}
+  if(CSYNC.state!=='Synced')BMT.markShared(db,kind,rid,now,a.id);   // the read back failed: show what the server answered
+  CPEND=null;BM_SHARE_BUSY.delete(k);render();
+  toast(now!==want?'Not changed: the server kept it '+(now?'On':'Off'):(want?`Shared with ${a.name} (view only)`:`No longer shared with ${a.name}`))}
+ catch(e){BM_SHARE_BUSY.delete(k);if(el)el.checked=!want;bmShareLock(rid,false);toast('Not changed: '+bmErr(e))}}

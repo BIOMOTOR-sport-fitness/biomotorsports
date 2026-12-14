@@ -1,0 +1,5 @@
+# keys, live data and reports stay on your computer
+.env
+*.shubham
+*.csv
+*-report-*.json
