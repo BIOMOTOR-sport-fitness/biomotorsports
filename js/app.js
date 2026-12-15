@@ -6511,17 +6511,21 @@ function cloudLib(){return globalThis.supabase&&globalThis.supabase.createClient
 var OFF={on:false,since:0,dirty:false,t:null};
 const bmNetErr=e=>/fetch|network|offline|Load failed|Supabase library|internet|timed? ?out|ERR_|NetworkError/i.test(String(e&&(e.message||e.name)||e||''));
 function bmOffStart(){let c=null;try{c=JSON.parse(localStorage.getItem('bm_cme_off')||'null')}catch(e){}let ses=null;try{ses=localStorage.getItem('bm_sb_auth')}catch(e){}
- if(!c||!c.me||!ses)return false;CME=c.me;OFF.on=true;OFF.since=Date.now();OFF.dirty=false;load();CSYNC={state:'Offline – saved on this device',at:Date.now(),err:''};
- clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000);setTimeout(()=>toast('📴 Offline mode – your work is saved on this device and uploads when the internet is back'),800);return true}
+ if(!c||!c.me||!ses)return false;
+ // v205: only the login this device is signed in with (never another person's saved identity)
+ let su='';try{const o=JSON.parse(ses);su=String((o&&o.user&&o.user.id)||(o&&o.currentSession&&o.currentSession.user&&o.currentSession.user.id)||'')}catch(e){}
+ const cu=String(c.uid||(c.me&&(c.me.id||c.me.user))||'');if(su&&cu&&su!==cu)return false;
+ CME=c.me;OFF.on=true;OFF.since=Date.now();OFF.dirty=false;load();bmDownSet();
+ clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000);return true}
 // records created while offline (any top-level list, items with a newer "at" time) are kept when the cloud copy arrives
 function bmOffMerge(local){let n=0;const since=new Date(OFF.since-60000).toISOString();Object.keys(local||{}).forEach(k=>{const L=local[k];if(!Array.isArray(L))return;if(!Array.isArray(db[k]))db[k]=[];
  const ids=new Set(db[k].map(x=>x&&x.id));L.forEach(x=>{if(x&&typeof x==='object'&&x.id&&!ids.has(x.id)&&String(x.at||x.createdAt||x.created||'')>=since){db[k].push(x);n++}})});
  try{const lp=(local.meta||{}).dvPair;if(lp){db.meta=db.meta||{};db.meta.dvPair=Object.assign({},db.meta.dvPair||{},lp)}}catch(e){}return n}
 async function bmOffBack(){if(!OFF.on||OFF.busy||bmGuard())return;OFF.busy=true;const local=Shubham.parse(Shubham.stringify(db));
  try{await cloudLib();if(!SB)SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
-  const keep=CME;CME=null;OFF.on=false;await cloudMe();if(!CME){CME=keep;OFF.on=true;OFF.busy=false;return}
+  const keep=CME;CME=null;OFF.on=false;await cloudMe();if(!CME||CSYNC.state==='Offline'){CME=keep;OFF.on=true;bmDownSet();OFF.busy=false;return}
   const n=bmOffMerge(local);if(n){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}await cloudPush(true)}
-  clearInterval(OFF.t);await bmOutboxFlush();toast('🌐 Back online'+(n?` – ${n} offline record(s) saved to the cloud`:''));render()}
+  clearInterval(OFF.t);await bmOutboxFlush();bmDownClear(true);toast('🌐 Back online'+(n?` – ${n} offline record(s) saved to the cloud`:''));render()}
  catch(e){OFF.on=true;if(!CME)CME=(JSON.parse(localStorage.getItem('bm_cme_off')||'{}').me)||null}
  OFF.busy=false}
 // athlete logs (meal_logs rows) made without internet wait here
@@ -6535,25 +6539,74 @@ async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const
  try{localStorage.setItem('bm_outbox',JSON.stringify(left))}catch(e){}if(L.length>left.length)toast(`☁ ${L.length-left.length} saved log(s) uploaded`)}
 const bmIsOff=()=>OFF.on||navigator.onLine===false;
 window.addEventListener('online',()=>{setTimeout(()=>{if(OFF.on)bmOffBack();else bmOutboxFlush()},1500)});
-window.addEventListener('offline',()=>{if(CLOUD&&CME&&!OFF.on){OFF.on=true;OFF.since=Date.now();CSYNC={state:'Offline – saved on this device',at:Date.now(),err:''};toast('📴 Internet lost – working offline, data is saved on this device');clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}});
+window.addEventListener('offline',()=>{if(CLOUD&&CME&&!OFF.on){OFF.on=true;OFF.since=Date.now();bmDownSet('net');clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}});
+/* v205: the cloud (Supabase) can be down while the internet works (maintenance or an outage). The app must not fall back to the
+   sign-in screen or show raw errors then: a device that was signed in opens from its saved copy (offline mode above), and a
+   banner says what is going on. BMDOWN.why: 'net' = this device has no internet, 'cloud' = the internet works, the cloud does not.
+   While the cloud is down, unsaved changes of a page that is open are retried by themselves (30 s, 1 min, then every 2 min). */
+var BMDOWN={on:false,why:'',since:0,t:null,n:0};
+const BM_DOWN_RE=/Service Unavailable|Bad Gateway|Gateway Time-?out|HTTP 5\d\d|upstream connect|temporarily unavailable|maintenance/i;
+const bmCloudDown=e=>{if(!e)return false;if(bmNetErr(e))return true;if(typeof e!=='object')return BM_DOWN_RE.test(String(e));
+ const st=+(e.status||0);return String(e.name||'')==='AuthRetryableFetchError'||(st>=500&&st<600)||/^PGRST00[0-3]$/.test(String(e.code||''))||BM_DOWN_RE.test(String(e.message||''))};
+const bmFetchOk=()=>typeof fetch==='function';
+async function bmPing(url,opts){const ac=typeof AbortController==='function'?new AbortController():null;const t=setTimeout(()=>{try{ac&&ac.abort()}catch(e){}},5000);
+ try{const r=await fetch(url,Object.assign({cache:'no-store'},opts||{},ac?{signal:ac.signal}:{}));return r}catch(e){return null}finally{clearTimeout(t)}}
+// is the cloud answering? (its sign-in service health check, 5 s at most). A 5xx or no answer = down.
+async function bmCloudPing(){if(!bmFetchOk()||!CLOUD_CFG.url)return true;const r=await bmPing(CLOUD_CFG.url+'/auth/v1/health',{headers:{apikey:CLOUD_CFG.key}});return !!r&&r.status<500}
+// is our own site answering? Tells "no internet" from "cloud down" when the browser still says it is online.
+async function bmSitePing(){if(!bmFetchOk()||!/^https?:$/.test(location.protocol))return true;const r=await bmPing('manifest.webmanifest?ping='+Date.now());return !!r}
+const BM_DOWN_TXT={cloud:'<b>The BIOMOTOR cloud is under maintenance.</b> You can open and read your saved data. Please wait with new entries and changes until it is back. This message goes away by itself.',
+ net:'<b>No internet connection.</b> You can open and read the data saved on this device. Please wait with new entries and changes until you are back online.'};
+const C_DOWNMSG='<b>Sign-in is paused while the BIOMOTOR cloud is under maintenance.</b> Please try again in a little while. Your data is safe.';
+function bmDownBar(){if(typeof document==='undefined'||!document.body)return;let el=document.getElementById('bmDownBar');
+ if(!BMDOWN.on){if(el)el.remove();return}
+ if(!el){el=document.createElement('div');el.id='bmDownBar';el.setAttribute('role','status');document.body.insertBefore(el,document.body.firstChild)}
+ el.style.cssText='padding:9px 16px;font-size:13px;line-height:1.45;text-align:center;color:var(--text);background:color-mix(in srgb,var(--warn) 24%,var(--bg2,#fff));border-bottom:1px solid var(--line)';
+ el.innerHTML=(BMDOWN.why==='net'?'📴 ':'🛠 ')+BM_DOWN_TXT[BMDOWN.why==='net'?'net':'cloud']}
+function bmDownState(){CSYNC={state:BMDOWN.why==='net'?'Offline – no internet':'Cloud maintenance – waiting',at:Date.now(),err:''};
+ try{const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}catch(e){}}
+// the cloud (or the internet) is not answering: banner on, and decide which of the two it is
+function bmDownSet(why){const was=BMDOWN.on;BMDOWN.on=true;if(!was)BMDOWN.since=Date.now();BMDOWN.why=why||(navigator.onLine===false?'net':'cloud');bmDownState();bmDownBar();
+ if(!why&&BMDOWN.why==='cloud')bmSitePing().then(ok=>{if(!ok&&BMDOWN.on){BMDOWN.why='net';bmDownState();bmDownBar()}},()=>{})}
+// a page that is open with unsaved changes tries again by itself
+function bmDownRetry(){clearTimeout(BMDOWN.t);const d=[30000,60000][BMDOWN.n]||120000;BMDOWN.n++;
+ BMDOWN.t=setTimeout(()=>{if(OFF.on||!CDIRTY||!SB||!CME)return;cloudPush(false)},d)}
+// the cloud answered again
+function bmDownClear(quiet){clearTimeout(BMDOWN.t);BMDOWN.n=0;if(!BMDOWN.on)return;BMDOWN.on=false;BMDOWN.why='';bmDownBar();
+ if(!OFF.on&&/maintenance|Offline – no internet/.test(CSYNC.state||''))CSYNC={state:'Synced',at:Date.now(),err:''};
+ if(!quiet)toast('☁ The cloud is back'+(CDIRTY?' – saving your changes':''));if(CDIRTY&&!OFF.on&&SB&&CME&&!cloudPush._run)setTimeout(()=>cloudPush(false),300)}
+// signed in, but the first data read failed because the cloud is down: work from the saved copy until it is back
+function bmOffFromPull(){OFF.on=true;OFF.since=Date.now();OFF.dirty=false;CDIRTY=false;load();bmDownSet();clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}
+// a failed cloud call: true when it was the cloud or the internet (then banner + retry), false for any other error
+function bmDownErr(e){if(!bmCloudDown(e))return false;bmDownSet();if(CDIRTY)bmDownRetry();return true}
+/* supabase-js keeps only the text of an answer that is not JSON (a 503 page from the cloud's gateway, say), with no code.
+   A real answer from the database always has a code. So for an error with no code, ask the cloud's health check before
+   showing the error: if the cloud does not answer, it is a downtime, not a problem with the data. */
+const bmRawErr=e=>!!e&&typeof e==='object'&&!(e instanceof Error)&&!e.code&&!e.status;
+async function bmDownMaybe(e){if(bmDownErr(e))return true;if(!bmRawErr(e)||navigator.onLine===false)return false;
+ if(await bmCloudPing())return false;bmDownSet();if(CDIRTY)bmDownRetry();return true}
 /* v204: a password reset link (#access_token=…&type=recovery) signs the person in, so the "Set a new password" form must win
    over the dashboard until they save a new password or cancel. The address is read before the Supabase client clears it,
    so the form does not depend only on the PASSWORD_RECOVERY event. A used or expired link (#error=…) gets a clear message. */
 function cRecLink(){const a=String(location.hash||'').replace(/^#/,'')+'&'+String(location.search||'').replace(/^\?/,'');
  return {rec:/(^|&)type=recovery(&|$)/.test(a),bad:/(^|&)error_code=otp_expired(&|$)/.test(a)||/(^|&)type=recovery(&|$)/.test(a)&&/(^|&)error=/.test(a)||/(^|&)error=access_denied(&|$)/.test(a)}}
 const C_BADLINK='<span style="color:var(--bad)"><b>This link does not work any more.</b> It was already used or it has expired. Tap <b>Forgot password?</b> below to get a new one.</span>';
-async function cloudInit(){if(bmGuard())return;
+async function cloudInit(){if(bmGuard())return;let ie=null;
  const RL=cRecLink();if(RL.rec&&!RL.bad){CREC=true;AU={view:'newpw',msg:'',inv:''}}else if(RL.bad){AU={view:'login',msg:C_BADLINK,inv:''}}
  try{await cloudLib();SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
   SB.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){CREC=true;AU={view:'newpw',msg:'',inv:''};render()}});
-  const {data}=await SB.auth.getSession();
+  const {data,error:se}=await SB.auth.getSession();if(se&&bmCloudDown(se))ie=se;   // v205: a sign-in check the cloud could not answer
   if(CREC&&!(data&&data.session)){CREC=false;AU={view:'login',msg:C_BADLINK,inv:''}}
   if(data&&data.session)await cloudMe();
- }catch(e){CSYNC.err=String(e.message||e)}
- if(!CME&&(!navigator.onLine||bmNetErr(CSYNC.err)))bmOffStart();
+  if(CME&&CSYNC.state==='Offline'&&(bmCloudDown(CSYNC.err)||!(await bmCloudPing())))bmOffFromPull();
+ }catch(e){CSYNC.err=String(e.message||e);ie=e}
+ // v205: no internet, or the cloud is down (maintenance): open the saved copy on a device that was signed in, otherwise say so on the sign-in screen
+ let down=!CME&&(!navigator.onLine||bmCloudDown(ie)||bmNetErr(CSYNC.err));
+ if(!CME&&!down&&ie&&!CREC&&!(await bmCloudPing()))down=true;   // an error we do not know: ask the cloud itself
+ if(down&&!bmOffStart()){bmDownSet();if(AU.view==='login'&&!AU.msg)AU.msg=C_DOWNMSG}
  CREADY=true;applyBrand();render()}
 const cRow=r=>({id:r.id,name:r.name||r.email,email:r.email,phone:r.phone||'',role:r.role,status:r.status,owner:!!r.owner,created:String(r.created_at||'').slice(0,10),lastLogin:r.last_login||''});
-async function cloudMe(){if(bmT())return BMT.me();const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmNetErr(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
+async function cloudMe(){if(bmT())return BMT.me();const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmCloudDown(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
  let {data:p,error}=await SB.from('profiles').select('*').eq('id',u.user.id).maybeSingle();if(error)throw error;
  if(!p){CME=null;CSYNC.err='Your profile row is missing — run supabase/setup.sql again.';return}
  let tok='';try{tok=localStorage.getItem('bm_inv')||''}catch(e){}
@@ -6617,12 +6670,12 @@ function cApplyRemote(remote,ts){if(bmT())return BMT.apply(remote,ts);if(!remote
 async function cloudPull(rerender){if(bmT())return BMT.pull(rerender);if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
-  if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
+  if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb();if(!OFF.on)bmDownClear(true)}
   else if(CME.owner){cPulling=false;await cloudPush(true);return}
   else{const fb=await cloudPullRaw();CDIAG=fb.diag;
    if(fb.data){bmSafeIds(fb.data);db=Object.assign(seed(),fb.data);cSetBase(fb.data,null);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
    else CSYNC={state:'Waiting for owner data',at:Date.now(),err:''}}
- }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline'}
+ }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline';if(bmCloudDown(e)){BMDOWN.on=true;BMDOWN.why=navigator.onLine===false?'net':'cloud';bmDownBar()}}
  cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
 function cloudQueue(){CDIRTY=true;if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
 async function cloudPush(force){if(bmT())return BMT.push(force);if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
@@ -6637,15 +6690,16 @@ async function cloudPush(force){if(bmT())return BMT.push(force);if(!SB||!CME||CM
    if(!head)res=await SB.from('org_data').upsert(row).select('updated_at');
    else res=await SB.from('org_data').update({data:db,updated_at:now,updated_by:CME.id}).eq('id','main').eq('updated_at',head.updated_at).select('updated_at');
    if(res.error)throw res.error;if(!res.data||!res.data.length)continue;
-   cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};break}}
- catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(force!==false)toast('Cloud save failed — '+CSYNC.err)}
+   cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};bmDownClear(true);break}}
+ catch(e){if(bmDownErr(e)){if(force!==false)toast(C_NOTYET)}else{CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(!bmRawErr(e)){if(force!==false)toast('Cloud save failed — '+CSYNC.err)}else bmDownMaybe(e).then(d=>{if(force!==false)toast(d?C_NOTYET:'Cloud save failed — '+CSYNC.err)})}}
  cloudPush._run=false;if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}
 /* Safety net for live updates: big records can arrive without their data, and phones/tablets drop the live connection
    when the screen sleeps. So every 20 s (only while the app is on screen) and whenever the app comes back to the front,
    ask the cloud for its last-saved time (a tiny request) and load the data only if it changed. */
 async function cCheckRemote(){if(bmT())return BMT.check();if(!SB||!CME||CME.status!=='Active'||cloudPush._run||cCheckRemote._run||(typeof OFF!=='undefined'&&OFF.on))return;cCheckRemote._run=true;
- try{const {data:h}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();
+ try{const {data:h,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();
+  if(he){bmDownMaybe(he);return}bmDownClear();
   if(h&&h.updated_at&&h.updated_at!==CBASE.ts&&(!CBASE.ts||cTs(h.updated_at)>cTs(CBASE.ts))){const {data:r}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();
    let d=r&&r.data;if(typeof d==='string')d=Shubham.parse(d);
    if(d){if(cBusy()||cloudPush._run)CPEND={data:d,ts:r.updated_at};else{CPEND=null;cApplyRemote(d,r.updated_at);toast('Updated by another device')}}}}
@@ -6673,8 +6727,11 @@ function renderCloudAuth(){closeModal();document.body.classList.add('tvmode');co
  else h=`<h2 style="margin:16px 0 4px">Sign in</h2><p class="muted" style="margin:0">Use your account to open the platform.</p>${cGoogleOk()?`<button class="btn" style="width:100%;margin-top:14px;padding:11px;display:flex;justify-content:center;align-items:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600" onclick="cAuthGoogle()"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.6 28.6A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><div class="muted" style="text-align:center;font-size:12px;margin-top:10px">or use email</div>`:''}<form onsubmit="event.preventDefault();cAuthLogin()">${af('alI','Email','email','','autocomplete="username"')}${af('alW','Password','password','','autocomplete="current-password"')}<button class="btn pri" style="width:100%;margin-top:16px;padding:12px">Sign in</button></form>
  <div class="row" style="justify-content:space-between;margin-top:14px;font-size:14px"><a href="javascript:void 0" style="color:var(--accent)" onclick="AU.view='signup';AU.msg='';renderAuth()">Create account</a><a href="javascript:void 0" style="color:var(--muted)" onclick="AU.view='forgot';AU.msg='';renderAuth()">Forgot password?</a></div>`;
  v.innerHTML=authShell(h)}
-const cErr=e=>{const m=String(e&&e.message||e||'');return /Invalid login/i.test(m)?'Wrong email or password':/Email not confirmed/i.test(m)?'Please confirm your email first — open the link we sent you':/already registered/i.test(m)?'This email already has an account — sign in instead':/rate limit/i.test(m)?'Too many attempts — wait a minute and try again':m}
-function cLoginHelp(err,e){const m=String(err&&err.message||err||'');
+const C_NOTYET='Not saved yet – the cloud is not answering. Keep this page open: it tries again by itself.';
+const cErr=e=>{const m=String(e&&e.message||e||'');if(navigator.onLine===false)return 'No internet connection – check the connection and try again';
+ if(typeof bmCloudDown==='function'&&bmCloudDown(e))return 'The BIOMOTOR cloud is not answering right now (maintenance or a short outage). Please try again in a little while.';
+ return /Invalid login/i.test(m)?'Wrong email or password':/Email not confirmed/i.test(m)?'Please confirm your email first — open the link we sent you':/already registered/i.test(m)?'This email already has an account — sign in instead':/rate limit/i.test(m)?'Too many attempts — wait a minute and try again':m}
+function cLoginHelp(err,e){const m=String(err&&err.message||err||'');if(navigator.onLine!==false&&bmCloudDown(err)){bmDownSet();return C_DOWNMSG}
  if(/Email not confirmed/i.test(m))return `Your email <b>${esc(e)}</b> is not confirmed yet. Open the confirmation mail (check Spam / Promotions) and tap the link, then sign in here.<div style="margin-top:8px"><button class="btn sm pri" onclick="cAuthResend(${jsq(e)})">Send the confirmation mail again</button></div><div class="muted" style="margin-top:6px;font-size:12px">No mail? Ask ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) to confirm it from Coaches &amp; Users → Accounts.</div>`;
  if(/Invalid login/i.test(m))return `Wrong email or password. Check the email spelling, or tap <b>Forgot password?</b> below. ${esc(OWNER_ACC.name)} (${esc(OWNER_ACC.phone)}) can also set a new password for you.`;
  return esc(cErr(err))}
@@ -8952,7 +9009,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v204-2026-12-15';
+const BM_APP_VER='biomotor-v205-2026-12-15';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
