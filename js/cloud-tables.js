@@ -551,7 +551,11 @@ BMT.me=async function(){BMT.stopped=false;
  const {data:ms,error:me}=await SB.from('org_members').select('org_id,role,status,display_name,joined_at').eq('user_id',uid_);
  if(me){CME=null;CSYNC.err='Table mode: this project does not have the academy tables ('+(me.message||me.code)+')';return}
  let pick='';try{pick=localStorage.getItem('bm_org')||''}catch(e){}
- const L=arr(ms);const m=L.find(x=>x.org_id===pick&&x.status==='Active')||L.find(x=>x.status==='Active')||L.find(x=>x.status==='Pending')||L[0];
+ // v203 (59): no active membership yet → ask the server to join every academy that invited this confirmed email
+ // (the invite link may have been opened on another device, or the invite was closed before the person joined)
+ let L=arr(ms);if(!L.some(x=>x.status==='Active')){try{const {data:j,error:je}=await SB.rpc('join_my_invites');
+  if(!je&&j&&j.joined>0){const r2=await SB.from('org_members').select('org_id,role,status,display_name,joined_at').eq('user_id',uid_);if(!r2.error)L=arr(r2.data)}}catch(e){}}
+ const m=L.find(x=>x.org_id===pick&&x.status==='Active')||L.find(x=>x.status==='Active')||L.find(x=>x.status==='Pending')||L[0];
  // name: academy name for this member, then the login profile, then the login's own details, then this device's profile.
  // If the login profile has no name yet, save the one found, so every device shows it (a member may update their own profile row).
  let dev={};try{dev=(Shubham.parse(localStorage.getItem(KEY)||'{}')||{}).profile||{}}catch(e){}
