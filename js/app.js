@@ -6400,7 +6400,8 @@ function sess(){try{return Shubham.parse(localStorage.getItem(SESS_KEY)||session
 function authUser(){if(CLOUD)return CME&&CME.status==='Active'?CME:null;const s=sess();if(!s)return null;authDb();const a=accs().find(x=>x.id===s.id);if(!a||a.status!=='Active'||a.ver!==s.ver&&a.ver)return null;return a}
 const isAdmin=a=>a&&(a.owner||['Owner','Organization Admin'].includes(a.role));
 function signIn(a,remember){const v={id:a.id,ver:a.ver||0,at:Date.now()};try{(remember?localStorage:sessionStorage).setItem(SESS_KEY,Shubham.stringify(v));(remember?sessionStorage:localStorage).removeItem(SESS_KEY)}catch(e){}a.lastLogin=new Date().toISOString();save()}
-function signOut(){try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
+function signOut(){try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){let w=0;try{w=bmOutboxMine().filter(r=>!r._err).length}catch(e){}if(w)setTimeout(()=>toast(`⏳ ${w} entr${w===1?'y':'ies'} still wait on this device – they upload the next time you sign in here`),400);   // v206: kept, never sent as someone else
+ try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{}).then(()=>{try{bmDownBar()}catch(e){}});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
 function authShell(body){const b=brInit();return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,color-mix(in srgb,${b.accent} 25%,transparent),transparent 45%),linear-gradient(160deg,#8f0c1c,#d81f36)">
  <div class="card" style="max-width:460px;width:100%;margin:0"><div style="text-align:center"><img src="${bmLogo()}" style="max-width:380px;width:100%"><div class="muted" style="margin-top:6px">${esc(b.platform||'Performance Platform')}</div>${bmSlogan()?`<div class="bm-slogan" style="margin-top:8px;font-weight:700;font-style:italic;font-size:15px;line-height:1.35;color:var(--accent)">${bmSloganHTML()}</div>`:''}</div>${AU.msg?`<div style="margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--card2);font-size:14px">${AU.msg}</div>`:''}${body}
  <div class="muted" style="text-align:center;font-size:12px;margin-top:16px">Owner: ${esc(OWNER_ACC.name)} · ${esc(OWNER_ACC.email)} · ${esc(OWNER_ACC.phone)}<br><a href="javascript:void 0" onclick="location.hash='legal-terms'" style="color:inherit">Terms</a> · <a href="javascript:void 0" onclick="location.hash='legal-privacy'" style="color:inherit">Privacy</a>${dlAppOk()?` · <a href="download.html" style="color:var(--accent);font-weight:700">📲 Download the app</a>`:''}<br><a href="${esc(siteUrl())}" target="_blank" rel="noopener" style="color:inherit;font-weight:600">🌐 ${esc(siteName())}</a></div></div></div>`}
@@ -6528,15 +6529,60 @@ async function bmOffBack(){if(!OFF.on||OFF.busy||bmGuard())return;OFF.busy=true;
   clearInterval(OFF.t);await bmOutboxFlush();bmDownClear(true);toast('🌐 Back online'+(n?` – ${n} offline record(s) saved to the cloud`:''));render()}
  catch(e){OFF.on=true;if(!CME)CME=(JSON.parse(localStorage.getItem('bm_cme_off')||'{}').me)||null}
  OFF.busy=false}
-// athlete logs (meal_logs rows) made without internet wait here
+/* athlete logs (meal_logs / hr_logs rows) that could not reach the cloud wait here (bm_outbox on this device).
+   v206: each row carries the login that saved it (_uid) and only that login sends it; a meal_logs row gets its own id first,
+   so sending it again after a lost answer can never save it twice (the cloud answers 23505 = already there). A row the
+   cloud refuses (not a downtime) is kept with its reason (_err) and shown to the person, never dropped silently. */
 function bmOutbox(){try{return JSON.parse(localStorage.getItem('bm_outbox')||'[]')}catch(e){return []}}
+function bmOutboxSave(L){try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
 // table mode (Stage 3, 45_meal_hr_tables.sql): every log row carries its academy, and reads ask only for this academy
 const bmLogTbl=()=>{try{return bmIsTbl()&&!!BMT.org}catch(e){return false}};
 const bmLogOrg=q=>bmLogTbl()?q.eq('org_id',BMT.org):q;
 const bmLogRow=r=>bmLogTbl()&&r&&!r.org_id?Object.assign({},r,{org_id:BMT.org}):r;
-function bmOutboxAdd(row){const L=bmOutbox();L.push(Object.assign({_id:uid('ob')},bmLogRow(row)));try{localStorage.setItem('bm_outbox',JSON.stringify(L))}catch(e){}}
-async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const left=[];for(const r of L){try{const row=bmLogRow(Object.assign({},r));delete row._id;const t=row.table||'meal_logs';delete row.table;const {error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row);if(error)throw error}catch(e){left.push(r)}}
- try{localStorage.setItem('bm_outbox',JSON.stringify(left))}catch(e){}if(L.length>left.length)toast(`☁ ${L.length-left.length} saved log(s) uploaded`)}
+// the login this device is signed in with (read from the saved Supabase session, so it also works offline)
+function bmSesUid(){let ses=null,u='';try{ses=localStorage.getItem('bm_sb_auth')}catch(e){}
+ if(ses)try{const o=JSON.parse(ses);u=String((o&&o.user&&o.user.id)||(o&&o.currentSession&&o.currentSession.user&&o.currentSession.user.id)||'')}catch(e){}
+ return u||String((typeof CME!=='undefined'&&CME&&CME.id)||'')}   // no stored session copy: the signed-in profile (its id is the login id)
+const bmUuid=()=>{try{if(globalThis.crypto&&crypto.randomUUID)return crypto.randomUUID()}catch(e){}
+ const h=[...Array(32)].map(()=>(Math.random()*16|0).toString(16));h[12]='4';h[16]=(8+(Math.random()*4|0)).toString(16);const x=h.join('');
+ return `${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`};
+// rows of the person signed in on this device (older rows without an owner go with whoever is signed in, as before)
+const bmObMine=r=>{const u=bmSesUid();return !!u&&!!r&&(!r._uid||r._uid===u)};
+function bmOutboxMine(){return bmOutbox().filter(bmObMine)}
+const bmObTbl=r=>r.table||'meal_logs';
+function bmOutboxAdd(row){const L=bmOutbox();const r=Object.assign({_id:uid('ob'),_uid:bmSesUid(),_at:new Date().toISOString()},bmLogRow(row));
+ if(bmObTbl(r)==='meal_logs'&&!r.id)r.id=bmUuid();L.push(r);bmOutboxSave(L);bmObTick();bmDownBar();return r}
+// "not now" from the cloud (cloud down, no internet, no proper answer): the row waits. Anything else is a real refusal.
+const bmObWait=e=>bmCloudDown(e)||bmRawErr(e);
+const C_OBWAIT='✓ Saved on this device – it uploads by itself when the cloud answers';
+// send my waiting rows; stops at the first "not now" so a down cloud is not asked again and again
+async function bmOutboxFlush(){if(bmOutboxFlush._run||!SB||!CME)return;const u=bmSesUid();if(!u)return;
+ let all=bmOutbox(),fix=false;all.forEach(r=>{if(bmObMine(r)&&bmObTbl(r)==='meal_logs'&&!r.id){r.id=bmUuid();fix=true}});if(fix)bmOutboxSave(all);
+ const L=all.filter(r=>bmObMine(r)&&!r._err);if(!L.length){bmObTick();return}bmOutboxFlush._run=true;
+ const done=new Set(),bad={},aids=new Set();let wait=null;
+ try{for(const r of L){const row=bmLogRow(Object.assign({},r));const t=bmObTbl(row);Object.keys(row).forEach(k=>{if(k[0]==='_')delete row[k]});delete row.table;
+  let error=null;try{({error}=t==='hr_logs'?await SB.from('hr_logs').upsert(row,{onConflict:'id',ignoreDuplicates:true}):await SB.from(t).insert(row))}catch(e){error=e}
+  if(!error||String(error.code||'')==='23505'){done.add(r._id);aids.add(r.athlete_id);continue}   // 23505: this row reached the cloud before (same id)
+  if(bmObWait(error)){wait=error;break}
+  bad[r._id]=String(error.message||error.code||error).slice(0,200)}}
+ finally{bmOutboxFlush._run=false}
+ bmOutboxSave(bmOutbox().filter(r=>!done.has(r._id)).map(r=>bad[r._id]?Object.assign(r,{_err:bad[r._id]}):r));
+ const n=done.size,k=Object.keys(bad).length;
+ if(n){toast(`☁ ${n} saved entr${n===1?'y':'ies'} uploaded`);aids.forEach(a=>{try{delete NUT.logs[a]}catch(e){}try{delete LM.cloud[a]}catch(e){}try{delete DV.cloud[a]}catch(e){}})}
+ if(k)toast(`⚠ ${k} saved entr${k===1?'y was':'ies were'} not accepted by the cloud – see the note at the top`);
+ if(wait)bmDownMaybe(wait);bmObTick();bmDownBar();if((n||k)&&bmObView())render();return {sent:n,bad:k,wait:!!wait}}
+const bmObView=()=>['#nutrition','#my-nutrition','#load','#my-load','#my-portal','#devices','#my-devices'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser()));
+// while something of mine waits, try again every minute (offline mode has its own timer: bmOffBack sends the outbox)
+function bmObTick(){const n=bmOutboxMine().filter(r=>!r._err).length;if(!n){clearInterval(bmObTick.t);bmObTick.t=null;return}
+ if(!bmObTick.t)bmObTick.t=setInterval(()=>{if(!OFF.on&&navigator.onLine!==false)bmOutboxFlush()},60000)}
+// waiting entries of one athlete, shown with the cloud rows (marked _pending) so the person sees what they saved
+function bmObRows(aid,meals,not){return bmOutboxMine().filter(r=>bmObTbl(r)==='meal_logs'&&r.athlete_id===aid&&(!meals||meals.includes(r.meal))&&!(not||[]).includes(r.meal))
+ .map(r=>{const x={};Object.keys(r).forEach(k=>{if(k[0]!=='_'&&k!=='table')x[k]=r[k]});return Object.assign(x,{created_at:r.created_at||r._at,_pending:true,_err:r._err||''})})}
+function bmObJoin(rows,extra){const base=rows.filter(r=>!r._pending),ids=new Set(base.map(r=>r.id));return base.concat(extra.filter(r=>!ids.has(r.id)))}
+const bmObName=r=>({LOAD:'Training load',WELL:'Wellness',HR:'Heart-rate session',HRV:'HRV test'})[r.kind||r.meal]||String(r.meal||r.kind||'Entry');
+function bmObRetry(){bmOutboxSave(bmOutbox().map(r=>bmObMine(r)&&r._err?(delete r._err,r):r));bmObTick();bmDownBar();bmOutboxFlush()}
+function bmObDiscard(){const n=bmOutboxMine().filter(r=>r._err).length;if(!n)return;
+ confirmBox(`Delete ${n} entr${n===1?'y':'ies'} from this device? ${n===1?'It was':'They were'} not saved in the cloud.`,()=>{bmOutboxSave(bmOutbox().filter(r=>!(bmObMine(r)&&r._err)));bmDownBar();if(bmObView())render()})}
 const bmIsOff=()=>OFF.on||navigator.onLine===false;
 window.addEventListener('online',()=>{setTimeout(()=>{if(OFF.on)bmOffBack();else bmOutboxFlush()},1500)});
 window.addEventListener('offline',()=>{if(CLOUD&&CME&&!OFF.on){OFF.on=true;OFF.since=Date.now();bmDownSet('net');clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}});
@@ -6555,14 +6601,19 @@ async function bmPing(url,opts){const ac=typeof AbortController==='function'?new
 async function bmCloudPing(){if(!bmFetchOk()||!CLOUD_CFG.url)return true;const r=await bmPing(CLOUD_CFG.url+'/auth/v1/health',{headers:{apikey:CLOUD_CFG.key}});return !!r&&r.status<500}
 // is our own site answering? Tells "no internet" from "cloud down" when the browser still says it is online.
 async function bmSitePing(){if(!bmFetchOk()||!/^https?:$/.test(location.protocol))return true;const r=await bmPing('manifest.webmanifest?ping='+Date.now());return !!r}
-const BM_DOWN_TXT={cloud:'<b>The BIOMOTOR cloud is under maintenance.</b> You can open and read your saved data. Please wait with new entries and changes until it is back. This message goes away by itself.',
- net:'<b>No internet connection.</b> You can open and read the data saved on this device. Please wait with new entries and changes until you are back online.'};
+const BM_DOWN_OB=' Athletes can still log training load, wellness, meals and heart rate: these wait on this device and upload by themselves.';
+const BM_DOWN_TXT={cloud:'<b>The BIOMOTOR cloud is under maintenance.</b> You can open and read your saved data.'+BM_DOWN_OB+' Please wait with other new entries and changes until it is back. This message goes away by itself.',
+ net:'<b>No internet connection.</b> You can open and read the data saved on this device.'+BM_DOWN_OB+' Please wait with other new entries and changes until you are back online.'};
 const C_DOWNMSG='<b>Sign-in is paused while the BIOMOTOR cloud is under maintenance.</b> Please try again in a little while. Your data is safe.';
 function bmDownBar(){if(typeof document==='undefined'||!document.body)return;let el=document.getElementById('bmDownBar');
- if(!BMDOWN.on){if(el)el.remove();return}
+ const M=bmOutboxMine(),w=M.filter(r=>!r._err),b=M.filter(r=>r._err);   // v206: my entries that wait, and the ones the cloud refused
+ if(!BMDOWN.on&&!w.length&&!b.length){if(el)el.remove();return}
  if(!el){el=document.createElement('div');el.id='bmDownBar';el.setAttribute('role','status');document.body.insertBefore(el,document.body.firstChild)}
- el.style.cssText='padding:9px 16px;font-size:13px;line-height:1.45;text-align:center;color:var(--text);background:color-mix(in srgb,var(--warn) 24%,var(--bg2,#fff));border-bottom:1px solid var(--line)';
- el.innerHTML=(BMDOWN.why==='net'?'📴 ':'🛠 ')+BM_DOWN_TXT[BMDOWN.why==='net'?'net':'cloud']}
+ el.style.cssText='padding:9px 16px;font-size:13px;line-height:1.45;text-align:center;color:var(--text);background:color-mix(in srgb,var('+(BMDOWN.on||b.length?'--warn':'--acc,#38bdf8')+') 24%,var(--bg2,#fff));border-bottom:1px solid var(--line)';
+ const es=n=>n+' entr'+(n===1?'y':'ies');
+ el.innerHTML=(BMDOWN.on?(BMDOWN.why==='net'?'📴 ':'🛠 ')+BM_DOWN_TXT[BMDOWN.why==='net'?'net':'cloud']:'')+
+  (w.length?`<div id="bmObWait" style="margin-top:${BMDOWN.on?4:0}px">⏳ <b>${es(w.length)} waiting to upload</b> – saved on this device, sent by itself when the cloud answers.${BMDOWN.on?'':' <button class="btn sm" data-ro-ok onclick="bmOutboxFlush()">Send now</button>'}</div>`:'')+
+  (b.length?`<div id="bmObBad" style="margin-top:4px;color:var(--bad)">⚠ <b>${es(b.length)} could not be uploaded</b> – the cloud did not accept ${b.length===1?'it':'them'}: ${b.slice(0,3).map(r=>esc(bmObName(r)+' '+fmtDate(r.log_date)+': '+r._err)).join(' · ')}${b.length>3?' …':''} <button class="btn sm" data-ro-ok onclick="bmObRetry()">Try again</button> <button class="btn sm ghost" data-ro-ok onclick="bmObDiscard()">Discard</button></div>`:'')}
 function bmDownState(){CSYNC={state:BMDOWN.why==='net'?'Offline – no internet':'Cloud maintenance – waiting',at:Date.now(),err:''};
  try{const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}catch(e){}}
 // the cloud (or the internet) is not answering: banner on, and decide which of the two it is
@@ -6574,7 +6625,8 @@ function bmDownRetry(){clearTimeout(BMDOWN.t);const d=[30000,60000][BMDOWN.n]||1
 // the cloud answered again
 function bmDownClear(quiet){clearTimeout(BMDOWN.t);BMDOWN.n=0;if(!BMDOWN.on)return;BMDOWN.on=false;BMDOWN.why='';bmDownBar();
  if(!OFF.on&&/maintenance|Offline – no internet/.test(CSYNC.state||''))CSYNC={state:'Synced',at:Date.now(),err:''};
- if(!quiet)toast('☁ The cloud is back'+(CDIRTY?' – saving your changes':''));if(CDIRTY&&!OFF.on&&SB&&CME&&!cloudPush._run)setTimeout(()=>cloudPush(false),300)}
+ if(!quiet)toast('☁ The cloud is back'+(CDIRTY?' – saving your changes':''));if(CDIRTY&&!OFF.on&&SB&&CME&&!cloudPush._run)setTimeout(()=>cloudPush(false),300);
+ if(!OFF.on&&SB&&bmOutboxMine().some(r=>!r._err))setTimeout(()=>bmOutboxFlush(),600)}
 // signed in, but the first data read failed because the cloud is down: work from the saved copy until it is back
 function bmOffFromPull(){OFF.on=true;OFF.since=Date.now();OFF.dirty=false;CDIRTY=false;load();bmDownSet();clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}
 // a failed cloud call: true when it was the cloud or the internet (then banner + retry), false for any other error
@@ -6604,7 +6656,7 @@ async function cloudInit(){if(bmGuard())return;let ie=null;
  let down=!CME&&(!navigator.onLine||bmCloudDown(ie)||bmNetErr(CSYNC.err));
  if(!CME&&!down&&ie&&!CREC&&!(await bmCloudPing()))down=true;   // an error we do not know: ask the cloud itself
  if(down&&!bmOffStart()){bmDownSet();if(AU.view==='login'&&!AU.msg)AU.msg=C_DOWNMSG}
- CREADY=true;applyBrand();render()}
+ CREADY=true;applyBrand();render();bmDownBar();bmObTick();if(CME&&!OFF.on)setTimeout(()=>bmOutboxFlush(),2000)}
 const cRow=r=>({id:r.id,name:r.name||r.email,email:r.email,phone:r.phone||'',role:r.role,status:r.status,owner:!!r.owner,created:String(r.created_at||'').slice(0,10),lastLogin:r.last_login||''});
 async function cloudMe(){if(bmT())return BMT.me();const {data:u,error:ue}=await SB.auth.getUser();if(ue&&bmCloudDown(ue))throw new Error('offline: '+(ue.message||ue.name));if(!u||!u.user){CME=null;return}
  let {data:p,error}=await SB.from('profiles').select('*').eq('id',u.user.id).maybeSingle();if(error)throw error;
@@ -7771,14 +7823,20 @@ create policy ml_insert on public.meal_logs for insert to authenticated with che
 create policy ml_delete on public.meal_logs for delete to authenticated using (user_id = auth.uid() or is_admin());`;
 const nutLocalLogs=()=>{try{return JSON.parse(localStorage.getItem('bm_meal_logs')||'[]')}catch(e){return []}};
 async function nutLogsLoad(aid,force){if(!aid)return;const c=NUT.logs[aid];if(c&&!force&&Date.now()-c.t<60000)return;NUT.logs[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
-  else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&r.log_date>=daysAgo(60));rows=rows.filter(r=>!['LOAD','WELL'].includes(r.meal));NUT.logErr='';NUT.logs[aid]={t:Date.now(),rows,busy:false}}
- catch(e){NUT.logs[aid]={t:Date.now(),rows:[],busy:false};NUT.logErr=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e))}
+ try{let rows;if(CLOUD&&bmIsOff())throw new TypeError('offline');   // v206: no internet – nothing to ask the cloud
+  if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).gte('log_date',daysAgo(60)).order('log_date',{ascending:false}).order('created_at');if(error)throw error;rows=data||[]}
+  else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&r.log_date>=daysAgo(60));rows=rows.filter(r=>!['LOAD','WELL'].includes(r.meal));if(CLOUD)rows=bmObJoin(rows,bmObRows(aid,null,['LOAD','WELL']));NUT.logErr='';NUT.logs[aid]={t:Date.now(),rows,busy:false}}
+ catch(e){if(CLOUD&&bmObWait(e)){NUT.logErr='';NUT.logs[aid]={t:Date.now(),rows:bmObJoin(c?c.rows:[],bmObRows(aid,null,['LOAD','WELL'])),busy:false};if(['#nutrition','#my-nutrition'].includes(location.hash))render();return}   // v206: cloud down – keep what was shown
+  NUT.logs[aid]={t:Date.now(),rows:[],busy:false};NUT.logErr=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e))}
  if(['#nutrition','#my-nutrition'].includes(location.hash))render()}
 async function nutLogAdd(aid,row){const me=authUser();row=Object.assign({athlete_id:aid,email:normEmail(me&&me.email||''),log_date:NUT.logDate||today()},row);
- try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(bmLogRow(row));if(error)throw error}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
-  toast('✓ Saved');await nutLogsLoad(aid,true)}catch(e){toast('Could not save: '+(/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'meal log is not set up yet – ask the owner':e.message||e))}}
-async function nutLogDel(aid,id){try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').delete().eq('id',id);if(error)throw error}else localStorage.setItem('bm_meal_logs',JSON.stringify(nutLocalLogs().filter(r=>r.id!==id)));await nutLogsLoad(aid,true)}catch(e){toast('Could not delete: '+(e.message||e))}}
+ if(CLOUD&&!row.id)row.id=bmUuid();   // v206: our own id, so sending it again can never save the entry twice
+ const wait=async()=>{bmOutboxAdd(row);toast(C_OBWAIT);await nutLogsLoad(aid,true)};
+ try{if(CLOUD&&(!SB||bmIsOff()))return await wait();   // no internet / offline mode: straight into the outbox
+  if(CLOUD&&SB){const {error}=await SB.from('meal_logs').insert(bmLogRow(row));if(error&&String(error.code||'')!=='23505'){if(await bmDownMaybe(error))return await wait();throw error}}else{const L=nutLocalLogs();L.push(Object.assign({id:uid('ml'),created_at:new Date().toISOString()},row));localStorage.setItem('bm_meal_logs',JSON.stringify(L))}
+  toast('✓ Saved');await nutLogsLoad(aid,true)}catch(e){if(CLOUD&&bmCloudDown(e))return await wait();toast('Could not save: '+(/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'meal log is not set up yet – ask the owner':e.message||e))}}
+async function nutLogDel(aid,id){const ob=bmOutbox();if(ob.some(r=>r.id===id&&bmObMine(r))){bmOutboxSave(ob.filter(r=>!(r.id===id&&bmObMine(r))));bmObTick();bmDownBar();await nutLogsLoad(aid,true);return}   // v206: still waiting on this device
+ try{if(CLOUD&&SB){const {error}=await SB.from('meal_logs').delete().eq('id',id);if(error)throw error}else localStorage.setItem('bm_meal_logs',JSON.stringify(nutLocalLogs().filter(r=>r.id!==id)));await nutLogsLoad(aid,true)}catch(e){toast('Could not delete: '+(e.message||e))}}
 function nutLogSetupCard(){const me=authUser();if(NUT.logErr!=='setup')return NUT.logErr?`<div class="card"><p class="muted">Meal log: ${esc(NUT.logErr)}</p></div>`:'';
  return `<div class="card" style="border:2px solid var(--warn)"><h3 style="margin-top:0">Meal log needs a one-time setup</h3>${bmLogTbl()?(isAdmin(me)?'<p>The meal log and heart-rate tables are not on this project yet. Run <b>45_meal_hr_tables.sql</b> in the Supabase SQL Editor of this project.</p>':'<p class="muted">Ask the owner to finish the meal-log setup.</p>'):isAdmin(me)?`<p>Open <b>Supabase → SQL Editor → New query</b>, paste this and press <b>Run</b>. Athletes can then log meals.</p><textarea readonly data-ro-ok style="min-height:140px;font:12px monospace">${esc(NUT_SQL)}</textarea><button class="btn sm" data-ro-ok onclick="navigator.clipboard&&navigator.clipboard.writeText(NUT_SQL).then(()=>toast('SQL copied'))">Copy SQL</button>`:'<p class="muted">Ask the owner to finish the meal-log setup.</p>'}</div>`}
 function nutDayGroups(rows){const g={};rows.forEach(r=>{(g[r.log_date]=g[r.log_date]||[]).push(r)});return Object.entries(g).sort((x,y)=>y[0].localeCompare(x[0]))}
@@ -7844,7 +7902,7 @@ P['my-nutrition']=()=>{nutInit();const me=authUser();const {a}=axCur(me);if(!a)r
  <div class="card" data-ro-ok><h3 style="margin-top:0">Add what you ate</h3>${nutFoodDL()}<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px"><div><label>Meal</label><select id="nutLM" data-ro-ok>${pm.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div style="grid-column:span 2;min-width:200px"><label>Food</label><input id="nutLF" data-ro-ok list="nutFoodDL" placeholder="Type: roti, dal, banana, paneer…"></div><div><label>Servings</label><input id="nutLQ" data-ro-ok type="number" min="0.5" step="0.5" value="1"></div></div>
  <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn pri" data-ro-ok onclick="nutLogFood('${a.id}')">+ Add food</button>${plan?`<button class="btn" data-ro-ok onclick="nutLogPlanMeal('${a.id}')">✓ Ate this meal as planned</button>`:''}</div>
  <details style="margin-top:10px"><summary style="cursor:pointer">Food not in the list?</summary><div class="grid" style="grid-template-columns:2fr 1fr;gap:8px;margin-top:6px"><input id="nutLT" data-ro-ok placeholder="e.g. 2 pieces homemade halwa"><input id="nutLK" data-ro-ok type="number" placeholder="kcal (if known)"></div><button class="btn sm" data-ro-ok style="margin-top:6px" onclick="nutLogText('${a.id}')">+ Add</button></details></div>
- <div class="card" data-ro-ok><h3 style="margin-top:0">${fmtDate(NUT.logDate)}</h3>${R.length?R.map(r=>`<div class="item"><span><b>${esc(r.meal)}</b>: ${esc(nutRowItems(r).map(it=>{const f=nutFood(it.f);return f?`${it.q!==1?it.q+' × ':''}${f[1]}`:''}).filter(Boolean).concat(r.data&&r.data.txt?[r.data.txt]:[]).join(', '))}</span>${r.email===em||!CLOUD?`<button class="btn sm ghost" data-ro-ok onclick="nutLogDel('${a.id}','${r.id}')">✕</button>`:''}</div>`).join(''):'<p class="muted">Nothing logged for this day.</p>'}</div>`};
+ <div class="card" data-ro-ok><h3 style="margin-top:0">${fmtDate(NUT.logDate)}</h3>${R.length?R.map(r=>`<div class="item"><span><b>${esc(r.meal)}</b>: ${esc(nutRowItems(r).map(it=>{const f=nutFood(it.f);return f?`${it.q!==1?it.q+' × ':''}${f[1]}`:''}).filter(Boolean).concat(r.data&&r.data.txt?[r.data.txt]:[]).join(', '))}${r._pending?` <span class="muted" style="font-size:12px">· ${r._err?'⚠ not accepted by the cloud':'⏳ waiting to upload'}</span>`:''}</span>${r.email===em||!CLOUD?`<button class="btn sm ghost" data-ro-ok onclick="nutLogDel('${a.id}','${r.id}')">✕</button>`:''}</div>`).join(''):'<p class="muted">Nothing logged for this day.</p>'}</div>`};
 function nutLogFood(aid){const f=nutFoodByLabel(document.getElementById('nutLF').value);if(!f)return toast('Pick a food from the list');const q=Math.max(0.25,+document.getElementById('nutLQ').value||1);nutLogAdd(aid,{meal:document.getElementById('nutLM').value,data:{items:[{f:f[0],q}]}})}
 function nutLogText(aid){const t=document.getElementById('nutLT').value.trim();if(!t)return toast('Write what you ate');nutLogAdd(aid,{meal:document.getElementById('nutLM').value,data:{txt:t,kcal:+document.getElementById('nutLK').value||0}})}
 function nutLogPlanMeal(aid){const me=authUser();const plan=(db.nutPlans||[]).filter(p=>p.athlete===aid&&p.status==='Published').sort((x,y)=>String(y.pubAt||y.at).localeCompare(String(x.pubAt||x.at)))[0];const mn=document.getElementById('nutLM').value;const m=plan&&plan.meals.find(x=>x.name===mn);if(!m)return toast('This meal is not in your plan');nutLogAdd(aid,{meal:mn,data:{items:m.items.map(i=>({f:i.f,q:i.q})),plan:plan.id}})}
@@ -8099,9 +8157,11 @@ var LM={tab:'team',aid:'',cloud:{},mtab:'log'};
 function lmInit(){['loadLogs','loadWell','loadNotes'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]})}
 const lmEdit=me=>!!me&&!roUser(me)&&!portalUser(me);
 async function lmCloudLoad(aid,force){if(!aid)return;const c=LM.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;LM.cloud[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
- try{let rows;if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
-  else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));LM.cloud[aid]={t:Date.now(),rows,busy:false};LM.err=''}
- catch(e){LM.cloud[aid]={t:Date.now(),rows:[],busy:false};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}
+ try{let rows;if(CLOUD&&bmIsOff())throw new TypeError('offline');   // v206: no internet – nothing to ask the cloud
+  if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
+  else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));if(CLOUD)rows=bmObJoin(rows,bmObRows(aid,['LOAD','WELL']));LM.cloud[aid]={t:Date.now(),rows,busy:false};LM.err=''}
+ catch(e){if(CLOUD&&bmObWait(e)){LM.err='';LM.cloud[aid]={t:Date.now(),rows:bmObJoin(c?c.rows:[],bmObRows(aid,['LOAD','WELL'])),busy:false}}else{   // v206: cloud down – keep what was shown
+  LM.cloud[aid]={t:Date.now(),rows:[],busy:false};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}}
  if(['#load','#my-load','#my-portal'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser())))render()}
 // all sessions + wellness of one athlete (staff + athlete self-reports)
 function lmData(aid){lmInit();const c=(LM.cloud[aid]||{rows:[]}).rows;
@@ -9009,7 +9069,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v205-2026-12-15';
+const BM_APP_VER='biomotor-v206-2026-12-15';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -9276,7 +9336,7 @@ async function dvCloudLoad(aid,force){if(!aid)return;const c=DV.cloud[aid];if(c&
  catch(e){let rows=[];try{rows=JSON.parse(localStorage.getItem('bm_dvc2_'+aid)||'[]')}catch(e2){}DV.cloud[aid]={t:Date.now(),rows}}
  if(['#devices','#my-devices'].includes(location.hash))render()}
 function dvList(aid,kind){dvInit();if(!aid)return [];const loc=(kind==='HR'?db.hrSessions:db.hrvTests).filter(x=>x.athlete===aid).map(x=>Object.assign({src:'staff'},x));const seen=new Set(loc.map(x=>x.id));
- const ob=bmOutbox().filter(r=>r.athlete_id===aid&&(r.kind||r.meal)===kind).map(r=>({id:r.id||r._id,kind,log_date:r.log_date,data:r.data,src:'pending',pending:true}));
+ const ob=bmOutboxMine().filter(r=>r.athlete_id===aid&&(r.kind||r.meal)===kind).map(r=>({id:r.id||r._id,kind,log_date:r.log_date,data:r.data,src:'pending',pending:true}));
  const cl=((DV.cloud[aid]||{}).rows||[]).filter(r=>r.kind===kind).concat(ob).filter(r=>!seen.has(r.id)&&(seen.add(r.id),true)).map(r=>Object.assign({},r.data||{},{id:r.id,src:r.src,date:r.log_date,pending:r.pending}));
  return loc.concat(cl).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))}
 const dvHrvList=aid=>dvList(aid,'HRV');
