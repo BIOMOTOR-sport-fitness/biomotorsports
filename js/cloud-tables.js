@@ -522,7 +522,7 @@ async function saveDetails(rows){
 async function savePeople(changes){
  const {data,error}=await SB.rpc('save_people',{p_org:BMT.org,p_changes:{changes}});if(error)throw error;
  let d=data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return arr(d)}
-function keepLocal(){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
+function keepLocal(){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}try{if(typeof bmPendSync==='function')bmPendSync()}catch(e){}}
 const ust={Active:'Active',Pending:'Pending',Disabled:'Disabled',Removed:'Disabled'};
 
 /* Dec 12 part 5: a tab works only for the login it was opened with. All tabs of one browser share one sign-in, so when another tab
@@ -572,15 +572,17 @@ BMT.me=async function(){BMT.stopped=false;
  await cloudPull();cloudLive();BMT.msgStart();BMT.commLoad().then(ok=>{if(ok)msgRedraw()},()=>{});BMT.mcLoad().then(ok=>{if(ok)mcRedraw()},()=>{});
  if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
 
-BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;cPulling=true;CSYNC.state='Syncing…';
+BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;
+ const rs=typeof bmPendRestore==='function'?await bmPendRestore(false):false;   // v207: changes a reload left waiting on this device
+ cPulling=true;CSYNC.state='Syncing…';
  try{const {remote,ver}=await load();if(!(await sameUser())){cPulling=false;return}
-  if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,remote));else db=Object.assign(seed(),remote);
+  if(CDIRTY&&CBASE.data)db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));else db=Object.assign(seed(),remote);
   peopleFrom(remote);cSetBase(remote,ver);CPEND=null;keepLocal();CSYNC={state:'Synced',at:Date.now(),err:''};authDb();if(typeof bmDownClear==='function'&&!OFF.on)bmDownClear(true)}   // v184: a fresh read replaces any older waiting copy
  catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline';if(typeof bmCloudDown==='function'&&bmCloudDown(e)){BMDOWN.on=true;BMDOWN.why=navigator.onLine===false?'net':'cloud';bmDownBar()}}
- cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}};
+ cPulling=false;if(rs&&CDIRTY&&CSYNC.state==='Synced')setTimeout(()=>cloudPush(true),0);if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}};
 
 BMT.apply=function(remote,ts){if(!remote||typeof remote!=='object'||BMT.stopped)return;bmSafeIds(remote);
- if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ts);CDIRTY=true;keepLocal();cloudQueue()}
+ if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ts);CDIRTY=true;keepLocal();cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);keepLocal()}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()};
 
@@ -589,14 +591,14 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
  try{
   // 1) someone else saved since our last sync: merge their changes in first
   const v0=await version();
-  if(v0!==CBASE.ts){const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');db=Object.assign(seed(),cMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ver);cloudPush._merged=true;keepLocal()}
+  if(v0!==CBASE.ts){const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ver);cloudPush._merged=true;keepLocal()}
   // 2) a big drop in a list is probably an accident: ask first (same as before)
   const loss=cBigLoss(CBASE.data,db);
   if(loss.length&&!cloudPush._ok){CSYNC={state:'Not saved – waiting for your OK',at:Date.now(),err:'large delete'};
    modal(`<h3 style="margin-top:0">⚠ Large delete – confirm before saving to the cloud</h3><p>This change removes a lot of data for everyone:</p><ul>${loss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="muted">If you did not mean this, choose <b>Keep cloud data</b>: the cloud copy is loaded again and nothing is deleted.</p><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn" onclick="closeModal();CDIRTY=false;cloudPull(true)">Keep cloud data</button><button class="btn pri danger" onclick="closeModal();cloudPush._ok=true;cloudPush(true)">Yes, delete and save</button></div>`)}
   else{
    // 3) write only what changed
-   const snap=cClone(db);
+   const snap=cClone(db);if(BMPEND.up)BMPEND.mine=cMine(CBASE.data,snap);
    // 3a) photos (49): upload the new pictures first, so the rows keep only the file ref
    let phr=null,phBefore=null;if(BMT.ctx&&BMT.ctx.photos){phBefore=phRefs(CBASE.data||{},true);phr=await phUpload(snap)}
    const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
@@ -633,9 +635,9 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    if(dn('failed').length)parts.push(`${dn('failed').length} member detail change(s) failed (${dn('failed')[0].why||'error'})`);
    if(pc.extra)note=BMT.ctx&&BMT.ctx.photos?'Saved. The photo could not be uploaded, so it stays on this device for now':BMT.ctx&&BMT.ctx.details?'Saved. The photo stays on this device until 49_photos.sql is run on the test project':'Saved. Title, bio, phone and photo stay on this device until 47_member_details.sql is run on the test project';
    CSYNC={state:parts.length?'Saved with problems':'Saved to cloud',at:Date.now(),err:parts.join(' · ')};
-   BMT.last=res;bmDownClear(true);if(parts.length&&force!==false)toast('Cloud: '+parts.join(' · '));else if(note)toast(note)}}
+   BMT.last=res;bmDownClear(true);const shown=bmPendDone(parts);if(parts.length&&force!==false&&!shown)toast('Cloud: '+parts.join(' · '));else if(note&&!shown)toast(note)}}
  catch(e){if(!BMT.stopped){if(bmDownErr(e)){if(force!==false)toast(C_NOTYET)}else{CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(!bmRawErr(e)){if(force!==false)toast('Cloud save failed — '+CSYNC.err)}else bmDownMaybe(e).then(d=>{if(force!==false)toast(d?C_NOTYET:'Cloud save failed — '+CSYNC.err)})}}}
- cloudPush._run=false;if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);
+ cloudPush._run=false;bmPendSync();if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);
  if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()};
 
