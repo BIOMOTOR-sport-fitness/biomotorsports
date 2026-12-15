@@ -6536,10 +6536,19 @@ async function bmOutboxFlush(){const L=bmOutbox();if(!L.length||!SB)return;const
 const bmIsOff=()=>OFF.on||navigator.onLine===false;
 window.addEventListener('online',()=>{setTimeout(()=>{if(OFF.on)bmOffBack();else bmOutboxFlush()},1500)});
 window.addEventListener('offline',()=>{if(CLOUD&&CME&&!OFF.on){OFF.on=true;OFF.since=Date.now();CSYNC={state:'Offline – saved on this device',at:Date.now(),err:''};toast('📴 Internet lost – working offline, data is saved on this device');clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}});
+/* v204: a password reset link (#access_token=…&type=recovery) signs the person in, so the "Set a new password" form must win
+   over the dashboard until they save a new password or cancel. The address is read before the Supabase client clears it,
+   so the form does not depend only on the PASSWORD_RECOVERY event. A used or expired link (#error=…) gets a clear message. */
+function cRecLink(){const a=String(location.hash||'').replace(/^#/,'')+'&'+String(location.search||'').replace(/^\?/,'');
+ return {rec:/(^|&)type=recovery(&|$)/.test(a),bad:/(^|&)error_code=otp_expired(&|$)/.test(a)||/(^|&)type=recovery(&|$)/.test(a)&&/(^|&)error=/.test(a)||/(^|&)error=access_denied(&|$)/.test(a)}}
+const C_BADLINK='<span style="color:var(--bad)"><b>This link does not work any more.</b> It was already used or it has expired. Tap <b>Forgot password?</b> below to get a new one.</span>';
 async function cloudInit(){if(bmGuard())return;
+ const RL=cRecLink();if(RL.rec&&!RL.bad){CREC=true;AU={view:'newpw',msg:'',inv:''}}else if(RL.bad){AU={view:'login',msg:C_BADLINK,inv:''}}
  try{await cloudLib();SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
   SB.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){CREC=true;AU={view:'newpw',msg:'',inv:''};render()}});
-  const {data}=await SB.auth.getSession();if(data&&data.session)await cloudMe();
+  const {data}=await SB.auth.getSession();
+  if(CREC&&!(data&&data.session)){CREC=false;AU={view:'login',msg:C_BADLINK,inv:''}}
+  if(data&&data.session)await cloudMe();
  }catch(e){CSYNC.err=String(e.message||e)}
  if(!CME&&(!navigator.onLine||bmNetErr(CSYNC.err)))bmOffStart();
  CREADY=true;applyBrand();render()}
@@ -6652,7 +6661,7 @@ const cloudDot=()=>CLOUD?`<span id="cloudDot" class="pill p-${CSYNC.err?'bad':'o
 function renderCloudAuth(){closeModal();document.body.classList.add('tvmode');const v=document.getElementById('view');let h='';
  if(!CREADY)h=`<h2 style="margin:16px 0 4px">Connecting…</h2><p class="muted">Opening your secure connection.</p>`;
  else if(CSYNC.err&&!SB)h=`<h2 style="margin:16px 0 4px">Cannot connect</h2><p class="muted">${esc(CSYNC.err)}</p><button class="btn pri" style="width:100%;padding:12px" onclick="location.reload()">Try again</button>`;
- else if(CREC||AU.view==='newpw')h=`<h2 style="margin:16px 0 4px">Set a new password</h2>${af('cnW','New password','password','','autocomplete="new-password"')}${af('cnW2','Confirm new password','password','','autocomplete="new-password"')}<button class="btn pri" style="width:100%;margin-top:14px;padding:12px" onclick="cAuthNewPw()">Save new password</button>`;
+ else if(CREC||AU.view==='newpw')h=`<h2 style="margin:16px 0 4px">Set a new password</h2><p class="muted" style="margin:0">${CME&&CME.email?'For <b>'+esc(CME.email)+'</b>. ':''}Choose a new password: at least 8 characters with letters and numbers.</p>${af('cnW','New password','password','','autocomplete="new-password"')}${af('cnW2','Confirm new password','password','','autocomplete="new-password"')}<button class="btn pri" style="width:100%;margin-top:14px;padding:12px" onclick="cAuthNewPw()">Save new password</button><div style="text-align:center;margin-top:12px;font-size:14px"><a href="javascript:void 0" style="color:var(--muted)" onclick="cAuthRecCancel()">Cancel and sign out</a></div>`;
  else if(CME&&CME.status!=='Active')h=`<h2 style="margin:16px 0 4px">${CME.status==='Pending'?'Waiting for approval':'Account '+esc(CME.status.toLowerCase())}</h2><p>Hi <b>${esc(CME.name)}</b>. ${CME.status==='Pending'?`Your account is created. ${esc(OWNER_ACC.name)} needs to approve it before the platform opens. Call or WhatsApp <b>${esc(OWNER_ACC.phone)}</b> to speed it up.`:'This account cannot open the platform. Contact '+esc(OWNER_ACC.name)+'.'}</p><div class="row"><button class="btn pri" onclick="cAuthCheck()">Check again</button><button class="btn" onclick="signOut()">Sign out</button></div>`;
  else if(AU.view==='sent')h=`<h2 style="margin:16px 0 4px">Check your email 📩</h2><p>${AU.sent}</p><button class="btn pri" style="width:100%;padding:12px" onclick="AU.view='login';AU.msg='';renderAuth()">Back to sign in</button>`;
  else if(AU.view==='signup')h=`<h2 style="margin:16px 0 4px">Create account</h2>${cGoogleOk()?`<button class="btn" style="width:100%;margin-top:14px;padding:11px;display:flex;justify-content:center;align-items:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600" onclick="cAuthGoogle()"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.6 28.6A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><div class="muted" style="text-align:center;font-size:12px;margin-top:10px">or use email</div>`:''}<p class="muted" style="margin:0">${AU.inv?'You have an invitation — your account opens as soon as you confirm your email and sign in.':`New accounts open after ${esc(OWNER_ACC.name)} approves them.`}</p>
@@ -6686,6 +6695,7 @@ async function cAuthSignup(){const n=aval('asN').trim(),e=normEmail(aval('asE'))
 async function cAuthForgot(){const e=normEmail(aval('cfE'));if(!/^\S+@\S+\.\S+$/.test(e)){toast('Enter a valid email');return}const {error}=await SB.auth.resetPasswordForEmail(e,{redirectTo:cRedirect()});if(error){toast(cErr(error));return}AU={view:'sent',msg:'',inv:'',sent:`If <b>${esc(e)}</b> has an account, a password reset link is on its way.`};renderAuth()}
 async function cAuthNewPw(){const w=aval('cnW');if(!pwOk(w)){toast('Password: at least 8 characters with letters and numbers');return}if(w!==aval('cnW2')){toast('Passwords do not match');return}
  const {error}=await SB.auth.updateUser({password:w});if(error){toast(cErr(error));return}CREC=false;AU={view:'login',msg:'',inv:''};try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}await cloudMe();location.hash='dashboard';render();toast(/Android/i.test(navigator.userAgent)&&!aoSecure()?'Password updated – open the BIOMOTOR app and sign in with the new password':'Password updated')}
+function cAuthRecCancel(){CREC=false;try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}signOut()}
 async function cAuthCheck(){await cloudMe();render();if(CME&&CME.status!=='Active')toast('Still waiting for approval')}
 /* owner control — cloud accounts */
 async function cloudProfiles(){if(bmT())return BMT.profiles();if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
@@ -6728,6 +6738,7 @@ function render(){
  if(location.hash.startsWith('#login-')){if(!authUser()){renderAuth();return}renderLogin(location.hash.slice(7));return}
  if(location.hash.startsWith('#inv-')){renderINV(location.hash.slice(5));return}
  if(location.hash.startsWith('#ev-')){renderEV(decodeURIComponent(location.hash.slice(4)));return}
+ if(CLOUD&&CREC){renderAuth();return}   // v204: reset link opened – set a new password first, even though the link signed them in
  const me=authUser();if(!me){renderAuth();return}
  document.body.classList.remove('tvmode');
  const p=cur();drawNav(p);topUser.textContent=me.name;topRole.textContent=me.role;if(!me.owner)topAv.textContent=me.name.split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();document.getElementById('crumbPage').textContent=TITLES[p]||'';
@@ -8941,7 +8952,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v203-2026-12-15';
+const BM_APP_VER='biomotor-v204-2026-12-15';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
