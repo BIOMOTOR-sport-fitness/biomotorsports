@@ -50,6 +50,13 @@
 <div class="modal" id="modal"><div class="card" id="modalBody"></div></div>
 <div class="toast" id="toast"></div>
 
+<script>/* v211: a password reset link is noted for this tab before any app code runs. This page always comes fresh from the
+   network, but the app code may come from an older saved copy that signs the person in, clears the address and only then
+   updates itself; the new code then finds this note and still opens "Set a new password". Only the account id is kept. */
+(function(){try{var a=String(location.hash||'').replace(/^#/,'')+'&'+String(location.search||'').replace(/^\?/,''),rec=/(^|&)type=recovery(&|$)/.test(a),
+ bad=/(^|&)error_code=otp_expired(&|$)/.test(a)||rec&&/(^|&)error=/.test(a)||/(^|&)error=access_denied(&|$)/.test(a),u='';if(!rec&&!bad)return;
+ if(!bad)try{var t=(a.match(/(^|&)access_token=([^&]+)/)||[])[2]||'';u=String(JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||'')}catch(e){}
+ if(!/^[0-9a-f-]{36}$/i.test(u))u='';sessionStorage.setItem('bm_rec',(bad?'bad':'ok')+'|'+Date.now()+'|'+u)}catch(e){}})()</script>
 <script>globalThis.BIOMOTOR_CONFIG='sk/config.sk'</script>
 <script src="js/cloud-tables.js"></script>
 <script src="js/app.js"></script>

@@ -6400,7 +6400,7 @@ function sess(){try{return Shubham.parse(localStorage.getItem(SESS_KEY)||session
 function authUser(){if(CLOUD)return CME&&CME.status==='Active'?CME:null;const s=sess();if(!s)return null;authDb();const a=accs().find(x=>x.id===s.id);if(!a||a.status!=='Active'||a.ver!==s.ver&&a.ver)return null;return a}
 const isAdmin=a=>a&&(a.owner||['Owner','Organization Admin'].includes(a.role));
 function signIn(a,remember){const v={id:a.id,ver:a.ver||0,at:Date.now()};try{(remember?localStorage:sessionStorage).setItem(SESS_KEY,Shubham.stringify(v));(remember?sessionStorage:localStorage).removeItem(SESS_KEY)}catch(e){}a.lastLogin=new Date().toISOString();save()}
-function signOut(){try{if(CLOUD&&CME&&CDIRTY&&CBASE.data){bmPendSync(true);setTimeout(()=>toast('💾 Changes not yet saved to the cloud stay on this device – they are saved the next time you sign in here'),700)}}catch(e){}   // v207
+function signOut(){cRecClear();try{if(CLOUD&&CME&&CDIRTY&&CBASE.data){bmPendSync(true);setTimeout(()=>toast('💾 Changes not yet saved to the cloud stay on this device – they are saved the next time you sign in here'),700)}}catch(e){}   // v207
  try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){let w=0;try{w=bmOutboxMine().filter(r=>!r._err).length}catch(e){}if(w)setTimeout(()=>toast(`⏳ ${w} entr${w===1?'y':'ies'} still wait on this device – they upload the next time you sign in here`),400);   // v206: kept, never sent as someone else
  try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{}).then(()=>{try{bmDownBar()}catch(e){}});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
 function authShell(body){const b=brInit();return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,color-mix(in srgb,${b.accent} 25%,transparent),transparent 45%),linear-gradient(160deg,#8f0c1c,#d81f36)">
@@ -6662,7 +6662,20 @@ async function bmDownMaybe(e){if(bmDownErr(e))return true;if(!bmRawErr(e)||navig
    over the dashboard until they save a new password or cancel. The address is read before the Supabase client clears it,
    so the form does not depend only on the PASSWORD_RECOVERY event. A used or expired link (#error=…) gets a clear message. */
 function cRecLink(){const a=String(location.hash||'').replace(/^#/,'')+'&'+String(location.search||'').replace(/^\?/,'');
- return {rec:/(^|&)type=recovery(&|$)/.test(a),bad:/(^|&)error_code=otp_expired(&|$)/.test(a)||/(^|&)type=recovery(&|$)/.test(a)&&/(^|&)error=/.test(a)||/(^|&)error=access_denied(&|$)/.test(a)}}
+ const rec=/(^|&)type=recovery(&|$)/.test(a),bad=/(^|&)error_code=otp_expired(&|$)/.test(a)||rec&&/(^|&)error=/.test(a)||/(^|&)error=access_denied(&|$)/.test(a);
+ if(rec||bad)return {rec,bad,uid:bad?'':cJwtSub((a.match(/(^|&)access_token=([^&]+)/)||[])[2])};
+ // v211: index.html keeps a note of the link for this tab, so a reset still opens the form when an older copy of the app ran first,
+ // signed the person in, cleared the address and then updated itself (the address no longer says type=recovery)
+ const st=cRecStored();return st?{rec:!st.bad,bad:st.bad,uid:st.uid,stored:true}:{rec:false,bad:false,uid:''}}
+/* v211: the account id inside a sign-in token (the token itself is never kept) */
+function cJwtSub(t){try{const p=String(t||'').split('.')[1];if(!p)return '';const j=JSON.parse(atob(p.replace(/-/g,'+').replace(/_/g,'/')));
+ return /^[0-9a-f-]{36}$/i.test(String(j.sub||''))?String(j.sub):''}catch(e){return ''}}
+const BM_REC_KEY='bm_rec';   // written by index.html: "ok|time|account id" or "bad|time"
+function cRecStored(){try{const s=String(sessionStorage.getItem(BM_REC_KEY)||'').split('|');if(!/^(ok|bad)$/.test(s[0]))return null;
+ if(!(Date.now()-Number(s[1])<30*60000)){sessionStorage.removeItem(BM_REC_KEY);return null}
+ return {bad:s[0]==='bad',uid:/^[0-9a-f-]{36}$/i.test(s[2]||'')?s[2]:''}}catch(e){return null}}
+function cRecClear(){try{sessionStorage.removeItem(BM_REC_KEY)}catch(e){}}
+const C_BADLINK_IN=me=>`<h3 style="margin-top:0">This reset link does not work any more</h3><p>It was already used or it has expired. You are still signed in as <b>${esc(me&&me.email||'')}</b>.</p><p class="muted">To get a new link: tap <b>Logout</b>, then <b>Forgot password?</b> on the sign-in screen.</p><div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="closeModal()">OK</button></div>`;
 const C_BADLINK='<span style="color:var(--bad)"><b>This link does not work any more.</b> It was already used or it has expired. Tap <b>Forgot password?</b> below to get a new one.</span>';
 async function cloudInit(){if(bmGuard())return;let ie=null;
  const RL=cRecLink();if(RL.rec&&!RL.bad){CREC=true;AU={view:'newpw',msg:'',inv:''}}else if(RL.bad){AU={view:'login',msg:C_BADLINK,inv:''}}
@@ -6670,7 +6683,13 @@ async function cloudInit(){if(bmGuard())return;let ie=null;
   SB.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){CREC=true;AU={view:'newpw',msg:'',inv:''};render()}});
   const {data,error:se}=await SB.auth.getSession();if(se&&bmCloudDown(se))ie=se;   // v205: a sign-in check the cloud could not answer
   if(CREC&&!(data&&data.session)){CREC=false;AU={view:'login',msg:C_BADLINK,inv:''}}
+  // v211: the form is only for the account the link is for. If the link could not sign in and an older session of someone
+  // else is still on this device, that session must never get the "Set a new password" form.
+  let recFail=RL.bad||RL.rec&&!CREC;
+  if(CREC&&RL.uid&&data.session.user&&data.session.user.id!==RL.uid){CREC=false;recFail=true;AU={view:'login',msg:C_BADLINK,inv:''}}
+  if(!CREC)cRecClear();
   if(data&&data.session)await cloudMe();
+  if(recFail&&CME)setTimeout(()=>modal(C_BADLINK_IN(CME)),400);   // v211: signed in already – say why there is no form
   if(CME&&CSYNC.state==='Offline'&&(bmCloudDown(CSYNC.err)||!(await bmCloudPing())))bmOffFromPull();
  }catch(e){CSYNC.err=String(e.message||e);ie=e}
  // v205: no internet, or the cloud is down (maintenance): open the saved copy on a device that was signed in, otherwise say so on the sign-in screen
@@ -6920,8 +6939,8 @@ async function cAuthSignup(){const n=aval('asN').trim(),e=normEmail(aval('asE'))
  AU={view:'sent',inv:AU.inv,msg:'',sent:`We sent a confirmation link to <b>${esc(e)}</b>. Open it, then sign in here.${e===OWNER_ACC.email?' This is the owner email — your account opens with full owner control.':AU.inv?'':` After that, ${esc(OWNER_ACC.name)} approves your account.`}`};renderAuth()}
 async function cAuthForgot(){const e=normEmail(aval('cfE'));if(!/^\S+@\S+\.\S+$/.test(e)){toast('Enter a valid email');return}const {error}=await SB.auth.resetPasswordForEmail(e,{redirectTo:cRedirect()});if(error){toast(cErr(error));return}AU={view:'sent',msg:'',inv:'',sent:`If <b>${esc(e)}</b> has an account, a password reset link is on its way.`};renderAuth()}
 async function cAuthNewPw(){const w=aval('cnW');if(!pwOk(w)){toast('Password: at least 8 characters with letters and numbers');return}if(w!==aval('cnW2')){toast('Passwords do not match');return}
- const {error}=await SB.auth.updateUser({password:w});if(error){toast(cErr(error));return}CREC=false;AU={view:'login',msg:'',inv:''};try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}await cloudMe();location.hash='dashboard';render();toast(/Android/i.test(navigator.userAgent)&&!aoSecure()?'Password updated – open the BIOMOTOR app and sign in with the new password':'Password updated')}
-function cAuthRecCancel(){CREC=false;try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}signOut()}
+ const {error}=await SB.auth.updateUser({password:w});if(error){toast(cErr(error));return}CREC=false;cRecClear();AU={view:'login',msg:'',inv:''};try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}await cloudMe();location.hash='dashboard';render();toast(/Android/i.test(navigator.userAgent)&&!aoSecure()?'Password updated – open the BIOMOTOR app and sign in with the new password':'Password updated')}
+function cAuthRecCancel(){CREC=false;cRecClear();try{history.replaceState(null,'',location.pathname+'#dashboard')}catch(x){}signOut()}
 async function cAuthCheck(){await cloudMe();render();if(CME&&CME.status!=='Active')toast('Still waiting for approval')}
 /* owner control — cloud accounts */
 async function cloudProfiles(){if(bmT())return BMT.profiles();if(!SB||!isAdmin(CME))return;const {data,error}=await SB.from('profiles').select('*').order('created_at');if(error){toast(cErr(error));return}CPROF=(data||[]).map(cRow);await cLoginInfo();if(cur()==='coaches-users')render()}
@@ -9208,7 +9227,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v210-2026-12-16';
+const BM_APP_VER='biomotor-v211-2026-12-16';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
