@@ -90,7 +90,7 @@ function seed(){
 }
 let db;
 function load(){try{const s=localStorage.getItem(KEY);db=s?Object.assign(seed(),Shubham.parse(s)):seed()}catch(e){db=seed()}bmSafeIds(db)}
-function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db));save._w=0}catch(e){if(!save._w||Date.now()-save._w>60000){save._w=Date.now();setTimeout(()=>toast(CLOUD?'⚠ This device is out of storage – changes are kept in the cloud only. Free space or remove large videos/photos.':'⚠ Not saved: this device is out of storage. Export a backup (Settings) and remove large videos/photos.'),50)}console.error('BIOMOTOR save',e)}try{if(typeof BMT!=='undefined'&&BMT.commSync)BMT.commSync(db.comms)}catch(e){}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
+function save(){if(typeof roUser==='function'&&roUser(authUser())){axRevert();return}try{localStorage.setItem(KEY,Shubham.stringify(db));save._w=0;bmDbMark()}catch(e){if(!save._w||Date.now()-save._w>60000){save._w=Date.now();setTimeout(()=>toast(CLOUD?'⚠ This device is out of storage – changes are kept in the cloud only. Free space or remove large videos/photos.':'⚠ Not saved: this device is out of storage. Export a backup (Settings) and remove large videos/photos.'),50)}console.error('BIOMOTOR save',e)}try{if(typeof BMT!=='undefined'&&BMT.commSync)BMT.commSync(db.comms)}catch(e){}accSave();if(CLOUD&&CME&&CME.status==='Active')cloudQueue()}
 load();
 const MCATS=['Speed','Agility','Power','Strength','Conditioning','Mobility','Medical','Body Composition','Sport Specific','Coach Custom'];
 const DRILLS=[['10m Acceleration',10],['20m Sprint',20],['30m Sprint',30],['40 yd Dash',36.58],['Flying Sprint',20],['Max Velocity (GPS)',''],['5-10-5 Pro Agility',''],['L-Drill',''],['T-Test',''],['505 Agility',''],['Custom sprint',20]];
@@ -6400,7 +6400,8 @@ function sess(){try{return Shubham.parse(localStorage.getItem(SESS_KEY)||session
 function authUser(){if(CLOUD)return CME&&CME.status==='Active'?CME:null;const s=sess();if(!s)return null;authDb();const a=accs().find(x=>x.id===s.id);if(!a||a.status!=='Active'||a.ver!==s.ver&&a.ver)return null;return a}
 const isAdmin=a=>a&&(a.owner||['Owner','Organization Admin'].includes(a.role));
 function signIn(a,remember){const v={id:a.id,ver:a.ver||0,at:Date.now()};try{(remember?localStorage:sessionStorage).setItem(SESS_KEY,Shubham.stringify(v));(remember?sessionStorage:localStorage).removeItem(SESS_KEY)}catch(e){}a.lastLogin=new Date().toISOString();save()}
-function signOut(){try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){let w=0;try{w=bmOutboxMine().filter(r=>!r._err).length}catch(e){}if(w)setTimeout(()=>toast(`⏳ ${w} entr${w===1?'y':'ies'} still wait on this device – they upload the next time you sign in here`),400);   // v206: kept, never sent as someone else
+function signOut(){try{if(CLOUD&&CME&&CDIRTY&&CBASE.data){bmPendSync(true);setTimeout(()=>toast('💾 Changes not yet saved to the cloud stay on this device – they are saved the next time you sign in here'),700)}}catch(e){}   // v207
+ try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){let w=0;try{w=bmOutboxMine().filter(r=>!r._err).length}catch(e){}if(w)setTimeout(()=>toast(`⏳ ${w} entr${w===1?'y':'ies'} still wait on this device – they upload the next time you sign in here`),400);   // v206: kept, never sent as someone else
  try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{}).then(()=>{try{bmDownBar()}catch(e){}});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
 function authShell(body){const b=brInit();return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,color-mix(in srgb,${b.accent} 25%,transparent),transparent 45%),linear-gradient(160deg,#8f0c1c,#d81f36)">
  <div class="card" style="max-width:460px;width:100%;margin:0"><div style="text-align:center"><img src="${bmLogo()}" style="max-width:380px;width:100%"><div class="muted" style="margin-top:6px">${esc(b.platform||'Performance Platform')}</div>${bmSlogan()?`<div class="bm-slogan" style="margin-top:8px;font-weight:700;font-style:italic;font-size:15px;line-height:1.35;color:var(--accent)">${bmSloganHTML()}</div>`:''}</div>${AU.msg?`<div style="margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--card2);font-size:14px">${AU.msg}</div>`:''}${body}
@@ -6516,7 +6517,8 @@ function bmOffStart(){let c=null;try{c=JSON.parse(localStorage.getItem('bm_cme_o
  // v205: only the login this device is signed in with (never another person's saved identity)
  let su='';try{const o=JSON.parse(ses);su=String((o&&o.user&&o.user.id)||(o&&o.currentSession&&o.currentSession.user&&o.currentSession.user.id)||'')}catch(e){}
  const cu=String(c.uid||(c.me&&(c.me.id||c.me.user))||'');if(su&&cu&&su!==cu)return false;
- CME=c.me;OFF.on=true;OFF.since=Date.now();OFF.dirty=false;load();bmDownSet();
+ CME=c.me;OFF.on=true;OFF.since=Date.now();OFF.dirty=false;load();CBASE={data:null,ts:null};CDIRTY=false;bmDownSet();
+ bmPendRestore(true).then(x=>{if(x){try{render()}catch(e){}bmDownBar()}},()=>{});   // v207
  clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000);return true}
 // records created while offline (any top-level list, items with a newer "at" time) are kept when the cloud copy arrives
 function bmOffMerge(local){let n=0;const since=new Date(OFF.since-60000).toISOString();Object.keys(local||{}).forEach(k=>{const L=local[k];if(!Array.isArray(L))return;if(!Array.isArray(db[k]))db[k]=[];
@@ -6525,7 +6527,7 @@ function bmOffMerge(local){let n=0;const since=new Date(OFF.since-60000).toISOSt
 async function bmOffBack(){if(!OFF.on||OFF.busy||bmGuard())return;OFF.busy=true;const local=Shubham.parse(Shubham.stringify(db));
  try{await cloudLib();if(!SB)SB=globalThis.supabase.createClient(CLOUD_CFG.url,CLOUD_CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'bm_sb_auth'}});
   const keep=CME;CME=null;OFF.on=false;await cloudMe();if(!CME||CSYNC.state==='Offline'){CME=keep;OFF.on=true;bmDownSet();OFF.busy=false;return}
-  const n=bmOffMerge(local);if(n){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}await cloudPush(true)}
+  const n=bmOffMerge(local);if(n||CDIRTY){try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}if(n)CDIRTY=true;await cloudPush(true)}
   clearInterval(OFF.t);await bmOutboxFlush();bmDownClear(true);toast('🌐 Back online'+(n?` – ${n} offline record(s) saved to the cloud`:''));render()}
  catch(e){OFF.on=true;if(!CME)CME=(JSON.parse(localStorage.getItem('bm_cme_off')||'{}').me)||null}
  OFF.busy=false}
@@ -6602,35 +6604,38 @@ async function bmCloudPing(){if(!bmFetchOk()||!CLOUD_CFG.url)return true;const r
 // is our own site answering? Tells "no internet" from "cloud down" when the browser still says it is online.
 async function bmSitePing(){if(!bmFetchOk()||!/^https?:$/.test(location.protocol))return true;const r=await bmPing('manifest.webmanifest?ping='+Date.now());return !!r}
 const BM_DOWN_OB=' Athletes can still log training load, wellness, meals and heart rate: these wait on this device and upload by themselves.';
-const BM_DOWN_TXT={cloud:'<b>The BIOMOTOR cloud is under maintenance.</b> You can open and read your saved data.'+BM_DOWN_OB+' Please wait with other new entries and changes until it is back. This message goes away by itself.',
- net:'<b>No internet connection.</b> You can open and read the data saved on this device.'+BM_DOWN_OB+' Please wait with other new entries and changes until you are back online.'};
+const BM_DOWN_STAFF=' Staff changes are kept on this device, also after a reload, and saved to the cloud by themselves when it is back. Fees, invites, accounts, permissions, approvals, archive and messages need the cloud and are paused until then.';
+const BM_DOWN_TXT={cloud:'<b>The BIOMOTOR cloud is under maintenance.</b> You can open and read your saved data.'+BM_DOWN_OB+BM_DOWN_STAFF+' This message goes away by itself.',
+ net:'<b>No internet connection.</b> You can open and read the data saved on this device.'+BM_DOWN_OB+BM_DOWN_STAFF};
 const C_DOWNMSG='<b>Sign-in is paused while the BIOMOTOR cloud is under maintenance.</b> Please try again in a little while. Your data is safe.';
 function bmDownBar(){if(typeof document==='undefined'||!document.body)return;let el=document.getElementById('bmDownBar');
  const M=bmOutboxMine(),w=M.filter(r=>!r._err),b=M.filter(r=>r._err);   // v206: my entries that wait, and the ones the cloud refused
+ const pend=CLOUD&&CDIRTY&&(BMDOWN.on||OFF.on);   // v207: staff changes that wait for the cloud
  if(!BMDOWN.on&&!w.length&&!b.length){if(el)el.remove();return}
  if(!el){el=document.createElement('div');el.id='bmDownBar';el.setAttribute('role','status');document.body.insertBefore(el,document.body.firstChild)}
  el.style.cssText='padding:9px 16px;font-size:13px;line-height:1.45;text-align:center;color:var(--text);background:color-mix(in srgb,var('+(BMDOWN.on||b.length?'--warn':'--acc,#38bdf8')+') 24%,var(--bg2,#fff));border-bottom:1px solid var(--line)';
  const es=n=>n+' entr'+(n===1?'y':'ies');
  el.innerHTML=(BMDOWN.on?(BMDOWN.why==='net'?'📴 ':'🛠 ')+BM_DOWN_TXT[BMDOWN.why==='net'?'net':'cloud']:'')+
+  (pend?`<div id="bmPendNote" style="margin-top:4px">💾 <b>Your changes are kept on this device</b> – also after a reload – and saved to the cloud by themselves when it is back.</div>`:'')+
   (w.length?`<div id="bmObWait" style="margin-top:${BMDOWN.on?4:0}px">⏳ <b>${es(w.length)} waiting to upload</b> – saved on this device, sent by itself when the cloud answers.${BMDOWN.on?'':' <button class="btn sm" data-ro-ok onclick="bmOutboxFlush()">Send now</button>'}</div>`:'')+
   (b.length?`<div id="bmObBad" style="margin-top:4px;color:var(--bad)">⚠ <b>${es(b.length)} could not be uploaded</b> – the cloud did not accept ${b.length===1?'it':'them'}: ${b.slice(0,3).map(r=>esc(bmObName(r)+' '+fmtDate(r.log_date)+': '+r._err)).join(' · ')}${b.length>3?' …':''} <button class="btn sm" data-ro-ok onclick="bmObRetry()">Try again</button> <button class="btn sm ghost" data-ro-ok onclick="bmObDiscard()">Discard</button></div>`:'')}
 function bmDownState(){CSYNC={state:BMDOWN.why==='net'?'Offline – no internet':'Cloud maintenance – waiting',at:Date.now(),err:''};
  try{const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}catch(e){}}
 // the cloud (or the internet) is not answering: banner on, and decide which of the two it is
-function bmDownSet(why){const was=BMDOWN.on;BMDOWN.on=true;if(!was)BMDOWN.since=Date.now();BMDOWN.why=why||(navigator.onLine===false?'net':'cloud');bmDownState();bmDownBar();
+function bmDownSet(why){const was=BMDOWN.on;BMDOWN.on=true;if(!was)BMDOWN.since=Date.now();BMDOWN.why=why||(navigator.onLine===false?'net':'cloud');bmDownState();bmDownBar();bmDownLockAll();
  if(!why&&BMDOWN.why==='cloud')bmSitePing().then(ok=>{if(!ok&&BMDOWN.on){BMDOWN.why='net';bmDownState();bmDownBar()}},()=>{})}
 // a page that is open with unsaved changes tries again by itself
 function bmDownRetry(){clearTimeout(BMDOWN.t);const d=[30000,60000][BMDOWN.n]||120000;BMDOWN.n++;
  BMDOWN.t=setTimeout(()=>{if(OFF.on||!CDIRTY||!SB||!CME)return;cloudPush(false)},d)}
 // the cloud answered again
-function bmDownClear(quiet){clearTimeout(BMDOWN.t);BMDOWN.n=0;if(!BMDOWN.on)return;BMDOWN.on=false;BMDOWN.why='';bmDownBar();
+function bmDownClear(quiet){clearTimeout(BMDOWN.t);BMDOWN.n=0;if(!BMDOWN.on)return;BMDOWN.on=false;BMDOWN.why='';bmDownBar();bmDownUnlock();
  if(!OFF.on&&/maintenance|Offline – no internet/.test(CSYNC.state||''))CSYNC={state:'Synced',at:Date.now(),err:''};
  if(!quiet)toast('☁ The cloud is back'+(CDIRTY?' – saving your changes':''));if(CDIRTY&&!OFF.on&&SB&&CME&&!cloudPush._run)setTimeout(()=>cloudPush(false),300);
  if(!OFF.on&&SB&&bmOutboxMine().some(r=>!r._err))setTimeout(()=>bmOutboxFlush(),600)}
 // signed in, but the first data read failed because the cloud is down: work from the saved copy until it is back
-function bmOffFromPull(){OFF.on=true;OFF.since=Date.now();OFF.dirty=false;CDIRTY=false;load();bmDownSet();clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}
+function bmOffFromPull(){OFF.on=true;OFF.since=Date.now();OFF.dirty=false;if(!(CDIRTY&&CBASE.data)){CDIRTY=false;load();CBASE={data:null,ts:null};bmPendRestore(true).then(x=>{if(x){try{render()}catch(e){}bmDownBar()}},()=>{})}bmDownSet();clearInterval(OFF.t);OFF.t=setInterval(()=>{if(navigator.onLine)bmOffBack()},30000)}
 // a failed cloud call: true when it was the cloud or the internet (then banner + retry), false for any other error
-function bmDownErr(e){if(!bmCloudDown(e))return false;bmDownSet();if(CDIRTY)bmDownRetry();return true}
+function bmDownErr(e){if(!bmCloudDown(e))return false;if(CDIRTY)BMPEND.up=true;bmDownSet();if(CDIRTY)bmDownRetry();return true}
 /* supabase-js keeps only the text of an answer that is not JSON (a 503 page from the cloud's gateway, say), with no code.
    A real answer from the database always has a code. So for an error with no code, ask the cloud's health check before
    showing the error: if the cloud does not answer, it is a downtime, not a problem with the data. */
@@ -6709,6 +6714,102 @@ function cMerge(b,l,r){if(cEq(l,r))return l;if(cEq(l,b))return r;if(cEq(r,b))ret
 /* big drop in a list that had data = probably an accident (wrong device, old backup, bug) */
 function cBigLoss(base,now){if(!base||!now)return [];const L=[];Object.keys(base).forEach(k=>{const a=base[k],b=now[k];if(!Array.isArray(a)||a.length<5)return;const m=Array.isArray(b)?b.length:0;if(m<a.length*0.5)L.push(`${k}: ${a.length} → ${m}`)});return L}
 function cSetBase(data,ts){bmSafeIds(data);CBASE={data:cClone(data),ts:ts||null}}
+/* ---- v207: staff changes made while the cloud is away survive a page reload ----
+   Until v206 the last cloud copy (CBASE) and the "changed" flag lived only in memory: after a reload the cloud copy replaced every
+   edit and delete made on this device (only new records with a time came back). Now, while changes wait, this device keeps, per
+   login and academy, the last cloud copy and its own copy in IndexedDB (localStorage if IndexedDB is not there). On the next start
+   the 3-way merge cMerge(last cloud copy, this device, cloud now) brings back new, edited and deleted records and uploads them by
+   itself; then a short list says what happened (fields someone else also changed, changes the cloud refused). The server (RLS)
+   still decides what may be saved, and the large-delete check (cBigLoss) still asks first. */
+var BMPEND={t:null,up:false,mine:0,c:{f:0,d:0,e:0},tab:Math.random().toString(36).slice(2,10),has:false,w:0};
+const BMP_LS='bm_pend_';
+function bmIdb(){if(bmIdb.p)return bmIdb.p;bmIdb.p=new Promise(ok=>{try{if(!globalThis.indexedDB)return ok(null);const r=indexedDB.open('biomotor_pending',1);
+ r.onupgradeneeded=()=>{try{r.result.createObjectStore('p')}catch(e){}};r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null);r.onblocked=()=>ok(null)}catch(e){ok(null)}});return bmIdb.p}
+// one IndexedDB step; undefined = IndexedDB not usable here (then localStorage is used)
+async function bmIdbDo(mode,fn){const d=await bmIdb();if(!d)return undefined;
+ return new Promise(ok=>{try{const t=d.transaction('p',mode),s=t.objectStore('p');const q=fn(s);let v=null;if(q)q.onsuccess=()=>{v=q.result===undefined?null:q.result};
+  t.oncomplete=()=>ok(v);t.onerror=t.onabort=()=>ok(undefined)}catch(e){ok(undefined)}})}
+async function bmPendGet(u){const v=await bmIdbDo('readonly',s=>s.get('u:'+u));if(v)return v;
+ try{const s=localStorage.getItem(BMP_LS+u);if(s)return Shubham.parse(s)}catch(e){}return null}
+async function bmPendMeta(u){const v=await bmIdbDo('readonly',s=>s.get('m:'+u));if(v)return v;
+ try{const s=localStorage.getItem(BMP_LS+u);if(s){const r=Shubham.parse(s);return r?{tab:r.tab,saved:r.saved}:null}}catch(e){}return null}
+async function bmPendPut(u,rec){const v=await bmIdbDo('readwrite',s=>{s.put(rec,'u:'+u);return s.put({tab:rec.tab,saved:rec.saved,org:rec.org},'m:'+u)});
+ if(v!==undefined){try{localStorage.removeItem(BMP_LS+u)}catch(e){}return true}
+ try{localStorage.setItem(BMP_LS+u,Shubham.stringify(rec));return true}catch(e){return false}}
+async function bmPendDel(u){await bmIdbDo('readwrite',s=>{s.delete('u:'+u);return s.delete('m:'+u)});try{localStorage.removeItem(BMP_LS+u)}catch(e){}}
+const bmPendOrg=()=>{try{return bmT()?String(BMT.org||(CME&&CME.org)||''):'main'}catch(e){return 'main'}};
+// whose copy the device copy (KEY) is, and when it was last changed by a save
+function bmDbMark(){try{if(CLOUD&&CME&&CME.id)localStorage.setItem('bm_db_who',JSON.stringify({u:String(CME.id),at:Date.now()}))}catch(e){}}
+function bmDbWho(){try{return JSON.parse(localStorage.getItem('bm_db_who')||'null')}catch(e){return null}}
+// keep (changes wait) or drop (all saved) this login's waiting changes; after every change and every sync
+function bmPendSync(now){clearTimeout(BMPEND.t);
+ const go=async()=>{if(!CLOUD||!CME||!CME.id)return;const u=String(CME.id);
+  if(CDIRTY&&CBASE.data){const who=bmDbWho();const rec={v:1,uid:u,org:bmPendOrg(),ts:CBASE.ts||null,base:CBASE.data,local:db,at:who&&who.u===u?who.at:Date.now(),saved:Date.now(),tab:BMPEND.tab,up:!!BMPEND.up};
+   BMPEND.has=true;const ok=await bmPendPut(u,rec);
+   if(!ok&&Date.now()-BMPEND.w>60000){BMPEND.w=Date.now();toast('⚠ This device is out of storage – changes that wait for the cloud may be lost after a reload. Keep this page open.')}}
+  else if(BMPEND.has){const m=await bmPendMeta(u);if(CDIRTY)return;if(!m||m.tab===BMPEND.tab){await bmPendDel(u);BMPEND.has=false}}};   // another tab's waiting changes are its own
+ if(now)return go();BMPEND.t=setTimeout(go,500);return Promise.resolve()}
+function bmPendQ(){try{if(OFF.on||BMDOWN.on)BMPEND.up=true}catch(e){}bmPendSync()}
+// at start (or when the first cloud read fails): bring back the changes a reload left waiting. off = working from the device copy
+async function bmPendRestore(off){if(!CLOUD||!CME||!CME.id||CBASE.data)return false;const u=String(CME.id);let r=null;try{r=await bmPendGet(u)}catch(e){}
+ if(CBASE.data)return false;   // a cloud copy arrived meanwhile
+ const mine=!!(r&&String(r.uid)===u&&r.base&&r.local&&String(r.org||'')===bmPendOrg());   // only this login, only this academy
+ if(!mine){if(off)cSetBase(db,null);return false}   // nothing waits: the device copy is the last cloud copy
+ let local=r.local;const who=bmDbWho();
+ if(who&&who.u===u&&who.at>(r.at||0)){try{const s=localStorage.getItem(KEY);if(s)local=Shubham.parse(s)}catch(e){}}   // saved after the last keep: the device copy is newer
+ db=Object.assign(seed(),local);bmSafeIds(db);CBASE={data:r.base,ts:r.ts||null};bmSafeIds(CBASE.data);CDIRTY=true;BMPEND.up=true;BMPEND.has=true;
+ try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}bmDbMark();await bmPendSync(true);try{authDb()}catch(e){}return true}
+// what a merge had to decide: f = same field changed on both sides (this device's kept), e = edited here and deleted there (kept),
+// d = deleted here and edited there (kept, the other side's edit wins over a delete) – same rules as cMerge
+function cClash(b,l,r,c){if(l===undefined||r===undefined||cEq(l,r)||cEq(l,b)||cEq(r,b))return;
+ const lo=l&&typeof l==='object',ro=r&&typeof r==='object';
+ if(lo&&ro&&!Array.isArray(l)&&!Array.isArray(r)){const B=(b&&typeof b==='object'&&!Array.isArray(b))?b:{};new Set([...Object.keys(r),...Object.keys(l)]).forEach(k=>cClash(B[k],l[k],r[k],c));return}
+ if(Array.isArray(l)&&Array.isArray(r)&&(cIdList(l)||!l.length)&&(cIdList(r)||!r.length)&&(l.length||r.length)){
+  const B=new Map((cIdList(b)?b:[]).map(x=>[String(x.id),x])),L=new Map(l.map(x=>[String(x.id),x])),R=new Map(r.map(x=>[String(x.id),x]));
+  L.forEach((li,id)=>{const bi=B.get(id),ri=R.get(id);if(ri)cClash(bi,li,ri,c);else if(bi&&!cEq(li,bi))c.e++});
+  R.forEach((ri,id)=>{const bi=B.get(id);if(!L.has(id)&&bi&&!cEq(ri,bi))c.d++});return}
+ c.f++}
+function bmPendMerge(b,l,r){if(BMPEND.up){try{cClash(b,l,r,BMPEND.c)}catch(e){}}return cMerge(b,l,r)}
+// how many records this device changed (new, edited, deleted) compared with the last cloud copy
+const BM_PEND_SKIP=['profile','__sc','messages','motionAccess','motionUsage','comms','users','motionCompute'];
+function cMine(b,l){let n=0;if(!b||!l)return 0;new Set([...Object.keys(b),...Object.keys(l)]).forEach(k=>{if(BM_PEND_SKIP.includes(k)||k.startsWith('__'))return;const x=b[k],y=l[k];if(cEq(x,y))return;
+ if(Array.isArray(x)&&Array.isArray(y)&&(cIdList(x)||!x.length)&&(cIdList(y)||!y.length)){const B=new Map(x.map(i=>[String(i.id),i])),L=new Map(y.map(i=>[String(i.id),i]));
+  L.forEach((i,id)=>{if(!B.has(id)||!cEq(B.get(id),i))n++});B.forEach((i,id)=>{if(!L.has(id))n++})}else n++});return n}
+// after the upload of changes made while the cloud was away: say what happened. true = the problems were shown here
+function bmPendDone(parts){bmPendSync(true);if(!BMPEND.up||CDIRTY)return false;const c=BMPEND.c,n=BMPEND.mine||0;BMPEND.up=false;BMPEND.mine=0;BMPEND.c={f:0,d:0,e:0};
+ const L=[],pl=(k,a,b)=>k===1?a:b;
+ if(c.f)L.push(`${c.f} ${pl(c.f,'field was','fields were')} also changed by someone else – your version was kept`);
+ if(c.e)L.push(`${c.e} ${pl(c.e,'record you changed was','records you changed were')} deleted by someone else – ${pl(c.e,'it was','they were')} kept with your changes`);
+ if(c.d)L.push(`${c.d} ${pl(c.d,'record you deleted was','records you deleted were')} changed by someone else – ${pl(c.d,'it was','they were')} kept`);
+ (parts||[]).forEach(p=>L.push(p));if(!n&&!L.length)return false;
+ const head=n?`☁ ${n} ${pl(n,'change','changes')} made while the cloud was away ${pl(n,'is','are')} now saved`:'☁ Back in sync with the cloud';
+ if(!L.length){toast(head);return true}
+ const md=document.getElementById('modal');if(md&&md.classList.contains('open')){toast(head+' · '+L.join(' · '));return true}
+ modal(`<h3 style="margin-top:0">${esc(head)}</h3><ul id="bmPendSum">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="row" style="justify-content:flex-end"><button class="btn pri" data-ro-ok onclick="closeModal()">OK</button></div>`);return true}
+/* v207: what needs the cloud (server checks, audit log or money) is paused while it is away, instead of being kept for later:
+   the buttons are shown disabled with one line of explanation, and the actions themselves refuse with the same line. */
+const C_NEEDCLOUD='Needs the cloud – try again after maintenance';
+const BM_NEEDCLOUD=['payNew','paySaveNew','payRefund','payMonthly','payMonthlyGo','payMark','payMarkSave','payAcctSave','subPay','subRecord','subVerify',
+ 'mcDepAct','mcsDep','mcsAdj','mcsDecide','mcBill','mcsPrices','mcAccSet','mcExtend','mcCash','mcStart','axExtend','axSetUntil','axLockNow',
+ 'invCreate','invResend','invSet','invAccept','imInvite','lwInvite','obInvParentSave','accApprove','accDel','accResetPw','accOwnPwSave','accSet','cAccSetPw','cuAddCoachSave','cuArchive',
+ 'cuAsgSet','cuLinkSet','cuLink','cuBulk','cuSingle','lnLink','lnUnlink','bmSpPerm','bmRankName','bmRankAcademy','bmSpReview','athArchive','bmRestore','sendSrv','archiveThread'];
+const BM_NEEDCLOUD_BMT=['setPerm','setShare','setRankName','setAcademyRankings','restore','submitSprint','profUpd','msgDirect','msgDirectAthlete','msgGroup','msgPost','msgAnnounce',
+ 'msgAnnDelete','msgArchive','mcDeposit','mcDecide','mcAdjust','mcLimit','mcPrices'];
+const bmCloudGone=()=>{try{return !!(CLOUD&&CME&&(OFF.on||BMDOWN.on))}catch(e){return false}};
+function bmNeedCloud(){if(!bmCloudGone())return false;toast('⏸ '+C_NEEDCLOUD);return true}
+setTimeout(()=>{BM_NEEDCLOUD.forEach(n=>{const f=globalThis[n];if(typeof f!=='function'||f._bmNc)return;const g=function(){if(bmNeedCloud())return;return f.apply(this,arguments)};g._bmNc=1;globalThis[n]=g});
+ try{if(globalThis.BMT)BM_NEEDCLOUD_BMT.forEach(n=>{const f=BMT[n];if(typeof f!=='function'||f._bmNc)return;const g=function(){if(bmCloudGone())return Promise.reject(new Error(C_NEEDCLOUD));return f.apply(this,arguments)};g._bmNc=1;BMT[n]=g})}catch(e){}},0);
+const BM_NC_RE=new RegExp('(^|[^\\w.$])('+BM_NEEDCLOUD.join('|')+')\\(');
+function bmDownLock(root){if(!root||!root.querySelectorAll||!bmCloudGone())return;
+ root.querySelectorAll('[onclick],[onchange],[onsubmit]').forEach(el=>{const h=[el.getAttribute('onclick'),el.getAttribute('onchange'),el.getAttribute('onsubmit')].join(' ');if(!BM_NC_RE.test(h))return;
+  const L=el.tagName==='FORM'?[...el.querySelectorAll('button[type=submit],button:not([type])')]:[el];
+  L.forEach(x=>{if(x.classList.contains('bm-nc'))return;x.classList.add('bm-nc');x.dataset.ncTitle=x.getAttribute('title')||'';x.dataset.ncDis=x.disabled?'1':'';x.disabled=true;x.setAttribute('aria-disabled','true');x.title=C_NEEDCLOUD;x.style.opacity='.45'})})}
+function bmDownLockAll(){if(typeof document==='undefined')return;['view','modal'].forEach(id=>bmDownLock(document.getElementById(id)))}
+function bmDownUnlock(){if(typeof document==='undefined'||bmCloudGone())return;document.querySelectorAll('.bm-nc').forEach(x=>{x.classList.remove('bm-nc');x.disabled=x.dataset.ncDis==='1';x.removeAttribute('aria-disabled');
+ if(x.dataset.ncTitle)x.title=x.dataset.ncTitle;else x.removeAttribute('title');x.style.opacity=''})}
+setTimeout(()=>{try{const ob=new MutationObserver(ms=>{if(!bmCloudGone())return;const s=new Set();ms.forEach(m=>{const r=m.target.closest&&m.target.closest('#view,#modal');if(r)s.add(r)});s.forEach(bmDownLock)});
+ ['view','modal'].forEach(id=>{const el=document.getElementById(id);if(el)ob.observe(el,{childList:true,subtree:true})})}catch(e){}},0);
+document.addEventListener('click',e=>{const x=e.target&&e.target.closest&&e.target.closest('.bm-nc');if(x&&bmCloudGone()){e.preventDefault();e.stopPropagation();toast('⏸ '+C_NEEDCLOUD)}},true);
 function cBusy(){const ae=document.activeElement;return document.getElementById('modal').classList.contains('open')||!!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))}
 function cApplyPending(){if(cBusy())return;if(CPEND){const r=CPEND;CPEND=null;cApplyRemote(r.data,r.ts);cRefreshView._p=false;return}if(cRefreshView._p)cRefreshView()}
 /* show merged cloud changes on screen – right away if nothing is being edited, otherwise as soon as the form closes */
@@ -6716,35 +6817,35 @@ function cRefreshView(){if(cBusy()){cRefreshView._p=true;return}cRefreshView._p=
 setInterval(()=>{if((CPEND||cRefreshView._p)&&!cBusy())cApplyPending()},4000);
 const cTs=t=>t?Date.parse(t)||0:0;
 function cApplyRemote(remote,ts){if(bmT())return BMT.apply(remote,ts);if(!remote||typeof remote!=='object')return;bmSafeIds(remote);if(ts&&CBASE.ts&&cTs(ts)<=cTs(CBASE.ts))return;
- if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),cMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
+ if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));cSetBase(remote,ts);CDIRTY=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()}
-async function cloudPull(rerender){if(bmT())return BMT.pull(rerender);if(!SB||!CME)return;cPulling=true;CSYNC.state='Syncing…';
+async function cloudPull(rerender){if(bmT())return BMT.pull(rerender);if(!SB||!CME)return;const rs=await bmPendRestore(false);cPulling=true;CSYNC.state='Syncing…';
  try{const {data,error}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;
   if(data&&typeof data.data==='string')try{data.data=Shubham.parse(data.data)}catch(e){}
-  if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),cMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb();if(!OFF.on)bmDownClear(true)}
+  if(data&&data.data){bmSafeIds(data.data);if(CDIRTY&&CBASE.data)db=Object.assign(seed(),bmPendMerge(CBASE.data,db,data.data));else db=Object.assign(seed(),data.data);cSetBase(data.data,data.updated_at);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb();if(!OFF.on)bmDownClear(true)}
   else if(CME.owner){cPulling=false;await cloudPush(true);return}
   else{const fb=await cloudPullRaw();CDIAG=fb.diag;
    if(fb.data){bmSafeIds(fb.data);db=Object.assign(seed(),fb.data);cSetBase(fb.data,null);try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}CSYNC={state:'Synced',at:Date.now(),err:''};authDb()}
    else CSYNC={state:'Waiting for owner data',at:Date.now(),err:''}}
  }catch(e){CSYNC.err=String(e.message||e);CSYNC.state='Offline';if(bmCloudDown(e)){BMDOWN.on=true;BMDOWN.why=navigator.onLine===false?'net':'cloud';bmDownBar()}}
- cPulling=false;if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
-function cloudQueue(){CDIRTY=true;if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
+ cPulling=false;bmPendSync();if(rs&&CDIRTY&&CSYNC.state==='Synced')setTimeout(()=>cloudPush(true),0);if(rerender){applyBrand();render();toast(CSYNC.err?'Sync failed: '+CSYNC.err:'Latest data loaded')}}
+function cloudQueue(){CDIRTY=true;bmPendQ();if(cPulling)return;if(OFF.on){OFF.dirty=true;CSYNC={state:'Saved on this device (offline)',at:Date.now(),err:''};const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot();bmDownBar();return}clearTimeout(cPushT);CSYNC.state='Saving…';cPushT=setTimeout(()=>cloudPush(),1200)}
 async function cloudPush(force){if(bmT())return BMT.push(force);if(!SB||!CME||CME.status!=='Active')return;if(cloudPush._run){cloudPush._again=true;return}cloudPush._run=true;
  try{for(let tries=0;;tries++){if(tries>4)throw new Error('the cloud copy keeps changing – try again in a moment');
    const {data:head,error:he}=await SB.from('org_data').select('updated_at').eq('id','main').maybeSingle();if(he)throw he;
    if(head&&head.updated_at!==CBASE.ts){const {data:rem,error:re}=await SB.from('org_data').select('data,updated_at').eq('id','main').maybeSingle();if(re)throw re;
     let rd=rem&&rem.data;if(typeof rd==='string')rd=Shubham.parse(rd);
-    if(rd){db=Object.assign(seed(),cMerge(CBASE.data,db,rd));cSetBase(rd,rem.updated_at);cloudPush._merged=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}continue}}
+    if(rd){db=Object.assign(seed(),bmPendMerge(CBASE.data,db,rd));cSetBase(rd,rem.updated_at);cloudPush._merged=true;try{localStorage.setItem(KEY,Shubham.stringify(db))}catch(e){}continue}}
    const loss=cBigLoss(CBASE.data,db);if(loss.length&&!cloudPush._ok){CSYNC={state:'Not saved – waiting for your OK',at:Date.now(),err:'large delete'};
     modal(`<h3 style="margin-top:0">⚠ Large delete – confirm before saving to the cloud</h3><p>This change removes a lot of data for everyone:</p><ul>${loss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="muted">If you did not mean this, choose <b>Keep cloud data</b>: the cloud copy is loaded again and nothing is deleted.</p><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn" onclick="closeModal();CDIRTY=false;cloudPull(true)">Keep cloud data</button><button class="btn pri danger" onclick="closeModal();cloudPush._ok=true;cloudPush(true)">Yes, delete and save</button></div>`);break}
-   const now=new Date().toISOString(),row={id:'main',data:db,updated_at:now,updated_by:CME.id};let res;
+   if(BMPEND.up)BMPEND.mine=cMine(CBASE.data,db);const now=new Date().toISOString(),row={id:'main',data:db,updated_at:now,updated_by:CME.id};let res;
    if(!head)res=await SB.from('org_data').upsert(row).select('updated_at');
    else res=await SB.from('org_data').update({data:db,updated_at:now,updated_by:CME.id}).eq('id','main').eq('updated_at',head.updated_at).select('updated_at');
    if(res.error)throw res.error;if(!res.data||!res.data.length)continue;
-   cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};bmDownClear(true);break}}
+   cSetBase(db,res.data[0].updated_at);CDIRTY=false;cloudPush._ok=false;CSYNC={state:'Saved to cloud',at:Date.now(),err:''};bmDownClear(true);bmPendDone([]);break}}
  catch(e){if(bmDownErr(e)){if(force!==false)toast(C_NOTYET)}else{CSYNC.err=String(e.message||e);CSYNC.state='Not saved';if(!bmRawErr(e)){if(force!==false)toast('Cloud save failed — '+CSYNC.err)}else bmDownMaybe(e).then(d=>{if(force!==false)toast(d?C_NOTYET:'Cloud save failed — '+CSYNC.err)})}}
- cloudPush._run=false;if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
+ cloudPush._run=false;bmPendSync();if(cloudPush._merged){cloudPush._merged=false;setTimeout(cRefreshView,0)}setTimeout(cApplyPending,0);if(cloudPush._again){cloudPush._again=false;setTimeout(()=>cloudPush(false),300)}
  const el=document.getElementById('cloudDot');if(el)el.outerHTML=cloudDot()}
 /* Safety net for live updates: big records can arrive without their data, and phones/tablets drop the live connection
    when the screen sleeps. So every 20 s (only while the app is on screen) and whenever the app comes back to the front,
@@ -6779,7 +6880,7 @@ function renderCloudAuth(){closeModal();document.body.classList.add('tvmode');co
  else h=`<h2 style="margin:16px 0 4px">Sign in</h2><p class="muted" style="margin:0">Use your account to open the platform.</p>${cGoogleOk()?`<button class="btn" style="width:100%;margin-top:14px;padding:11px;display:flex;justify-content:center;align-items:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600" onclick="cAuthGoogle()"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.6 28.6A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><div class="muted" style="text-align:center;font-size:12px;margin-top:10px">or use email</div>`:''}<form onsubmit="event.preventDefault();cAuthLogin()">${af('alI','Email','email','','autocomplete="username"')}${af('alW','Password','password','','autocomplete="current-password"')}<button class="btn pri" style="width:100%;margin-top:16px;padding:12px">Sign in</button></form>
  <div class="row" style="justify-content:space-between;margin-top:14px;font-size:14px"><a href="javascript:void 0" style="color:var(--accent)" onclick="AU.view='signup';AU.msg='';renderAuth()">Create account</a><a href="javascript:void 0" style="color:var(--muted)" onclick="AU.view='forgot';AU.msg='';renderAuth()">Forgot password?</a></div>`;
  v.innerHTML=authShell(h)}
-const C_NOTYET='Not saved yet – the cloud is not answering. Keep this page open: it tries again by itself.';
+const C_NOTYET='Not saved yet – the cloud is not answering. Your change is kept on this device (also after a reload) and saved by itself when the cloud is back.';
 const cErr=e=>{const m=String(e&&e.message||e||'');if(navigator.onLine===false)return 'No internet connection – check the connection and try again';
  if(typeof bmCloudDown==='function'&&bmCloudDown(e))return 'The BIOMOTOR cloud is not answering right now (maintenance or a short outage). Please try again in a little while.';
  return /Invalid login/i.test(m)?'Wrong email or password':/Email not confirmed/i.test(m)?'Please confirm your email first — open the link we sent you':/already registered/i.test(m)?'This email already has an account — sign in instead':/rate limit/i.test(m)?'Too many attempts — wait a minute and try again':m}
@@ -9069,7 +9170,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v206-2026-12-15';
+const BM_APP_VER='biomotor-v207-2026-12-16';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
