@@ -8259,7 +8259,7 @@ function lmInit(){['loadLogs','loadWell','loadNotes'].forEach(k=>{if(!Array.isAr
 const lmEdit=me=>!!me&&!roUser(me)&&!portalUser(me);
 async function lmCloudLoad(aid,force){if(!aid)return;const c=LM.cloud[aid];if(c&&!force&&Date.now()-c.t<60000)return;LM.cloud[aid]={t:Date.now(),rows:c?c.rows:[],busy:true};
  try{let rows;if(CLOUD&&bmIsOff())throw new TypeError('offline');   // v206: no internet – nothing to ask the cloud
-  if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date');if(error)throw error;rows=data||[]}
+  if(CLOUD&&SB){const {data,error}=await bmLogOrg(SB.from('meal_logs').select('*')).eq('athlete_id',aid).in('meal',['LOAD','WELL']).gte('log_date',daysAgo(120)).order('log_date').order('created_at')/* v208: same day – the newest entry comes last and wins */;if(error)throw error;rows=data||[]}
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));if(CLOUD)rows=bmObJoin(rows,bmObRows(aid,['LOAD','WELL']));LM.cloud[aid]={t:Date.now(),rows,busy:false};LM.err=''}
  catch(e){if(CLOUD&&bmObWait(e)){LM.err='';LM.cloud[aid]={t:Date.now(),rows:bmObJoin(c?c.rows:[],bmObRows(aid,['LOAD','WELL'])),busy:false}}else{   // v206: cloud down – keep what was shown
   LM.cloud[aid]={t:Date.now(),rows:[],busy:false};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}}
@@ -8371,8 +8371,9 @@ function lmTeamSession(){const L=nutAthletes();const teams=db.teams||[];
 function lmTeamSave(){const g=k=>document.getElementById(k).value;const d=g('lmD')||today(),t=g('lmT'),dm=+g('lmM')||0;let n=0;lmInit();
  document.querySelectorAll('.lmChk:checked').forEach(c=>{const id=c.dataset.id;const r=document.getElementById('lmRPE_'+id).value,mm=document.getElementById('lmMIN_'+id).value;if(r==='')return;db.loadLogs.push({id:uid('ll'),athlete:id,date:d,type:t,min:+mm||dm,rpe:Math.max(0,Math.min(10,+r)),ext:'',by:nutMe().name,at:new Date().toISOString()});n++});
  if(!n)return toast('Enter RPE for at least one athlete');save();closeModal();render();toast(`✓ ${n} session(s) saved`)}
-function lmWellForm(){return `<div><label>Date</label><input type="date" id="lwD" value="${today()}" max="${today()}"></div>${LM_WELL.map(([k,l,lo,hi])=>`<div style="margin-top:8px"><label>${l} <span class="muted" style="font-size:12px">(1 = ${lo} · 5 = ${hi})</span></label><div class="row" style="gap:4px">${[1,2,3,4,5].map(v=>`<label class="btn sm" style="flex:1;justify-content:center"><input type="radio" name="lw_${k}" value="${v}" style="width:auto" ${v===3?'checked':''}> ${v}</label>`).join('')}</div></div>`).join('')}
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px"><div><label>Sleep last night (h)</label><input id="lwS" type="number" step="0.5" min="0" max="16"></div><div><label>Resting HR (bpm, optional)</label><input id="lwH" type="number"></div></div>`}
+function lmWellForm(w){w=w||{};const V=k=>(w.data||w)[k];const sv=k=>V(k)===''||V(k)==null?'':esc(String(V(k)));   // v208: w = an entry to change (its values are filled in)
+ return `<div><label>Date</label><input type="date" id="lwD" value="${esc(w.log_date||w.date||today())}" max="${today()}"></div>${LM_WELL.map(([k,l,lo,hi])=>`<div style="margin-top:8px"><label>${l} <span class="muted" style="font-size:12px">(1 = ${lo} · 5 = ${hi})</span></label><div class="row" style="gap:4px">${[1,2,3,4,5].map(v=>`<label class="btn sm" style="flex:1;justify-content:center"><input type="radio" name="lw_${k}" value="${v}" style="width:auto" ${v===(+V(k)||3)?'checked':''}> ${v}</label>`).join('')}</div></div>`).join('')}
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px"><div><label>Sleep last night (h)</label><input id="lwS" type="number" step="0.5" min="0" max="16" value="${sv('sleepH')}"></div><div><label>Resting HR (bpm, optional)</label><input id="lwH" type="number" value="${sv('rhr')}"></div></div>`}
 function lmWellRead(){const o={};LM_WELL.forEach(([k])=>{const r=document.querySelector(`input[name=lw_${k}]:checked`);o[k]=r?+r.value:3});o.sleepH=document.getElementById('lwS').value===''?'':+document.getElementById('lwS').value;o.rhr=document.getElementById('lwH').value===''?'':+document.getElementById('lwH').value;return o}
 function lmWellNew(id){modal(`<h3 style="margin-top:0">Wellness · ${esc((byId('athletes',id)||{}).name||'')}</h3>${lmWellForm()}<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="lmWellSave('${id}')">Save</button></div>`)}
 function lmWellSave(id){const o=lmWellRead();const d=document.getElementById('lwD').value||today();lmInit();db.loadWell=db.loadWell.filter(x=>!(x.athlete===id&&x.date===d));db.loadWell.push(Object.assign({id:uid('lw'),athlete:id,date:d,by:nutMe().name},o));save();closeModal();render();toast('✓ Wellness saved')}
@@ -8404,13 +8405,26 @@ function lmNormsPage(){return `<div class="card"><h3 style="margin-top:0">Normat
 P['my-load']=()=>{lmInit();const me=authUser();const {a}=axCur(me);if(!a)return axHead(me,'Load & Wellness','')+axNone(me);lmCloudLoad(a.id);const m=lmMetrics(a);const r=lmRisk(m);const X=LM_EXT[nutSportKey(a)]||LM_EXT.general;
  const N=(db.loadNotes||[]).filter(n=>n.athlete===a.id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).slice(0,5);
  return axHead(me,'Load & Wellness','Log every session and how you feel each morning. Your coach uses this to plan your training.',axSelfNote(me,'log {your} sessions and morning wellness'))+(LM.err==='setup'?nutLogSetupCard():'')+
- `<div class="card" data-ro-ok><h3 style="margin-top:0">☀️ Morning wellness</h3>${lmWellForm()}<button class="btn pri" data-ro-ok style="margin-top:10px" onclick="lmMyWell('${a.id}')">Save wellness</button></div>
+ `<div class="card" data-ro-ok><h3 style="margin-top:0">☀️ Morning wellness</h3>${lmWellCard(a.id)}</div>
  <div class="card" data-ro-ok><h3 style="margin-top:0">🏋️ After training</h3>${lmSessForm(a.id)}<button class="btn pri" data-ro-ok onclick="lmMySess('${a.id}')">Save session</button></div>
  <div class="card" style="border:2px solid var(--${r.b})"><b>My status:</b> ${lmPill(r.b,r.l)}<div class="muted" style="font-size:13px;margin-top:6px">7-day load ${Math.round(m.acute)} AU${m.days>=21&&isFinite(m.ewma)?' · ACWR '+m.ewma.toFixed(2):''}${m.lastW?' · wellness '+lmWellTot(m.lastW)+'/25':''}</div></div>
  ${N.length?`<div class="card"><h3 style="margin-top:0">📝 Coach notes</h3>${N.map(n=>`<div class="item" style="font-size:13px"><span><b>${fmtDate(n.date)}</b> · ${esc(n.by||'')}<br>${esc(n.txt)}</span></div>`).join('')}</div>`:''}${lmCharts(m)}`};
 function lmMySess(aid){const g=k=>document.getElementById(k).value;const min=+g('lmM'),rpe=+g('lmR');if(!(min>0))return toast('Enter the duration');NUT.logDate=g('lmD')||today();
  nutLogAdd(aid,{meal:'LOAD',log_date:g('lmD')||today(),data:{type:g('lmT'),min,rpe,ext:g('lmX')===''?'':+g('lmX')}}).then(()=>lmCloudLoad(aid,true))}
-function lmMyWell(aid){const o=lmWellRead();const d=document.getElementById('lwD').value||today();nutLogAdd(aid,{meal:'WELL',log_date:d,data:o}).then(()=>lmCloudLoad(aid,true))}
+/* v208: one morning wellness a day. Once today's is saved the card shows it with a Change button instead of the form, so a second
+   tap cannot add a second entry. A change of an entry still waiting on this device replaces it there; a change of an uploaded entry
+   is saved as a new entry, and the newest entry of a day is the one that counts (a staff entry of that day still wins). */
+function lmOwnWell(aid,d){const L=((LM.cloud[aid]||{rows:[]}).rows||[]).filter(r=>r.meal==='WELL'&&r.log_date===d);return L.length?L[L.length-1]:null}
+function lmWellCard(aid){const w=lmOwnWell(aid,today()),ed=LM.wellEdit===aid;
+ if(w&&!ed){const o=w.data||{};return `<div class="item" style="font-size:14px"><span>✓ <b>Today's wellness is saved: ${lmWellTot(o)}/25</b>${o.sleepH===''||o.sleepH==null?'':` · sleep ${esc(String(o.sleepH))} h`}${o.rhr===''||o.rhr==null?'':` · resting HR ${esc(String(o.rhr))}`}${w._pending?'<br><span class="muted" style="font-size:12px">Saved on this device – it uploads by itself when the cloud answers.</span>':''}</span><button class="btn sm" data-ro-ok onclick="lmWellEdit('${aid}')">Change</button></div>`}
+ return lmWellForm(ed?w:null)+`<div class="row" style="gap:8px;margin-top:10px"><button id="lwBtn" class="btn pri" data-ro-ok onclick="lmMyWell('${aid}')">${ed&&w?'Save changes':'Save wellness'}</button>${ed?`<button class="btn" data-ro-ok onclick="lmWellEdit('')">Cancel</button>`:''}</div>`}
+function lmWellEdit(aid){LM.wellEdit=aid||'';render()}
+async function lmMyWell(aid){if(lmMyWell._busy)return;const o=lmWellRead();const d=document.getElementById('lwD').value||today();const b=document.getElementById('lwBtn');lmMyWell._busy=true;if(b)b.disabled=true;
+ try{const old=LM.wellEdit===aid?lmOwnWell(aid,d):null;
+  if(old&&old._pending&&!bmOutboxFlush._run&&bmOutbox().some(r=>r.id===old.id&&bmObMine(r))){bmOutboxSave(bmOutbox().map(r=>r.id===old.id&&bmObMine(r)?Object.assign(r,{data:o}):r));toast(C_OBWAIT)}
+  else await nutLogAdd(aid,{meal:'WELL',log_date:d,data:o});
+  LM.wellEdit='';await lmCloudLoad(aid,true)}
+ finally{lmMyWell._busy=false;if(b)b.disabled=false}}
 /* ---------- navigation ---------- */
 (function(){lmInit();try{SKI.pulse='<path d="M3 12h4l2-6 4 12 2-6h6"/>'}catch(e){}
  const i=NAV.findIndex(g=>g[0]==='TRAIN');NAV.splice(i>=0?i+1:NAV.length-1,0,['LOAD',[['load','Load Monitoring']]]);TITLES.load='Load Monitoring';TITLES['my-load']='Load & Wellness';
@@ -9102,8 +9116,9 @@ function axdStatus(a) { const B = [];
   try { const st = ltSt(ltStage(a)); B.push({ ic: '🌱', l: 'LTAD stage', v: st.n, b: 'blue', go: 'my-ltad' }); } catch (e) {}
   try { const p = nutActiveProg(a.id); const T = p ? nutTargets(p, a) : null; B.push({ ic: '🍎', l: 'Nutrition', v: T && isFinite(T.kcal) ? Math.round(T.kcal) + ' kcal/day target' : 'No plan yet', b: T ? 'ok' : 'info', go: 'my-nutrition' }); } catch (e) {}
   return B; }
-function axdCheckin(aid) { modal(`<div data-ro-ok><h3 style="margin-top:0">☀️ Daily check-in</h3><p class="muted" style="margin-top:0">How do you feel this morning? Your coach uses this to adjust training.</p>${lmWellForm()}<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-ro-ok onclick="closeModal()">Cancel</button><button class="btn pri" data-ro-ok onclick="axdCheckinSave('${aid}')">Save check-in</button></div></div>`); }
-async function axdCheckinSave(aid) { try { await lmMyWell(aid); } catch (e) {} closeModal(); render(); }
+function axdCheckin(aid) { const w = lmOwnWell(aid, today()); LM.wellEdit = w ? aid : '';   // v208: today's check-in is saved – change it, do not add a second one
+  modal(`<div data-ro-ok><h3 style="margin-top:0">☀️ ${w ? 'Change today’s check-in' : 'Daily check-in'}</h3><p class="muted" style="margin-top:0">How do you feel this morning? Your coach uses this to adjust training.</p>${lmWellForm(w)}<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-ro-ok onclick="LM.wellEdit='';closeModal()">Cancel</button><button id="lwBtn" class="btn pri" data-ro-ok onclick="axdCheckinSave('${aid}')">${w ? 'Save changes' : 'Save check-in'}</button></div></div>`); }
+async function axdCheckinSave(aid) { if (lmMyWell._busy) return; try { await lmMyWell(aid); } catch (e) {} LM.wellEdit = ''; closeModal(); render(); }
 P['my-portal'] = () => { const me = authUser(); const { a } = axCur(me); if (!a) return axHead(me, 'My Dashboard', '') + axNone(me);
   try { lmInit(); lmCloudLoad(a.id); } catch (e) {}
   const T = axTeams(a), M = Object.values(axMetrics(a.id)), tests = axdTests(a.id), pos = axdTeamPos(a), prs = axdPRs(a), goals = axdGoals(a), day = axdToday(a), notes = axdNotes(a), st = axdStatus(a);
@@ -9170,7 +9185,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v207-2026-12-16';
+const BM_APP_VER='biomotor-v208-2026-12-16';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
