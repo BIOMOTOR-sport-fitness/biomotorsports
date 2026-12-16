@@ -8415,11 +8415,16 @@ function lmMySess(aid){const g=k=>document.getElementById(k).value;const min=+g(
    tap cannot add a second entry. A change of an entry still waiting on this device replaces it there; a change of an uploaded entry
    is saved as a new entry, and the newest entry of a day is the one that counts (a staff entry of that day still wins). */
 function lmOwnWell(aid,d){const L=((LM.cloud[aid]||{rows:[]}).rows||[]).filter(r=>r.meal==='WELL'&&r.log_date===d);return L.length?L[L.length-1]:null}
-function lmWellCard(aid){const w=lmOwnWell(aid,today()),ed=LM.wellEdit===aid;
+/* v209: a coach's (staff) wellness entry of a day wins over the athlete's own, on the athlete's phone too. The athlete's own entry stays
+   stored; the card shows the coach's numbers and has no Change button, because an athlete change would not count. */
+function lmStaffWell(aid,d){lmInit();const L=db.loadWell.filter(x=>x.athlete===aid&&x.date===d);return L.length?L[L.length-1]:null}
+function lmStaffWellNote(s){return `<span>✓ <b>Today's wellness was entered by your coach${s.by?' ('+esc(String(s.by))+')':''}: ${lmWellTot(s)}/25</b>${s.sleepH===''||s.sleepH==null?'':` · sleep ${esc(String(s.sleepH))} h`}${s.rhr===''||s.rhr==null?'':` · resting HR ${esc(String(s.rhr))}`}<br><span class="muted" style="font-size:12px">Your coach's entry counts for today. Talk to your coach if it needs a change.</span></span>`}
+function lmWellCard(aid){const s=lmStaffWell(aid,today());if(s){if(LM.wellEdit===aid)LM.wellEdit='';return `<div class="item" style="font-size:14px">${lmStaffWellNote(s)}</div>`}
+ const w=lmOwnWell(aid,today()),ed=LM.wellEdit===aid;
  if(w&&!ed){const o=w.data||{};return `<div class="item" style="font-size:14px"><span>✓ <b>Today's wellness is saved: ${lmWellTot(o)}/25</b>${o.sleepH===''||o.sleepH==null?'':` · sleep ${esc(String(o.sleepH))} h`}${o.rhr===''||o.rhr==null?'':` · resting HR ${esc(String(o.rhr))}`}${w._pending?'<br><span class="muted" style="font-size:12px">Saved on this device – it uploads by itself when the cloud answers.</span>':''}</span><button class="btn sm" data-ro-ok onclick="lmWellEdit('${aid}')">Change</button></div>`}
  return lmWellForm(ed?w:null)+`<div class="row" style="gap:8px;margin-top:10px"><button id="lwBtn" class="btn pri" data-ro-ok onclick="lmMyWell('${aid}')">${ed&&w?'Save changes':'Save wellness'}</button>${ed?`<button class="btn" data-ro-ok onclick="lmWellEdit('')">Cancel</button>`:''}</div>`}
 function lmWellEdit(aid){LM.wellEdit=aid||'';render()}
-async function lmMyWell(aid){if(lmMyWell._busy)return;const o=lmWellRead();const d=document.getElementById('lwD').value||today();const b=document.getElementById('lwBtn');lmMyWell._busy=true;if(b)b.disabled=true;
+async function lmMyWell(aid){if(lmMyWell._busy)return;const o=lmWellRead();const d=document.getElementById('lwD').value||today();if(lmStaffWell(aid,d)){LM.wellEdit='';render();return toast("Your coach's entry counts for this day")}const b=document.getElementById('lwBtn');lmMyWell._busy=true;if(b)b.disabled=true;
  try{const old=LM.wellEdit===aid?lmOwnWell(aid,d):null;
   if(old&&old._pending&&!bmOutboxFlush._run&&bmOutbox().some(r=>r.id===old.id&&bmObMine(r))){bmOutboxSave(bmOutbox().map(r=>r.id===old.id&&bmObMine(r)?Object.assign(r,{data:o}):r));toast(C_OBWAIT)}
   else await nutLogAdd(aid,{meal:'WELL',log_date:d,data:o});
@@ -9116,7 +9121,9 @@ function axdStatus(a) { const B = [];
   try { const st = ltSt(ltStage(a)); B.push({ ic: '🌱', l: 'LTAD stage', v: st.n, b: 'blue', go: 'my-ltad' }); } catch (e) {}
   try { const p = nutActiveProg(a.id); const T = p ? nutTargets(p, a) : null; B.push({ ic: '🍎', l: 'Nutrition', v: T && isFinite(T.kcal) ? Math.round(T.kcal) + ' kcal/day target' : 'No plan yet', b: T ? 'ok' : 'info', go: 'my-nutrition' }); } catch (e) {}
   return B; }
-function axdCheckin(aid) { const w = lmOwnWell(aid, today()); LM.wellEdit = w ? aid : '';   // v208: today's check-in is saved – change it, do not add a second one
+function axdCheckin(aid) { const s = lmStaffWell(aid, today());   // v209: the coach's entry of today counts – show it, no form
+  if (s) { LM.wellEdit = ''; return modal(`<div data-ro-ok><h3 style="margin-top:0">☀️ Today’s check-in</h3><div class="item" style="font-size:14px">${lmStaffWellNote(s)}</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-ro-ok onclick="closeModal()">Close</button></div></div>`); }
+  const w = lmOwnWell(aid, today()); LM.wellEdit = w ? aid : '';   // v208: today's check-in is saved – change it, do not add a second one
   modal(`<div data-ro-ok><h3 style="margin-top:0">☀️ ${w ? 'Change today’s check-in' : 'Daily check-in'}</h3><p class="muted" style="margin-top:0">How do you feel this morning? Your coach uses this to adjust training.</p>${lmWellForm(w)}<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-ro-ok onclick="LM.wellEdit='';closeModal()">Cancel</button><button id="lwBtn" class="btn pri" data-ro-ok onclick="axdCheckinSave('${aid}')">${w ? 'Save changes' : 'Save check-in'}</button></div></div>`); }
 async function axdCheckinSave(aid) { if (lmMyWell._busy) return; try { await lmMyWell(aid); } catch (e) {} LM.wellEdit = ''; closeModal(); render(); }
 P['my-portal'] = () => { const me = authUser(); const { a } = axCur(me); if (!a) return axHead(me, 'My Dashboard', '') + axNone(me);
@@ -9185,7 +9192,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v208-2026-12-16';
+const BM_APP_VER='biomotor-v209-2026-12-16';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
