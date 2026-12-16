@@ -6410,7 +6410,7 @@ function authShell(body){const b=brInit();return `<div style="min-height:100vh;d
 const bmInApp=()=>!!globalThis.BIOMOTOR_NATIVE||!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())||/Electron\//.test(navigator.userAgent);
 const dlAppOk=()=>!!globalThis.BIOMOTOR_CONFIG&&!bmInApp()&&/^https?:$/.test(location.protocol);
 const af=(id,l,t='text',v='',ex='')=>`<div style="margin-top:12px"><label>${l}</label><input id="${id}" type="${t}" value="${esc(v)}" ${ex}></div>`;
-function renderAuth(){if(CLOUD)return renderCloudAuth();closeModal();document.body.classList.add('tvmode');const o=authDb();const v=document.getElementById('view');
+function renderAuth(){if(CLOUD)return renderCloudAuth();if(SK_OFF)return renderNoNet();closeModal();document.body.classList.add('tvmode');const o=authDb();const v=document.getElementById('view');
  if(!o.hash)AU.view='owner';let h='';
  if(AU.view==='owner')h=`<h2 style="margin:16px 0 4px">Owner setup</h2><p class="muted" style="margin:0">First-time setup. Only the platform owner can do this.</p>${af('aoE','Owner email','email',o.email,'readonly')}${af('aoP','Confirm owner mobile number','tel','','placeholder="10-digit number" inputmode="numeric"')}${af('aoW','Create password','password','','autocomplete="new-password"')}${af('aoW2','Confirm password','password','','autocomplete="new-password"')}<div class="muted" style="font-size:12px;margin-top:4px">At least 8 characters with letters and numbers.</div><button class="btn pri" style="width:100%;margin-top:16px;padding:12px" onclick="authOwnerSetup()">Create owner account</button>`;
  if(AU.view==='login')h=`<h2 style="margin:16px 0 4px">Sign in</h2><p class="muted" style="margin:0">Use your account to open the platform.</p><form onsubmit="event.preventDefault();authLogin()">${af('alI','Email or mobile number','text','','autocomplete="username"')}${af('alW','Password','password','','autocomplete="current-password"')}<label class="row" style="flex-wrap:nowrap;margin-top:10px;font-size:14px"><input id="alR" type="checkbox" style="width:auto" checked> Keep me signed in on this device</label><button class="btn pri" style="width:100%;margin-top:14px;padding:12px">Sign in</button></form>
@@ -6495,8 +6495,24 @@ function bmGuard(){if(BM_BLOCKED)return true;if(!bmDevHost()||!CLOUD)return fals
 var CLOUD=!!(CLOUD_CFG.url&&CLOUD_CFG.key),SB=null,CME=null,CREADY=false,CPROF=[],CSYNC={state:'',at:0,err:''},cPushT=null,cPulling=false,CREC=false;
 /* reads sk/config.sk (url = … / key = … lines) */
 function skCfgParse(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v;if(k==='tables')o.tables=/^(on|yes|true|1)$/i.test(v)});return o}
+/* v210: a cold start with no internet could not read sk/config.sk (it is always asked from the network), so the app fell back to
+   "this device only" and showed Owner setup. Now the settings read last time are kept on the device (bm_sk_cfg: the public
+   project address and anon key only) and used when the file cannot be reached; failing that, the installed app's cached copy.
+   With neither, the app says it needs the internet once – it never offers Owner setup on a site that has a cloud. */
+var SK_OFF=false;
+const skCfgOk=o=>!!(o&&o.url&&o.key);
 async function skCfgLoad(){const p=globalThis.BIOMOTOR_CONFIG;if(!p||CLOUD_CFG.fromCode||bmT(true)||bmSafeMode())return;
- try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)return;const o=skCfgParse(await r.text());if(o.url&&o.key){CLOUD_CFG={url:o.url.replace(/\/+$/,''),key:o.key,fromCode:true,tables:!!o.tables};CLOUD=true}}catch(e){}}
+ let o=null,reached=false;
+ try{const r=await fetch(p,{cache:'no-store'});if(r.ok){reached=true;o=skCfgParse(await r.text())}}catch(e){}
+ if(reached){try{if(skCfgOk(o))localStorage.setItem('bm_sk_cfg',JSON.stringify({url:o.url,key:o.key,tables:!!o.tables}));else localStorage.removeItem('bm_sk_cfg')}catch(e){}}
+ else{try{o=JSON.parse(localStorage.getItem('bm_sk_cfg')||'null')}catch(e){o=null}
+  if(!skCfgOk(o)&&globalThis.caches){try{const m=await caches.match(p,{ignoreSearch:true});if(m)o=skCfgParse(await m.text())}catch(e){}}
+  if(!skCfgOk(o))SK_OFF=true}
+ if(skCfgOk(o)){CLOUD_CFG={url:String(o.url).replace(/\/+$/,''),key:o.key,fromCode:true,tables:!!o.tables};CLOUD=true}}
+// v210: no cloud settings and no internet – say so, never Owner setup
+function renderNoNet(){closeModal();document.body.classList.add('tvmode');AU.msg='';const v=document.getElementById('view');
+ v.innerHTML=authShell(`<h2 style="margin:16px 0 4px">No internet connection</h2><p class="muted" style="margin:0">Connect to the internet once and sign in. After that the app also opens on this device without internet.</p><button class="btn pri" style="width:100%;margin-top:16px;padding:12px" onclick="location.reload()">Try again</button>`)}
+addEventListener('online',()=>{if(SK_OFF&&!CLOUD)location.reload()});
 async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){document.body.classList.add('tvmode');document.getElementById('view').innerHTML='<div class="muted" style="padding:80px 20px;text-align:center">Loading…</div>';await skCfgLoad()}
  if(bmGuard())return;
  if(bmDevHost()&&!CLOUD)setTimeout(()=>toast('Copy on this computer: no test project set, so this runs on this device only'),800);
@@ -9192,7 +9208,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v209-2026-12-16';
+const BM_APP_VER='biomotor-v210-2026-12-16';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
