@@ -31,8 +31,8 @@ h2{margin:0 0 6px;font-size:19px}
 .btn.on{background:#fff;color:var(--bg)}.btn:focus-visible{outline:3px solid var(--or);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #stage{position:relative;display:none;background:#000;border-radius:18px;overflow:hidden;aspect-ratio:16/9;max-height:calc(100vh - 110px);margin:0 auto;box-shadow:0 20px 50px rgba(0,0,0,.5)}
-#stage.max{position:fixed;inset:0;max-height:none;border-radius:0;z-index:50;aspect-ratio:auto}
-#stage:fullscreen{max-height:none;border-radius:0;aspect-ratio:auto}
+#stage.max{position:fixed;inset:0;max-height:none;border-radius:0;z-index:50;aspect-ratio:auto!important;width:auto!important}
+#stage:fullscreen{max-height:none;border-radius:0;aspect-ratio:auto!important;width:100%!important}
 #cv{width:100%;height:100%;display:block;object-fit:contain;background:#000}
 #hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 14px;color:#fff;font-weight:900;pointer-events:none}
 #hud span{white-space:pre;background:linear-gradient(180deg,rgba(20,26,69,.85),rgba(11,16,48,.85));border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 16px;font-size:clamp(18px,3vw,32px);line-height:1.15;box-shadow:0 6px 18px rgba(0,0,0,.35)}
@@ -82,7 +82,7 @@ h2{margin:0 0 6px;font-size:19px}
   <div class="row"><button class="btn pri" id="again">Play again</button><button class="btn" id="back">All games</button></div>
  </section>
 </div>
-<video id="vid" playsinline muted style="display:none"></video>
+<video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 
 <script type="module">
 const $=i=>document.getElementById(i);
@@ -119,13 +119,14 @@ function drawMenu(){const b=best();
 const show=s=>{for(const k of['menu','stage','res'])$(k).style.display=k===s?'block':'none'};
 
 /* ---------- pose engine (same loader as the Motion Lab: self-hosted first, then CDN) ---------- */
-const VER='0.10.14';let landmarker=null;
-async function engine(){if(landmarker)return landmarker;
+const VER='0.10.14';let landmarker=null,ENG=null,VIS=null,FS=null,MODEL='',BAD=0;
+function engine(){if(landmarker)return Promise.resolve(landmarker);if(!ENG)ENG=engineLoad().catch(e=>{ENG=null;throw e});return ENG}
+async function engineLoad(){
  const cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href;
  const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
  const tries=[[loc('vision_bundle.mjs'),loc('wasm'),loc('pose_landmarker_lite.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]];
  let err=null;
- for(const[b,w,m]of tries){try{const vis=await import(b);const fs=await vis.FilesetResolver.forVisionTasks(w);
+ for(const[b,w,m]of tries){try{const vis=await import(b);const fs=await vis.FilesetResolver.forVisionTasks(w);VIS=vis;FS=fs;MODEL=m;
   try{landmarker=await vis.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m,delegate:'GPU'},runningMode:'VIDEO',numPoses:2})}
   catch(e){landmarker=await vis.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m,delegate:'CPU'},runningMode:'VIDEO',numPoses:2})}
   return landmarker}catch(e){err=e}}
@@ -138,7 +139,7 @@ let FACING='user';const MIR=()=>FACING==='user';
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});
  stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
- cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720}
+ cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
 /* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
@@ -164,7 +165,7 @@ function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();if(MIR()){cx.tr
  if(LOGO.complete&&LOGO.naturalWidth){const w=Math.min(W()*.26,520),h=w*LOGO.naturalHeight/LOGO.naturalWidth,x=16,y=H()-h-14;
   cx.fillStyle='rgba(255,255,255,.88)';const r=12;cx.beginPath();cx.roundRect?cx.roundRect(x-8,y-6,w+16,h+12,r):cx.rect(x-8,y-6,w+16,h+12);cx.fill();cx.drawImage(LOGO,x,y,w,h)}}
 /* touch targets: pop in, breathe, show time left as a ring and light up when a hand comes near */
-function target(x,y,r,o={}){const now=performance.now(),age=o.at!=null?now-o.at:999,k=Math.min(1,age/180),pop=k<1?1+.35*Math.sin(k*Math.PI):1,R=r*pop,c=o.c||'#ff8a1f',c2=o.c2||'#ffd27a';
+function target(x,y,r,o={}){const now=performance.now(),age=o.age!=null?o.age:999,k=Math.min(1,age/180),pop=k<1?1+.35*Math.sin(k*Math.PI):1,R=r*pop,c=o.c||'#ff8a1f',c2=o.c2||'#ffd27a';
  const near=o.near!=null?Math.max(0,Math.min(1,1-(o.near-r)/(r*2.2))):0,br=.5+.5*Math.sin(now/180);
  glow(x,y,R*(1.7+.25*br+near*.6),c);
  cx.save();cx.shadowColor='rgba(0,0,0,.5)';cx.shadowBlur=R*.45;cx.shadowOffsetY=R*.12;
@@ -199,10 +200,10 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 /* standing baseline (taken during the countdown): used for jump and duck */
 const hipY=L=>mid(L,23,24)?.y,headY=L=>(pt(L,0)||mid(L,11,12))?.y;
-const air=L=>{const h=hipY(L);return h!=null&&G.base&&h<G.base.hip-H()*.045};
-const low=L=>{const h=headY(L);return h!=null&&G.base&&h>G.base.head+H()*.11};
+const air=L=>{const h=hipY(L);return h!=null&&G.base&&h<G.base.hip-G.base.span*.06};
+const low=L=>{const h=headY(L);return h!=null&&G.base&&h>G.base.head+G.base.span*.14};
 let RECDEST=null;
-function beep(f=880,d=.06,v=.25){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);if(RECDEST)g.connect(RECDEST);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d+.02)}catch(e){}}
+function beep(f=880,d=.06,v=.25){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);if(RECDEST)g.connect(RECDEST);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d+.02)}catch(e){}}
 /* ---------- game video: the canvas (camera + game + logo + sounds) is recorded in high quality while playing ---------- */
 let REC=null;
 function pickMime(){const M=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -211,7 +212,7 @@ function recStart(){REC=null;const mime=pickMime();if(!window.MediaRecorder||!cv
  try{const st=cv.captureStream(30);try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();RECDEST=AC.createMediaStreamDestination();RECDEST.stream.getAudioTracks().forEach(t=>st.addTrack(t))}catch(e){RECDEST=null}
   const px=W()*H(),vbr=px>=1920*1080*.9?16e6:px>=1280*720*.9?10e6:6e6;
   const r=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:vbr,audioBitsPerSecond:128000}:{videoBitsPerSecond:vbr});
-  REC={r,chunks:[],mime:r.mimeType||mime||'video/webm'};r.ondataavailable=e=>{if(e.data&&e.data.size)REC&&REC.chunks.push(e.data)};r.start(1000);$('rec').style.display='block'}catch(e){REC=null}}
+  REC={r,chunks:[],mime:r.mimeType||mime||'video/webm'};const R0=REC;r.ondataavailable=e=>{if(e.data&&e.data.size)R0.chunks.push(e.data)};r.onerror=e=>console.warn('BMREC error',e.error&&e.error.name,e.error&&e.error.message);r.start(1000);$('rec').style.display='block'}catch(e){REC=null}}
 function recStop(){return new Promise(res=>{$('rec').style.display='none';const R=REC;REC=null;RECDEST=null;if(!R||R.r.state==='inactive')return res(null);
  R.r.onstop=()=>res(new Blob(R.chunks,{type:R.mime.split(';')[0]}));try{R.r.stop()}catch(e){res(null)}})}
 let CLIPURL='';
@@ -255,7 +256,7 @@ const MAKE={
     P.forEach((s,i)=>{if(!s.t)spawn(i,now);const age=now-s.t.at,life=2400;
      if(hands(Ls[i]).some(h=>dist(h,s.t)<r*1.3)){const pts=Math.max(1,Math.round(10-age/240));s.pts+=pts;s.hits++;s.rts.push(age);beep(700+pts*60);fx(s.t.x,s.t.y,'+'+pts,PC[i%2]);spawn(i,now)}
      else if(age>life){s.miss++;fx(s.t.x,s.t.y,'✕','#ff3b52');spawn(i,now)}
-     else target(s.t.x,s.t.y,r,{at:s.t.at,left:1-age/life,c:i?'#2f6bff':'#f45d0e',c2:i?'#9cc2ff':'#ffd27a',near:near(hands(Ls[i]),s.t)})});
+     else target(s.t.x,s.t.y,r,{age:now-s.t.at,left:1-age/life,c:i?'#2f6bff':'#f45d0e',c2:i?'#9cc2ff':'#ffd27a',near:near(hands(Ls[i]),s.t)})});
     return n>1?P.map((s,i)=>`P${i+1} ${s.pts}`).join('  |  '):`${P[0].pts} pts`},
    result(){return duoResult(P,s=>[['Targets hit',s.hits],['Average reaction',s.rts.length?Math.round(avg(s.rts))+' ms':'—'],['Fastest',s.rts.length?Math.round(Math.min(...s.rts))+' ms':'—'],['Missed',s.miss]])}}},
  popup(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,hit:0,spk:0,lives:3,up:[],next:0}));
@@ -269,7 +270,7 @@ const MAKE={
      s.up=s.up.filter(u=>{const a=(now-u.at)/u.life;if(a>=1)return false;const rise=Math.sin(Math.min(1,a*1.3)*Math.PI)*r*.9,y=u.y-(u.y>H()/2?rise:-rise);
       if(lim.some(h=>Math.hypot(h.x-u.x,h.y-y)<r*1.3)){if(u.bad){s.lives--;s.spk++;flash=now;beep(180,.15);fx(u.x,y,'−❤','#ff3b52')}else{s.pts+=10;s.hit++;beep(1100,.05);fx(u.x,y,'+10',PC[i%2])}return false}
       if(u.bad){circle(u.x,y,r*.8,'#ff3b52','#fff',4);cx.strokeStyle='#fff';cx.lineWidth=4;for(let k=0;k<8;k++){const t=k*Math.PI/4;cx.beginPath();cx.moveTo(u.x+Math.cos(t)*r*.8,y+Math.sin(t)*r*.8);cx.lineTo(u.x+Math.cos(t)*r*1.15,y+Math.sin(t)*r*1.15);cx.stroke()}}
-      else target(u.x,y,r*.85,{at:u.at,c:'#f59e0b',c2:'#fff1a8',t:'★',near:near(lim,{x:u.x,y})});return true})});
+      else target(u.x,y,r*.85,{age:now-u.at,c:'#f59e0b',c2:'#fff1a8',t:'★',near:near(lim,{x:u.x,y})});return true})});
     hitFlash(now);if(P.every(s=>s.lives<=0))G.end=true;
     return n>1?P.map((s,i)=>`P${i+1} ${s.pts} ${hearts(s.lives)}`).join('  |  '):`${P[0].pts} pts  ${hearts(P[0].lives)}`},
    result(){return duoResult(P,s=>[['Lights hit',s.hit],['Spikes touched',s.spk],['Lives left',Math.max(0,s.lives)]])}}},
@@ -277,7 +278,7 @@ const MAKE={
   const make=now=>{s.dots=[];for(let k=0;k<5;k++){let p,tries=0;do{p={x:rnd(.12,.88)*W(),y:rnd(.12,.62)*H()};tries++}while(tries<30&&s.dots.some(d=>dist(d,p)<S()*.2));s.dots.push(p)}s.i=0;s.at=now};
   return{tick(L,now){if(!s.dots.length)make(now);const r=S()*.065,d=s.dots[s.i];
     if(hands(L).some(h=>dist(h,d)<r*1.25)){s.n++;s.i++;beep(700+s.i*90);fx(d.x,d.y,'+1','#ff3b52');if(s.i>=5){s.sets++;s.times.push(now-s.at);make(now)}}
-    s.dots.forEach((p,k)=>{if(k<s.i)return;if(k===s.i)target(p.x,p.y,r,{at:s.at,c:'#f45d0e',c2:'#ffd27a',t:String(k+1),near:near(hands(L),p)});else{circle(p.x,p.y,r*.8,'rgba(255,255,255,.18)','rgba(255,255,255,.7)',3);label(String(k+1),p.x,p.y,r*.6,'rgba(255,255,255,.85)')}});
+    s.dots.forEach((p,k)=>{if(k<s.i)return;if(k===s.i)target(p.x,p.y,r,{age:now-s.at,c:'#f45d0e',c2:'#ffd27a',t:String(k+1),near:near(hands(L),p)});else{circle(p.x,p.y,r*.8,'rgba(255,255,255,.18)','rgba(255,255,255,.7)',3);label(String(k+1),p.x,p.y,r*.6,'rgba(255,255,255,.85)')}});
     return `Dots ${s.n} · Sets ${s.sets}`},
    result(){return{score:s.n,stats:[['Full sets',s.sets],['Average set time',s.times.length?(avg(s.times)/1000).toFixed(1)+' s':'—']]}}}},
  bubble(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,pop:0,bad:0,b:[],next:0}));
@@ -295,7 +296,7 @@ const MAKE={
   return{duo:true,tick(Ls,now,el,dt){const r=S()*.07;
     P.forEach((s,i)=>{if(!s.t)spawn(i,now);const on=hands(Ls[i]).some(h=>dist(h,s.t)<r*1.3);s.hold=on?s.hold+dt:Math.max(0,s.hold-dt*2);
      if(s.hold>=700){s.pts++;beep(1100);fx(s.t.x,s.t.y,'+1','#ffd400');spawn(i,now);return}else if(now-s.t.at>6000){spawn(i,now);return}
-     target(s.t.x,s.t.y,r,{at:s.t.at,c:on?'#16a34a':'#f59e0b',c2:on?'#bbf7d0':'#fff1a8',t:'★',near:near(hands(Ls[i]),s.t)});if(s.hold>0)ring(s.t.x,s.t.y,r*1.3,s.hold/700)});
+     target(s.t.x,s.t.y,r,{age:now-s.t.at,c:on?'#16a34a':'#f59e0b',c2:on?'#bbf7d0':'#fff1a8',t:'★',near:near(hands(Ls[i]),s.t)});if(s.hold>0)ring(s.t.x,s.t.y,r*1.3,s.hold/700)});
     return hudTxt(P,s=>s.pts+' ★')},
    result(){return duoResult(P,s=>[['Stars collected',s.pts],['Hold per star','0.7 s']])}}},
  pose(){const s={got:0,i:-1,hold:0,at:0,errs:[],order:[]};
@@ -313,7 +314,7 @@ const MAKE={
     if(b.x<b.r||b.x>W()-b.r){b.vx*=-1;b.x=Math.max(b.r,Math.min(W()-b.r,b.x))}if(b.y<b.r&&b.vy<0){b.vy*=-1}
     for(const i of[15,16]){const h=pt(L,i);if(!h)continue;const p=s.prev[i];
      cx.fillStyle='rgba(255,255,255,.9)';cx.fillRect(h.x-S()*.09,h.y-8,S()*.18,16);
-     if(b.vy>0&&Math.abs(b.x-h.x)<S()*.1+b.r&&Math.abs(b.y-h.y)<b.r+14){b.vy=-Math.abs(b.vy)*1.03;b.vx+=(p?(h.x-p.x)/t:0)*.25+(b.x-h.x)*2;s.ret++;beep(660);fx(b.x,b.y,'+1','#ffd400')}
+     if(b.vy>0&&Math.abs(b.x-h.x)<S()*.1+b.r&&Math.abs(b.y-h.y)<b.r+14){b.vy=-Math.min(H()*1.1,Math.abs(b.vy)*1.03);b.vx=Math.max(-W()*.9,Math.min(W()*.9,b.vx+(p?(h.x-p.x)/t:0)*.25+(b.x-h.x)*2));s.ret++;beep(660);fx(b.x,b.y,'+1','#ffd400')}
      s.prev[i]=h}
     if(b.y>H()+b.r){s.lives--;flash=now;beep(180,.15);if(s.lives<=0)G.end=true;else serve()}
     circle(b.x,b.y,b.r,'#ffd400','#fff',3);hitFlash(now);return `Returns ${s.ret} · ${hearts(s.lives)}`},
@@ -323,7 +324,7 @@ const MAKE={
     if(now>=s.next){if(s.pad&&!s.pad.done)s.miss++;s.side=1-s.side;const y=rnd(.25,.55)*H();s.pad={x:(s.side?.75:.25)*W(),y,at:now,done:false};beep(s.side?880:660,.05);s.bpm=Math.min(140,90+el*1.2);s.next=now+60000/s.bpm}
     const p=s.pad,r=S()*.08;
     if(p&&!p.done){const late=now-p.at;if(hands(L).some(h=>dist(h,p)<r*1.3)){p.done=true;if(late<250){s.pts+=3;s.perfect++;fx(p.x,p.y,'+3','#7CFC9A')}else if(late<500){s.pts+=1;s.good++;fx(p.x,p.y,'+1','#ffd400')}else s.miss++}
-     target(p.x,p.y,r,{at:p.at,c:late<250?'#16a34a':'#f59e0b',c2:late<250?'#bbf7d0':'#fff1a8',t:'♪',near:near(hands(L),p)})}
+     target(p.x,p.y,r,{age:now-p.at,c:late<250?'#16a34a':'#f59e0b',c2:late<250?'#bbf7d0':'#fff1a8',t:'♪',near:near(hands(L),p)})}
     return `Points ${s.pts} · ${Math.round(s.bpm)} bpm`},
    result(){return{score:s.pts,stats:[['Perfect (< 0.25 s)',s.perfect],['Good',s.good],['Missed',s.miss]]}}}},
  punch(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,slow:0,t:null,prev:{},sp:[]}));
@@ -333,7 +334,7 @@ const MAKE={
      for(const k of[15,16]){const h=pt(Ls[i],k),p=s.prev[k];s.prev[k]=h;if(!h||!p)continue;const v=dist(h,p)/t/S();
       if(dist(h,s.t)<r*1.2){if(v>1.6){s.pts++;s.sp.push(v);beep(1300,.05);fx(s.t.x,s.t.y,'POW!','#ff7a00');spawn(i,now);break}else if(!s.t.warned){s.slow++;s.t.warned=1;fx(s.t.x,s.t.y,'Faster!','#fff')}}}
      if(now-s.t.at>3000)spawn(i,now);
-     target(s.t.x,s.t.y,r,{at:s.t.at,left:1-(now-s.t.at)/3000,c:'#dc2626',c2:'#fecaca',t:'👊',near:near(hands(Ls[i]),s.t)})});
+     target(s.t.x,s.t.y,r,{age:now-s.t.at,left:1-(now-s.t.at)/3000,c:'#dc2626',c2:'#fecaca',t:'👊',near:near(hands(Ls[i]),s.t)})});
     return hudTxt(P,s=>s.pts+' pads')},
    result(){return duoResult(P,s=>[['Average hand speed',s.sp.length?avg(s.sp).toFixed(1)+' body-widths/s':'—'],['Too-slow touches',s.slow]])}}},
  squat(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,down:false,minK:180,depths:[]}));
@@ -348,7 +349,7 @@ const MAKE={
  kick(){const s={hits:0,L:0,R:0,t:null};const spawn=(now,L)=>{const hp=mid(L,23,24)||{x:W()/2,y:H()*.55};const side=Math.random()<.5?-1:1;s.t={x:Math.max(W()*.08,Math.min(W()*.92,hp.x+side*S()*rnd(.28,.4))),y:hp.y+S()*rnd(-.05,.12),side,at:now}};
   return{tick(L,now){if(!s.t)spawn(now,L);const r=S()*.08;
     if(feet(L).some(f=>dist(f,s.t)<r*1.3)){s.hits++;s.t.side<0?s.L++:s.R++;beep(1000);fx(s.t.x,s.t.y,'+1','#c084fc');spawn(now,L)}else if(now-s.t.at>3500)spawn(now,L);
-    target(s.t.x,s.t.y,r,{at:s.t.at,left:1-(now-s.t.at)/3500,c:'#7c3aed',c2:'#ddd6fe',t:'KICK',near:near(feet(L),s.t)});
+    target(s.t.x,s.t.y,r,{age:now-s.t.at,left:1-(now-s.t.at)/3500,c:'#7c3aed',c2:'#ddd6fe',t:'KICK',near:near(feet(L),s.t)});
     return `Kicks ${s.hits}`},
    result(){return{score:s.hits,stats:[['Left side',s.L],['Right side',s.R]]}}}},
  shuttle(){const s={n:0,side:0,at:0,times:[]};
@@ -429,16 +430,16 @@ const big=(t,sub)=>{$('msg').innerHTML=`<div><div style="font-size:clamp(48px,12
 function loop(){raf=requestAnimationFrame(loop);if(!G||vid.readyState<2)return;
  if(G.phase==='load'||!landmarker){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
- let all=[];try{all=landmarker.detectForVideo(vid,now).landmarks||[]}catch(e){}
+ let all=[];try{all=landmarker.detectForVideo(vid,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}
  const Ls=smooth(players(all)),L=Ls[0];
  drawFrame(Ls);
  if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${g.sec} seconds · ${esc(g.sp)}</div></div>`;
   if(now-G.t0>3200){G.phase='check';G.okSince=0}return}
- if(G.phase==='check'){$('msg').innerHTML='';const ok=guide(Ls,now);G.okT=ok?(G.okT||0)+dt:Math.max(0,(G.okT||0)-dt*1.5);if(G.okT>0)ring(W()/2,H()*.5,S()*.09,G.okT/800);if(G.okT>800){G.okT=0;G.phase='count';G.t0=now;G.bs={hip:[],head:[]};G.last=-1;recStart()}return}
- if(G.phase==='count'){const h=hipY(L),d=headY(L);if(h!=null)G.bs.hip.push(h);if(d!=null)G.bs.head.push(d);
+ if(G.phase==='check'){$('msg').innerHTML='';const ok=guide(Ls,now);G.okT=ok?(G.okT||0)+dt:Math.max(0,(G.okT||0)-dt*1.5);if(G.okT>0)ring(W()/2,H()*.5,S()*.09,G.okT/800);if(G.okT>800){G.okT=0;G.phase='count';G.t0=now;G.bs={hip:[],head:[],span:[]};G.last=-1;recStart()}return}
+ if(G.phase==='count'){const h=hipY(L),d=headY(L),f=mid(L,27,28)?.y;if(h!=null)G.bs.hip.push(h);if(d!=null)G.bs.head.push(d);if(f!=null&&d!=null)G.bs.span.push(f-d);
   const c=3-Math.floor((now-G.t0)/1000);if(c!==G.last){G.last=c;beep(c>0?600:1000,.12,.3)}
   if(c>0){big(String(c));return}if(now-G.t0<3600){big('GO!');return}
-  G.base={hip:avg(G.bs.hip)||H()*.55,head:avg(G.bs.head)||H()*.2};G.phase='play';G.t0=now;G.paused=0;G.lost=0;G.game=MAKE[G.g.id]();say('')}
+  G.base={hip:avg(G.bs.hip)||H()*.55,head:avg(G.bs.head)||H()*.2,span:avg(G.bs.span)||H()*.7};G.phase='play';G.t0=now;G.paused=0;G.lost=0;G.game=MAKE[G.g.id]();say('')}
  if(G.phase==='play'){const seen=Ls.some(x=>x);
   /* nobody in view: the game waits (the clock stops) until the player is back */
   if(!seen){G.lost=G.lost||now;if(now-G.lost>400){G.paused+=dt;big('Paused','Step back into view to carry on');$('ht').textContent=mmss(Math.max(0,G.g.sec-(now-G.t0-G.paused)/1000));return}}else if(G.lost){G.lost=0;say('')}
@@ -461,7 +462,7 @@ $('full').onclick=()=>{const st=$('stage');if(document.fullscreenElement){docume
 document.addEventListener('fullscreenchange',fsLabel);
 /* front camera (mirror view) or back camera (usually sharper): switching restarts the player check */
 $('flip').onclick=async()=>{if(!G||G.phase==='play'||G.phase==='end'||G.phase==='done'){if(G&&G.phase==='play')say('Switch the camera before the game starts');return}
- FACING=MIR()?'environment':'user';SM=[];try{await camera()}catch(e){FACING=MIR()?'environment':'user';try{await camera()}catch(e2){}}if(G&&G.phase==='count'){await recStop();G.phase='check';G.okSince=0}};
+ FACING=MIR()?'environment':'user';SM=[];try{await camera()}catch(e){FACING=MIR()?'environment':'user';try{await camera()}catch(e2){}}if(G&&G.phase==='count'){await recStop();G.phase='check';G.okT=0}};
 $('back').onclick=()=>{show('menu');drawMenu()};
 addEventListener('pagehide',stopAll);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.phase!=='done'){G=null;recStop();stopAll();show('menu');drawMenu()}});
