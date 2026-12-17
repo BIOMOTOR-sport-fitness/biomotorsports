@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BIOMOTOR Games</title>
+<style>
+:root{--red:#d7263d;--ink:#14161a;--mut:#6b7280;--bg:#fff;--card:#f6f7f9;--line:#e5e7eb}
+@media (prefers-color-scheme:dark){:root{--ink:#f3f4f6;--mut:#9ca3af;--bg:#101215;--card:#1a1d22;--line:#2a2e35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:0 0 2px}h2{margin:0 0 6px;font-size:19px}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.game{display:flex;flex-direction:column}.game .ico{font-size:30px}.game b{display:block;font-size:17px;margin:4px 0 2px}.game .row{margin-top:auto}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--line)}
+.tag.b{background:#dcfce7;color:#166534}.tag.i{background:#fef3c7;color:#92400e}.tag.a{background:#fee2e2;color:#991b1b}
+.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:var(--line);color:var(--ink)}
+.btn.pri{background:var(--red);color:#fff}.btn.on{background:var(--ink);color:var(--bg)}.btn:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#stage{position:relative;display:none;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3;max-height:calc(100vh - 120px);margin:0 auto}
+#cv{width:100%;height:100%;display:block}
+#hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 12px;color:#fff;font-weight:900;pointer-events:none}
+#hud span{white-space:pre;background:rgba(0,0,0,.55);border-radius:12px;padding:6px 14px;font-size:clamp(18px,3.2vw,30px);line-height:1.15;backdrop-filter:blur(4px)}
+#hud #ht{font-variant-numeric:tabular-nums;letter-spacing:1px}
+#hud span:empty{display:none}
+#brand{position:absolute;left:12px;bottom:12px;color:#fff;font-weight:900;font-size:13px;letter-spacing:1px;background:#d7263d;border-radius:8px;padding:4px 10px;pointer-events:none}
+.p2{margin-left:6px;background:#0e7490!important;color:#fff}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px #000;padding:20px;pointer-events:none}
+#stop{position:absolute;right:10px;bottom:10px}
+#res{display:none}
+.big{font-size:44px;font-weight:900;color:var(--red);line-height:1}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.stats div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+.stats b{display:block;font-size:22px}
+video{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <section id="menu">
+  <h1>BIOMOTOR Games</h1>
+  <p class="mut" style="margin:0">Move your body to play. The camera tracks you on this device; no video is uploaded or saved.</p>
+  <div class="row" id="flt" style="margin-top:10px"></div>
+  <div class="grid" id="list"></div>
+  <div class="card" style="margin-top:12px">
+   <h2>Before you play</h2>
+   <ul class="sm" style="margin:0;padding-left:18px">
+    <li>Put the phone, tablet or laptop at about waist height and step back 2–3 m so your <b>whole body</b> is in view. <b>Wide space</b> games need about 2 m of free floor to each side.</li>
+    <li>Use good light, clear the space around you and wear shoes with grip. Jumping games: land softly on a non-slip floor.</li>
+    <li>Warm up first. Stop if you feel pain or dizziness. Children play with an adult watching.</li>
+   </ul>
+  </div>
+ </section>
+
+ <section id="stage"><canvas id="cv" width="960" height="720"></canvas><div id="hud"><span id="hl"></span><span id="ht"></span><span id="hr"></span></div><div id="brand">BIOMOTOR</div><div id="msg"></div><button class="btn" id="stop">Stop</button></section>
+
+ <section id="res" class="card">
+  <h2 id="rt">Result</h2>
+  <div class="big" id="rs">0</div><div class="mut" id="ru"></div>
+  <div class="stats" id="rx"></div>
+  <div class="row"><button class="btn pri" id="again">Play again</button><button class="btn" id="back">All games</button></div>
+ </section>
+</div>
+<video id="vid" playsinline muted></video>
+
+<script type="module">
+const $=i=>document.getElementById(i);
+/* lvl: b beginner, i intermediate, a advanced · sp: small / wide space */
+const GAMES=[
+ {id:'reflex',duo:1,ico:'⚡',name:'Reflex Grid',sec:45,lvl:'b',sp:'Small space',what:'Targets light up around you. Touch each one before its ring runs out – the faster, the more points (up to +10).',meas:'Reaction time, hand speed',unit:'points'},
+ {id:'popup',duo:1,feet:1,ico:'🌟',name:'Pop-Up Lights',sec:60,lvl:'b',sp:'Small space',what:'Lights pop up from the slots at the top and bottom. Hit them with your hands or feet (+10). Do not touch the red spiked ones – they cost a heart.',meas:'Reaction, whole-body coordination',unit:'points'},
+ {id:'trail',ico:'🔢',name:'Number Trail',sec:45,lvl:'b',sp:'Small space',what:'Five numbered dots appear. Touch them in order 1 → 5, then a new set comes.',meas:'Decision speed, coordination',unit:'dots in order'},
+ {id:'bubble',duo:1,ico:'🫧',name:'Bubble Pop',sec:45,lvl:'b',sp:'Small space',what:'Blue bubbles float up – pop them with your hands. Do not touch the red spiky ones.',meas:'Hand-eye coordination, selective attention',unit:'points'},
+ {id:'star',duo:1,ico:'⭐',name:'Star Reach',sec:40,lvl:'b',sp:'Small space',what:'Stars appear low, high and to the side. Reach a hand to each star and hold steady for a moment.',meas:'Balance, mobility, control',unit:'stars collected'},
+ {id:'pose',ico:'🧍',name:'Mirror Pose',sec:50,lvl:'b',sp:'Small space',what:'Copy the pose shown in the corner and hold it until the ring fills.',meas:'Body control, mobility, posture',unit:'poses matched'},
+ {id:'rally',ico:'🏓',name:'Paddle Rally',sec:60,lvl:'b',sp:'Small space',what:'Your hands are paddles. Keep the ball in play and send it back up. Three misses and you are out.',meas:'Tracking, hand-eye coordination',unit:'returns'},
+ {id:'tempo',ico:'🥁',name:'Tempo Taps',sec:45,lvl:'i',sp:'Small space',what:'Touch the lit pad on each beat of the click. The tempo rises as you go.',meas:'Rhythm, timing, coordination',unit:'points'},
+ {id:'punch',duo:1,ico:'🥊',name:'Punch Pads',sec:45,lvl:'i',sp:'Small space',what:'Pads appear at head and chest height. Punch through each one fast – slow touches do not count.',meas:'Upper-body power, speed',unit:'pads hit'},
+ {id:'squat',duo:1,ico:'🏋️',name:'Squat Sprint',sec:30,lvl:'i',sp:'Small space',what:'Do as many full squats as you can. Hips go down to knee level, then stand tall.',meas:'Leg muscular endurance, squat depth',unit:'full squats'},
+ {id:'kick',feet:1,ico:'🦵',name:'Kick Pads',sec:45,lvl:'i',sp:'Wide space',what:'Pads appear to your left and right at knee to hip height. Kick each one with a foot.',meas:'Hip mobility, balance, leg speed',unit:'pads kicked'},
+ {id:'shuttle',ico:'🔺',name:'Shuttle Touch',sec:40,lvl:'i',sp:'Wide space',what:'A floor marker lights up on one side. Shuffle, bend and touch it with a hand, then go to the other side.',meas:'Change of direction, agility',unit:'touches'},
+ {id:'lanes',ico:'↔️',name:'Side-Step Rush',sec:45,lvl:'a',sp:'Wide space',what:'Blocks drop into three lanes. Side-step left and right to stay out of their way. Three hits and you are out.',meas:'Lateral agility, footwork',unit:'blocks dodged'},
+ {id:'hop',ico:'🐸',name:'Hurdle Hop',sec:45,lvl:'a',sp:'Small space',what:'Hurdles roll towards you along the floor. Jump at the right moment to clear each one.',meas:'Jump timing, reactive power',unit:'hurdles cleared'},
+ {id:'duck',ico:'🚧',name:'Duck or Leap',sec:45,lvl:'a',sp:'Small space',what:'High bars: duck under. Low bars: jump over. Read each bar early!',meas:'Reaction, whole-body agility',unit:'bars cleared'}];
+const LVL={b:'Beginner',i:'Intermediate',a:'Advanced'};
+/* scores for 1, 2 and 3 stars on the result screen */
+const STARS={reflex:[60,150,260],popup:[80,200,350],trail:[10,25,40],bubble:[10,25,40],star:[4,8,12],pose:[3,6,9],rally:[5,15,30],tempo:[20,50,80],punch:[8,18,28],squat:[10,18,25],kick:[8,16,24],shuttle:[8,14,20],lanes:[10,25,40],hop:[8,16,24],duck:[8,16,24]};
+const starsFor=(id,v)=>(STARS[id]||[1e9,1e9,1e9]).filter(t=>v>=t).length;
+const BEST_KEY='bm_games_best';
+const best=()=>{try{return JSON.parse(localStorage.getItem(BEST_KEY)||'{}')}catch(e){return {}}};
+const setBest=(id,v)=>{try{const b=best();if(!(b[id]>=v)){b[id]=v;localStorage.setItem(BEST_KEY,JSON.stringify(b));return true}}catch(e){}return false};
+let FLT='';
+function drawMenu(){const b=best();
+ $('flt').innerHTML=[['','All'],['b','Beginner'],['i','Intermediate'],['a','Advanced']].map(([k,l])=>`<button class="btn ${FLT===k?'on':''}" data-f="${k}">${l}</button>`).join('');
+ $('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
+ $('list').innerHTML=GAMES.filter(g=>!FLT||g.lvl===FLT).map(g=>`<div class="card game"><div class="ico">${g.ico}</div><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span></div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 10px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="row"><button class="btn pri" data-g="${g.id}">Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}</div></div>`).join('');
+ $('list').querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>start(x.dataset.g,+x.dataset.n||1))}
+const show=s=>{for(const k of['menu','stage','res'])$(k).style.display=k===s?'block':'none'};
+
+/* ---------- pose engine (same loader as the Motion Lab: self-hosted first, then CDN) ---------- */
+const VER='0.10.14';let landmarker=null;
+async function engine(){if(landmarker)return landmarker;
+ const cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href;
+ const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+ const tries=[[loc('vision_bundle.mjs'),loc('wasm'),loc('pose_landmarker_lite.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]];
+ let err=null;
+ for(const[b,w,m]of tries){try{const vis=await import(b);const fs=await vis.FilesetResolver.forVisionTasks(w);
+  try{landmarker=await vis.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m,delegate:'GPU'},runningMode:'VIDEO',numPoses:2})}
+  catch(e){landmarker=await vis.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m,delegate:'CPU'},runningMode:'VIDEO',numPoses:2})}
+  return landmarker}catch(e){err=e}}
+ throw err}
+
+/* ---------- camera + drawing helpers ---------- */
+const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
+let stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
+async function camera(){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});vid.srcObject=stream;await vid.play();
+ cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720}
+function stopAll(){cancelAnimationFrame(raf);raf=0;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
+/* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
+const pt=(L,i)=>L&&L[i]&&(L[i].visibility??1)>.5?{x:(1-L[i].x)*W(),y:L[i].y*H()}:null;
+const mid=(L,a,b)=>{const p=pt(L,a),q=pt(L,b);return p&&q?{x:(p.x+q.x)/2,y:(p.y+q.y)/2}:p||q};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const ang=(a,b,c)=>{if(!a||!b||!c)return null;const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=Math.hypot(...v1)*Math.hypot(...v2);return d?Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI:null};
+const hands=L=>[15,16,19,20].map(i=>pt(L,i)).filter(Boolean);
+const feet=L=>[27,28,31,32].map(i=>pt(L,i)).filter(Boolean);
+const bodyOk=L=>[11,12,23,24].every(i=>pt(L,i))&&[25,26,27,28].filter(i=>pt(L,i)).length>=2;
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+/* player colours: P1 BIOMOTOR red, P2 teal */
+const PC=['#ff3b52','#22d3ee'];
+function glow(x,y,r,c){const g=cx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.25,c);g.addColorStop(1,'rgba(0,0,0,0)');cx.globalCompositeOperation='lighter';cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();cx.globalCompositeOperation='source-over'}
+function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();cx.translate(W(),0);cx.scale(-1,1);cx.drawImage(vid,0,0,W(),H());cx.restore();
+ const v=cx.createRadialGradient(W()/2,H()/2,S()*.45,W()/2,H()/2,Math.max(W(),H())*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');cx.fillStyle=v;cx.fillRect(0,0,W(),H());
+ if(Ls.length>1){cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=4;cx.setLineDash([14,12]);cx.beginPath();cx.moveTo(W()/2,0);cx.lineTo(W()/2,H());cx.stroke();cx.setLineDash([])}
+ const ft=G&&G.g&&G.g.feet;
+ Ls.forEach((L,k)=>{if(!L)return;const c=PC[k%2];
+  cx.strokeStyle='rgba(255,255,255,.28)';cx.lineWidth=Math.max(2,W()/400);cx.lineCap='round';
+  for(const[a,b]of BONES){const p=pt(L,a),q=pt(L,b);if(p&&q){cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke()}}
+  for(const i of[15,16].concat(ft?[27,28]:[])){const h=pt(L,i);if(h)glow(h.x,h.y,S()*.07,c)}})}
+/* floating "+10" pop-ups and hit sparks */
+let POPS=[],PARTS=[];
+function fx(x,y,t,c='#fff'){POPS.push({x,y,t,c,at:performance.now()});for(let k=0;k<14;k++){const a=Math.random()*7,v=S()*rnd(.25,.7);PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,at:performance.now()})}}
+function drawFX(now,dt){const t=dt/1000;
+ PARTS=PARTS.filter(p=>{const a=(now-p.at)/500;if(a>=1)return false;p.x+=p.vx*t;p.y+=p.vy*t;p.vy+=S()*1.2*t;cx.globalAlpha=1-a;cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,S()*.012*(1-a)+2,0,7);cx.fill();return true});
+ POPS=POPS.filter(p=>{const a=(now-p.at)/900;if(a>=1)return false;cx.globalAlpha=1-a*a;cx.font=`900 ${S()*.07}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.lineWidth=6;cx.strokeStyle='rgba(0,0,0,.6)';cx.strokeText(p.t,p.x,p.y-a*S()*.12);cx.fillStyle=p.c;cx.fillText(p.t,p.x,p.y-a*S()*.12);return true});
+ cx.globalAlpha=1}
+const circle=(x,y,r,fill,stroke,lw=5)=>{cx.beginPath();cx.arc(x,y,r,0,7);if(fill){cx.fillStyle=fill;cx.fill()}if(stroke){cx.strokeStyle=stroke;cx.lineWidth=lw;cx.stroke()}};
+const ring=(x,y,r,p)=>{cx.beginPath();cx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p));cx.strokeStyle='#fff';cx.lineWidth=6;cx.stroke()};
+const label=(t,x,y,sz=28,c='#fff')=>{cx.font=`900 ${sz}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle=c;cx.fillText(t,x,y)};
+const hitFlash=now=>{if(now-flash<250){cx.fillStyle='rgba(215,38,61,.35)';cx.fillRect(0,0,W(),H())}};
+const hearts=n=>'❤️'.repeat(Math.max(0,n));
+const say=t=>{$('msg').textContent=t||''};
+const hud=(l,r)=>{$('hl').textContent=l;$('hr').textContent=r};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+/* standing baseline (taken during the countdown): used for jump and duck */
+const hipY=L=>mid(L,23,24)?.y,headY=L=>(pt(L,0)||mid(L,11,12))?.y;
+const air=L=>{const h=hipY(L);return h!=null&&G.base&&h<G.base.hip-H()*.045};
+const low=L=>{const h=headY(L);return h!=null&&G.base&&h>G.base.head+H()*.11};
+function beep(f=880,d=.06,v=.25){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d+.02)}catch(e){}}
+
+/* ---------- target poses for Mirror Pose: [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] in degrees ---------- */
+/* Mirror Pose: target joint angles [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] and a clear icon (points: head, shoulders, elbows, wrists, hips, knees, ankles; screen left = player's left, as in a mirror) */
+const LEGS=[[-.15,.42],[-.15,.85],[.15,.42],[.15,.85]],SQL=[[-.32,.3],[-.2,.62],[.32,.3],[.2,.62]];
+const POSES=[
+ ['T pose',[90,90,175,175,175,175],[[-.5,-.55],[-.8,-.55],[.5,-.55],[.8,-.55]],LEGS,0],
+ ['Arms up',[170,170,175,175,175,175],[[-.3,-.95],[-.36,-1.3],[.3,-.95],[.36,-1.3]],LEGS,0],
+ ['Left arm up',[170,20,175,175,175,175],[[-.3,-.95],[-.36,-1.3],[.27,-.22],[.29,.12]],LEGS,0],
+ ['Right arm up',[20,170,175,175,175,175],[[-.27,-.22],[-.29,.12],[.3,-.95],[.36,-1.3]],LEGS,0],
+ ['Goal posts',[90,90,90,90,175,175],[[-.5,-.55],[-.5,-.95],[.5,-.55],[.5,-.95]],LEGS,0],
+ ['Half squat, arms out',[90,90,175,175,120,120],[[-.5,-.55],[-.8,-.55],[.5,-.55],[.8,-.55]],SQL,.18],
+ ['Hands on hips',[35,35,70,70,175,175],[[-.45,-.3],[-.17,-.04],[.45,-.3],[.17,-.04]],LEGS,0]];
+const poseAngles=L=>[ang(pt(L,23),pt(L,11),pt(L,13)),ang(pt(L,24),pt(L,12),pt(L,14)),ang(pt(L,11),pt(L,13),pt(L,15)),ang(pt(L,12),pt(L,14),pt(L,16)),ang(pt(L,23),pt(L,25),pt(L,27)),ang(pt(L,24),pt(L,26),pt(L,28))];
+function drawPoseIcon(P,x,y,s){const [,,A,Lg,dn]=P,q=([a,b])=>[x+a*s,y+(b+dn)*s],ln=(a,b)=>{cx.beginPath();cx.moveTo(...q(a));cx.lineTo(...q(b));cx.stroke()};
+ cx.strokeStyle='#ffd400';cx.lineWidth=Math.max(4,s*.06);cx.lineCap='round';
+ const ls=[-.22,-.55],rs=[.22,-.55],lh=[-.14,0],rh=[.14,0],lhh=[lh[0],lh[1]],rhh=[rh[0],rh[1]];
+ ln(ls,rs);ln(ls,lh);ln(rs,rh);ln(lh,rh);ln(ls,A[0]);ln(A[0],A[1]);ln(rs,A[2]);ln(A[2],A[3]);
+ const [lk,la,rk,ra]=Lg.map(([a,b])=>[a,b-dn]);ln(lhh,lk);ln(lk,la);ln(rhh,rk);ln(rk,ra);
+ cx.beginPath();cx.arc(...q([0,-.78]),s*.14,0,7);cx.stroke()}
+const hudTxt=(P,f)=>P.length>1?P.map((s,i)=>`P${i+1} ${f(s)}`).join('  |  '):f(P[0]);
+/* one or two players: score = player 1 (or the winner's) points; stats per player */
+function duoResult(P,st){if(P.length<2)return{score:P[0].pts,stats:st(P[0])};const w=P[0].pts===P[1].pts?'Draw':P[0].pts>P[1].pts?'Player 1 wins':'Player 2 wins';
+ return{score:Math.max(P[0].pts,P[1].pts),win:w,stats:[['Player 1',P[0].pts+' pts'],['Player 2',P[1].pts+' pts']].concat(st(P[0]).map(([k,v])=>['P1 · '+k,v]),st(P[1]).map(([k,v])=>['P2 · '+k,v]))}}
+/* ---------- games: tick(L,now,elapsed s,dt ms) returns the HUD text; result() returns score + stats ---------- */
+const MAKE={
+ /* duo games get Ls (one landmark set per player) and n players; each player plays in their own half */
+ reflex(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,hits:0,miss:0,rts:[],t:null}));
+  const spawn=(i,now)=>{const x0=i*W()/n,w=W()/n;P[i].t={x:x0+rnd(.15,.85)*w,y:rnd(.14,.62)*H(),at:now}};
+  return{duo:true,tick(Ls,now){const r=S()*.07;
+    P.forEach((s,i)=>{if(!s.t)spawn(i,now);const age=now-s.t.at,life=2400;
+     if(hands(Ls[i]).some(h=>dist(h,s.t)<r*1.3)){const pts=Math.max(1,Math.round(10-age/240));s.pts+=pts;s.hits++;s.rts.push(age);beep(700+pts*60);fx(s.t.x,s.t.y,'+'+pts,PC[i%2]);spawn(i,now)}
+     else if(age>life){s.miss++;fx(s.t.x,s.t.y,'✕','#ff3b52');spawn(i,now)}
+     else{glow(s.t.x,s.t.y,r*1.6,PC[i%2]);circle(s.t.x,s.t.y,r,'#c6ff3d');cx.beginPath();cx.arc(s.t.x,s.t.y,r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-age/life));cx.strokeStyle='#fff';cx.lineWidth=7;cx.stroke()}});
+    return n>1?P.map((s,i)=>`P${i+1} ${s.pts}`).join('  |  '):`${P[0].pts} pts`},
+   result(){return duoResult(P,s=>[['Targets hit',s.hits],['Average reaction',s.rts.length?Math.round(avg(s.rts))+' ms':'—'],['Fastest',s.rts.length?Math.round(Math.min(...s.rts))+' ms':'—'],['Missed',s.miss]])}}},
+ popup(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,hit:0,spk:0,lives:3,up:[],next:0}));
+  /* slots: a row near the floor and a row near the top of each half; lights pop up, hit them with hands or feet; avoid the red spiked ones */
+  const slots=i=>{const x0=i*W()/n,w=W()/n,c=n>1?3:5,o=[];for(let k=0;k<c;k++){const x=x0+w*(k+.5)/c;o.push({x,y:H()*.88},{x,y:H()*.14})}return o};
+  return{duo:true,tick(Ls,now,el){const r=S()*.065;
+    P.forEach((s,i)=>{const sl=slots(i);if(s.lives<=0)return;
+     sl.forEach(q=>{cx.beginPath();cx.ellipse(q.x,q.y+r*.55,r*1.1,r*.35,0,0,7);cx.fillStyle='rgba(0,0,0,.55)';cx.fill();cx.strokeStyle='#ff7a00';cx.lineWidth=5;cx.stroke()});
+     if(now>s.next){const free=sl.filter(q=>!s.up.some(u=>u.x===q.x&&u.y===q.y));if(free.length){const q=free[Math.floor(Math.random()*free.length)];s.up.push({x:q.x,y:q.y,at:now,life:Math.max(900,1800-el*12),bad:Math.random()<.18})}s.next=now+Math.max(350,800-el*6)}
+     const lim=[...hands(Ls[i]),...feet(Ls[i])];
+     s.up=s.up.filter(u=>{const a=(now-u.at)/u.life;if(a>=1)return false;const rise=Math.sin(Math.min(1,a*1.3)*Math.PI)*r*.9,y=u.y-(u.y>H()/2?rise:-rise);
+      if(lim.some(h=>Math.hypot(h.x-u.x,h.y-y)<r*1.3)){if(u.bad){s.lives--;s.spk++;flash=now;beep(180,.15);fx(u.x,y,'−❤','#ff3b52')}else{s.pts+=10;s.hit++;beep(1100,.05);fx(u.x,y,'+10',PC[i%2])}return false}
+      if(u.bad){circle(u.x,y,r*.8,'#ff3b52','#fff',4);cx.strokeStyle='#fff';cx.lineWidth=4;for(let k=0;k<8;k++){const t=k*Math.PI/4;cx.beginPath();cx.moveTo(u.x+Math.cos(t)*r*.8,y+Math.sin(t)*r*.8);cx.lineTo(u.x+Math.cos(t)*r*1.15,y+Math.sin(t)*r*1.15);cx.stroke()}}
+      else{glow(u.x,y,r*1.5,'#ffd400');circle(u.x,y,r*.8,'#ffd400','#fff',4);label('★',u.x,y,r*.9,'#ff7a00')}return true})});
+    hitFlash(now);if(P.every(s=>s.lives<=0))G.end=true;
+    return n>1?P.map((s,i)=>`P${i+1} ${s.pts} ${hearts(s.lives)}`).join('  |  '):`${P[0].pts} pts  ${hearts(P[0].lives)}`},
+   result(){return duoResult(P,s=>[['Lights hit',s.hit],['Spikes touched',s.spk],['Lives left',Math.max(0,s.lives)]])}}},
+ trail(){const s={n:0,sets:0,dots:[],i:0,times:[],at:0};
+  const make=now=>{s.dots=[];for(let k=0;k<5;k++){let p,tries=0;do{p={x:rnd(.12,.88)*W(),y:rnd(.12,.62)*H()};tries++}while(tries<30&&s.dots.some(d=>dist(d,p)<S()*.2));s.dots.push(p)}s.i=0;s.at=now};
+  return{tick(L,now){if(!s.dots.length)make(now);const r=S()*.065,d=s.dots[s.i];
+    if(hands(L).some(h=>dist(h,d)<r*1.25)){s.n++;s.i++;beep(700+s.i*90);fx(d.x,d.y,'+1','#ff3b52');if(s.i>=5){s.sets++;s.times.push(now-s.at);make(now)}}
+    s.dots.forEach((p,k)=>{if(k<s.i)return;circle(p.x,p.y,r,k===s.i?'rgba(215,38,61,.9)':'rgba(255,255,255,.25)','#fff',4);label(String(k+1),p.x,p.y,r*.9)});
+    return `Dots ${s.n} · Sets ${s.sets}`},
+   result(){return{score:s.n,stats:[['Full sets',s.sets],['Average set time',s.times.length?(avg(s.times)/1000).toFixed(1)+' s':'—']]}}}},
+ bubble(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,pop:0,bad:0,b:[],next:0}));
+  return{duo:true,tick(Ls,now,el,dt){P.forEach((s,i)=>{const x0=i*W()/n,w=W()/n;
+    if(now>s.next){s.b.push({x:x0+rnd(.1,.9)*w,y:H()+40,r:S()*rnd(.05,.075),bad:Math.random()<.22,v:H()*rnd(.12,.2)*(1+el/60)});s.next=now+rnd(500,850)*n}
+    const hs=hands(Ls[i]);
+    s.b=s.b.filter(b=>{b.y-=b.v*dt/1000;if(b.y<-50)return false;
+     if(hs.some(h=>dist(h,b)<b.r*1.2)){if(b.bad){s.pts=Math.max(0,s.pts-2);s.bad++;flash=now;beep(180,.15);fx(b.x,b.y,'−2','#ff3b52')}else{s.pts++;s.pop++;beep(1200,.04);fx(b.x,b.y,'+1',PC[i%2])}return false}
+     if(b.bad){circle(b.x,b.y,b.r,'rgba(215,38,61,.9)');cx.strokeStyle='#fff';cx.lineWidth=4;for(let k=0;k<8;k++){const a=k*Math.PI/4;cx.beginPath();cx.moveTo(b.x+Math.cos(a)*b.r,b.y+Math.sin(a)*b.r);cx.lineTo(b.x+Math.cos(a)*b.r*1.35,b.y+Math.sin(a)*b.r*1.35);cx.stroke()}}
+     else{circle(b.x,b.y,b.r,'rgba(80,170,255,.45)','rgba(255,255,255,.9)',3);circle(b.x-b.r*.35,b.y-b.r*.35,b.r*.18,'rgba(255,255,255,.8)')}return true})});
+    hitFlash(now);return hudTxt(P,s=>s.pts+' pts')},
+   result(){return duoResult(P,s=>[['Bubbles popped',s.pop],['Red ones touched',s.bad]])}}},
+ star(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,t:null,hold:0}));
+  const spawn=(i,now)=>{const x0=i*W()/n,w=W()/n,side=Math.random()<.5;P[i].t={x:x0+(side?rnd(.1,.32):rnd(.68,.9))*w,y:rnd(.15,.85)*H(),at:now};P[i].hold=0};
+  return{duo:true,tick(Ls,now,el,dt){const r=S()*.07;
+    P.forEach((s,i)=>{if(!s.t)spawn(i,now);const on=hands(Ls[i]).some(h=>dist(h,s.t)<r*1.3);s.hold=on?s.hold+dt:Math.max(0,s.hold-dt*2);
+     if(s.hold>=700){s.pts++;beep(1100);fx(s.t.x,s.t.y,'+1','#ffd400');spawn(i,now);return}else if(now-s.t.at>6000){spawn(i,now);return}
+     glow(s.t.x,s.t.y,r*1.6,on?'#22c55e':'#ffd400');circle(s.t.x,s.t.y,r,on?'#22c55e':'#ffd400','#fff');label('★',s.t.x,s.t.y,r,'#fff');if(s.hold>0)ring(s.t.x,s.t.y,r+10,s.hold/700)});
+    return hudTxt(P,s=>s.pts+' ★')},
+   result(){return duoResult(P,s=>[['Stars collected',s.pts],['Hold per star','0.7 s']])}}},
+ pose(){const s={got:0,i:-1,hold:0,at:0,errs:[],order:[]};
+  const next=now=>{if(!s.order.length)s.order=POSES.map((_,k)=>k).sort(()=>Math.random()-.5);s.i=s.order.pop();s.hold=0;s.at=now};
+  return{tick(L,now,el,dt){if(s.i<0)next(now);const [nm,tg]=POSES[s.i],a=poseAngles(L);
+    const pairs=a.map((v,k)=>v==null?null:Math.abs(v-tg[k])).filter(v=>v!=null),err=pairs.length>=4?avg(pairs):99,ok=err<22;
+    s.hold=ok?s.hold+dt:Math.max(0,s.hold-dt*2);
+    const bx=W()*.84,by=H()*.3,bs=S()*.32;cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(bx-bs*.55,by-bs*.45,bs*1.1,bs*1.55);drawPoseIcon(POSES[s.i],bx,by+bs*.1,bs*.36);label(nm,bx,by+bs*.95,Math.max(16,S()*.032),'#ffd400');
+    ring(W()/2,H()*.5,S()*.12,s.hold/1000);if(ok)label('Hold!',W()/2,H()*.5,S()*.05,'#7CFC9A');
+    if(s.hold>=1000){s.got++;s.errs.push(err);beep(1000);fx(W()/2,H()*.5,'Perfect!','#7CFC9A');next(now)}else if(now-s.at>7000)next(now);
+    return `Poses ${s.got}`},
+   result(){return{score:s.got,stats:[['Average angle error',s.errs.length?Math.round(avg(s.errs))+'°':'—']]}}}},
+ rally(){const s={ret:0,lives:3,b:null,prev:{}};const serve=()=>{s.b={x:W()/2,y:H()*.15,vx:W()*rnd(-.25,.25),vy:H()*.35,r:S()*.035}};
+  return{tick(L,now,el,dt){if(!s.b)serve();const b=s.b,t=dt/1000,sp=1+Math.min(.8,el/90);b.x+=b.vx*t*sp;b.y+=b.vy*t*sp;
+    if(b.x<b.r||b.x>W()-b.r){b.vx*=-1;b.x=Math.max(b.r,Math.min(W()-b.r,b.x))}if(b.y<b.r&&b.vy<0){b.vy*=-1}
+    for(const i of[15,16]){const h=pt(L,i);if(!h)continue;const p=s.prev[i];
+     cx.fillStyle='rgba(255,255,255,.9)';cx.fillRect(h.x-S()*.09,h.y-8,S()*.18,16);
+     if(b.vy>0&&Math.abs(b.x-h.x)<S()*.1+b.r&&Math.abs(b.y-h.y)<b.r+14){b.vy=-Math.abs(b.vy)*1.03;b.vx+=(p?(h.x-p.x)/t:0)*.25+(b.x-h.x)*2;s.ret++;beep(660);fx(b.x,b.y,'+1','#ffd400')}
+     s.prev[i]=h}
+    if(b.y>H()+b.r){s.lives--;flash=now;beep(180,.15);if(s.lives<=0)G.end=true;else serve()}
+    circle(b.x,b.y,b.r,'#ffd400','#fff',3);hitFlash(now);return `Returns ${s.ret} · ${hearts(s.lives)}`},
+   result(){return{score:s.ret,stats:[['Lives left',Math.max(0,s.lives)]]}}}},
+ tempo(){const s={pts:0,perfect:0,good:0,miss:0,bpm:90,next:0,side:0,pad:null};
+  return{tick(L,now,el){if(!s.next)s.next=now+600;
+    if(now>=s.next){if(s.pad&&!s.pad.done)s.miss++;s.side=1-s.side;const y=rnd(.25,.55)*H();s.pad={x:(s.side?.75:.25)*W(),y,at:now,done:false};beep(s.side?880:660,.05);s.bpm=Math.min(140,90+el*1.2);s.next=now+60000/s.bpm}
+    const p=s.pad,r=S()*.08;
+    if(p&&!p.done){const late=now-p.at;if(hands(L).some(h=>dist(h,p)<r*1.3)){p.done=true;if(late<250){s.pts+=3;s.perfect++;fx(p.x,p.y,'+3','#7CFC9A')}else if(late<500){s.pts+=1;s.good++;fx(p.x,p.y,'+1','#ffd400')}else s.miss++}
+     circle(p.x,p.y,r,late<250?'rgba(21,128,61,.85)':'rgba(255,196,0,.85)','#fff')}
+    return `Points ${s.pts} · ${Math.round(s.bpm)} bpm`},
+   result(){return{score:s.pts,stats:[['Perfect (< 0.25 s)',s.perfect],['Good',s.good],['Missed',s.miss]]}}}},
+ punch(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,slow:0,t:null,prev:{},sp:[]}));
+  const spawn=(i,now)=>{const x0=i*W()/n,w=W()/n;P[i].t={x:x0+rnd(.2,.8)*w,y:rnd(.15,.45)*H(),at:now}};
+  return{duo:true,tick(Ls,now,el,dt){const r=S()*.08,t=dt/1000;
+    P.forEach((s,i)=>{if(!s.t)spawn(i,now);
+     for(const k of[15,16]){const h=pt(Ls[i],k),p=s.prev[k];s.prev[k]=h;if(!h||!p)continue;const v=dist(h,p)/t/S();
+      if(dist(h,s.t)<r*1.2){if(v>1.6){s.pts++;s.sp.push(v);beep(1300,.05);fx(s.t.x,s.t.y,'POW!','#ff7a00');spawn(i,now);break}else if(!s.t.warned){s.slow++;s.t.warned=1;fx(s.t.x,s.t.y,'Faster!','#fff')}}}
+     if(now-s.t.at>3000)spawn(i,now);
+     glow(s.t.x,s.t.y,r*1.5,'#ff7a00');circle(s.t.x,s.t.y,r,'#ff7a00','#fff');circle(s.t.x,s.t.y,r*.45,null,'#fff',4)});
+    return hudTxt(P,s=>s.pts+' pads')},
+   result(){return duoResult(P,s=>[['Average hand speed',s.sp.length?avg(s.sp).toFixed(1)+' body-widths/s':'—'],['Too-slow touches',s.slow]])}}},
+ squat(){const n=G.n,P=[...Array(n)].map(()=>({pts:0,down:false,minK:180,depths:[]}));
+  return{duo:true,tick(Ls){P.forEach((s,i)=>{const L=Ls[i];const k=[[23,25,27],[24,26,28]].map(([a,b,c])=>ang(pt(L,a),pt(L,b),pt(L,c))).filter(v=>v!=null);
+    const bx=n>1?(i?W()-34:16):W()-34;
+    if(k.length){const a=avg(k);s.minK=Math.min(s.minK,a);
+     if(!s.down&&a<105){s.down=true;beep(500,.04)}else if(s.down&&a>160){s.down=false;s.pts++;s.depths.push(s.minK);s.minK=180;beep(900);const hp=mid(L,23,24);fx(hp?hp.x:W()/2,H()*.3,'+1',PC[i%2])}
+     const p=Math.max(0,Math.min(1,(170-a)/75));cx.fillStyle='rgba(255,255,255,.25)';cx.fillRect(bx,H()*.2,18,H()*.6);cx.fillStyle=s.down?'#22c55e':PC[i%2];cx.fillRect(bx,H()*.2+H()*.6*(1-p),18,H()*.6*p);
+     cx.fillStyle='#fff';cx.fillRect(bx-6,H()*.2+H()*.6*(1-(170-105)/75),30,3)}});
+    return hudTxt(P,s=>s.pts+' squats'+(s.down?' ↑':''))},
+   result(){return duoResult(P,s=>[['Average knee angle at bottom',s.depths.length?Math.round(avg(s.depths))+'°':'—'],['Reps per minute',Math.round(s.pts*2)]])}}},
+ kick(){const s={hits:0,L:0,R:0,t:null};const spawn=(now,L)=>{const hp=mid(L,23,24)||{x:W()/2,y:H()*.55};const side=Math.random()<.5?-1:1;s.t={x:Math.max(W()*.08,Math.min(W()*.92,hp.x+side*S()*rnd(.28,.4))),y:hp.y+S()*rnd(-.05,.12),side,at:now}};
+  return{tick(L,now){if(!s.t)spawn(now,L);const r=S()*.08;
+    if(feet(L).some(f=>dist(f,s.t)<r*1.3)){s.hits++;s.t.side<0?s.L++:s.R++;beep(1000);fx(s.t.x,s.t.y,'+1','#c084fc');spawn(now,L)}else if(now-s.t.at>3500)spawn(now,L);
+    circle(s.t.x,s.t.y,r,'rgba(147,51,234,.85)','#fff');label('KICK',s.t.x,s.t.y,r*.45);
+    return `Kicks ${s.hits}`},
+   result(){return{score:s.hits,stats:[['Left side',s.L],['Right side',s.R]]}}}},
+ shuttle(){const s={n:0,side:0,at:0,times:[]};
+  return{tick(L,now){if(!s.at)s.at=now;const m={x:(s.side?.88:.12)*W(),y:H()*.82},r=S()*.08;
+    if(hands(L).some(h=>dist(h,m)<r*1.4)){s.n++;s.times.push(now-s.at);s.at=now;fx(m.x,m.y-r*2,'+1','#ff7a00');s.side=1-s.side;beep(950)}
+    cx.beginPath();cx.moveTo(m.x,m.y-r*1.3);cx.lineTo(m.x-r,m.y+r*.7);cx.lineTo(m.x+r,m.y+r*.7);cx.closePath();cx.fillStyle='#ff7a00';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=4;cx.stroke();
+    return `Touches ${s.n}`},
+   result(){return{score:s.n,stats:[['Average side-to-side time',s.times.length>1?(avg(s.times.slice(1))/1000).toFixed(2)+' s':'—'],['Fastest',s.times.length>1?(Math.min(...s.times.slice(1))/1000).toFixed(2)+' s':'—']]}}}},
+ lanes(){const s={dodge:0,lives:3,blocks:[],next:0,lane:1};
+  return{tick(L,now,el){const hp=mid(L,23,24);if(hp)s.lane=hp.x<W()/3?0:hp.x<W()*2/3?1:2;
+    const lw=W()/3;cx.fillStyle='rgba(255,255,255,.08)';cx.fillRect(s.lane*lw,0,lw,H());
+    cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=3;for(const i of[1,2]){cx.beginPath();cx.moveTo(i*lw,0);cx.lineTo(i*lw,H());cx.stroke()}
+    const speed=1700-Math.min(900,el*20);
+    if(now>s.next){s.blocks.push({lane:Math.floor(Math.random()*3),at:now,dur:speed});s.next=now+Math.max(550,speed*.75)}
+    s.blocks=s.blocks.filter(b=>{const p=(now-b.at)/b.dur;if(p>=1){if(b.lane===s.lane){s.lives--;flash=now;beep(180,.15)}else{s.dodge++;fx(b.lane*lw+lw/2,H()*.85,'+1','#7CFC9A')}return false}
+     const bh=H()*.12;cx.fillStyle='#d7263d';cx.fillRect(b.lane*lw+lw*.12,p*(H()-bh),lw*.76,bh);return true});
+    hitFlash(now);if(s.lives<=0)G.end=true;return `Dodged ${s.dodge} · ${hearts(s.lives)}`},
+   result(){return{score:s.dodge,stats:[['Lives left',Math.max(0,s.lives)]]}}}},
+ hop(){const s={ok:0,lives:3,h:[],next:0,air:0};
+  return{tick(L,now,el){const up=air(L);if(up)s.air++;const px=W()/2,fy=H()*.86;
+    const dur=1900-Math.min(800,el*15);if(now>s.next){s.h.push({at:now,dur});s.next=now+rnd(1.15,1.6)*Math.max(900,dur*.7)}
+    cx.fillStyle='rgba(255,255,255,.15)';cx.fillRect(0,fy,W(),H()-fy);
+    s.h=s.h.filter(o=>{const p=(now-o.at)/o.dur,x=W()+40-(W()+40-px)*p;
+     if(p>=1){if(up){s.ok++;beep(1000);fx(px,H()*.6,'+1','#7CFC9A')}else{s.lives--;flash=now;beep(180,.15)}return false}
+     cx.fillStyle='#22c55e';cx.fillRect(x-14,fy-H()*.09,28,H()*.09);cx.fillStyle='#fff';cx.fillRect(x-30,fy-H()*.09,60,8);return true});
+    cx.strokeStyle='rgba(255,255,255,.5)';cx.setLineDash([8,8]);cx.beginPath();cx.moveTo(px,fy-H()*.2);cx.lineTo(px,H());cx.stroke();cx.setLineDash([]);
+    if(up)label('UP!',px,H()*.2,S()*.06,'#7CFC9A');hitFlash(now);if(s.lives<=0)G.end=true;return `Cleared ${s.ok} · ${hearts(s.lives)}`},
+   result(){return{score:s.ok,stats:[['Lives left',Math.max(0,s.lives)]]}}}},
+ duck(){const s={ok:0,lives:3,b:[],next:0};
+  return{tick(L,now,el){const up=air(L),dn=low(L);const dur=2100-Math.min(900,el*18);
+    if(now>s.next){s.b.push({hi:Math.random()<.5,at:now,dur});s.next=now+Math.max(1000,dur*.85)}
+    s.b=s.b.filter(o=>{const p=(now-o.at)/o.dur;
+     if(p>=1){const ok=o.hi?dn:up;if(ok){s.ok++;beep(1000);fx(W()/2,H()*.5,'+1','#7CFC9A')}else{s.lives--;flash=now;beep(180,.15)}return false}
+     const y=o.hi?(G.base?G.base.head:H()*.25):H()*.84,th=8+p*26,w=W()*(.25+.75*p);
+     cx.globalAlpha=.35+.65*p;cx.fillStyle=o.hi?'#38bdf8':'#f97316';cx.fillRect(W()/2-w/2,y-th/2,w,th);cx.globalAlpha=1;
+     if(p>.35)label(o.hi?'DUCK':'JUMP',W()/2,o.hi?y-th-18:y-th-24,S()*.045,o.hi?'#38bdf8':'#f97316');return true});
+    hitFlash(now);if(s.lives<=0)G.end=true;return `Cleared ${s.ok} · ${hearts(s.lives)}`},
+   result(){return{score:s.ok,stats:[['Lives left',Math.max(0,s.lives)]]}}}}};
+
+/* ---------- flow ---------- */
+async function start(id,n=1){const g=GAMES.find(x=>x.id===id);G={g,n:g.duo?n:1,phase:'load',end:false,paused:0};POPS=[];PARTS=[];SM=[];show('stage');hud('','');$('ht').textContent='';say('Starting the camera…');
+ beep(10,.01,.001); /* unlock sound on the Play tap */
+ try{await camera()}catch(e){say('Camera not available. Allow camera access for BIOMOTOR in the browser or app settings, then try again.');return}
+ say('Loading body tracking…');
+ try{await engine()}catch(e){say('Body tracking could not load. Check the internet connection and try again.');return}
+ G.phase='intro';G.t0=performance.now();lastTs=0;loop()}
+/* the people in view: 1 player = the person nearest the centre; 2 players = left person is P1, right person is P2 */
+function players(all){const hx=L=>{const p=mid(L,23,24)||mid(L,11,12);return p?p.x:null};const A=all.filter(L=>hx(L)!=null);
+ if(G.n<2){A.sort((a,b)=>Math.abs(hx(a)-W()/2)-Math.abs(hx(b)-W()/2));return[A[0]||null]}
+ A.sort((a,b)=>hx(a)-hx(b));if(A.length===1)return hx(A[0])<W()/2?[A[0],null]:[null,A[0]];return[A[0]||null,A[1]||null]}
+/* light smoothing of each joint per player: steadier hands and feet, still fast enough for reaction games */
+let SM=[];
+function smooth(Ls){return Ls.map((L,k)=>{if(!L){SM[k]=null;return null}const P=SM[k];
+ const o=L.map((p,i)=>{const q=P&&P[i];if(!q)return{...p};const d=Math.hypot(p.x-q.x,p.y-q.y),a=d>.06?.85:.55;return{x:q.x+(p.x-q.x)*a,y:q.y+(p.y-q.y)*a,visibility:p.visibility}});SM[k]=o;return o})}
+const mmss=t=>{t=Math.ceil(t);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const big=(t,sub)=>{$('msg').innerHTML=`<div><div style="font-size:clamp(48px,12vw,120px);line-height:1">${esc(t)}</div>${sub?`<div style="font-size:clamp(16px,2.6vw,24px);margin-top:8px">${esc(sub)}</div>`:''}</div>`};
+function loop(){raf=requestAnimationFrame(loop);if(!G||vid.readyState<2)return;
+ let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
+ let all=[];try{all=landmarker.detectForVideo(vid,now).landmarks||[]}catch(e){}
+ const Ls=smooth(players(all)),L=Ls[0];
+ drawFrame(Ls);
+ if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${g.sec} seconds · ${esc(g.sp)}</div></div>`;
+  if(now-G.t0>3200){G.phase='check';G.okSince=0}return}
+ if(G.phase==='check'){const ok=Ls.every(x=>x&&bodyOk(x));if(ok){G.okSince=G.okSince||now;say('Stand still…');if(now-G.okSince>800){G.phase='count';G.t0=now;G.bs={hip:[],head:[]};G.last=-1}}else{G.okSince=0;say(G.n>1?'Two players: stand side by side, one on each half, whole body in view':'Step back until your whole body is in view')}return}
+ if(G.phase==='count'){const h=hipY(L),d=headY(L);if(h!=null)G.bs.hip.push(h);if(d!=null)G.bs.head.push(d);
+  const c=3-Math.floor((now-G.t0)/1000);if(c!==G.last){G.last=c;beep(c>0?600:1000,.12,.3)}
+  if(c>0){big(String(c));return}if(now-G.t0<3600){big('GO!');return}
+  G.base={hip:avg(G.bs.hip)||H()*.55,head:avg(G.bs.head)||H()*.2};G.phase='play';G.t0=now;G.paused=0;G.lost=0;G.game=MAKE[G.g.id]();say('')}
+ if(G.phase==='play'){const seen=Ls.some(x=>x);
+  /* nobody in view: the game waits (the clock stops) until the player is back */
+  if(!seen){G.lost=G.lost||now;if(now-G.lost>400){G.paused+=dt;big('Paused','Step back into view to carry on');$('ht').textContent=mmss(Math.max(0,G.g.sec-(now-G.t0-G.paused)/1000));return}}else if(G.lost){G.lost=0;say('')}
+  const gnow=now-G.paused,el=(gnow-G.t0)/1000,left=Math.max(0,G.g.sec-el);
+  const l=G.game.duo?G.game.tick(Ls,gnow,el,dt):G.game.tick(L,gnow,el,dt);drawFX(now,dt);
+  $('hl').textContent=l;$('ht').textContent=mmss(left);$('ht').style.color=left<=5?'#ff3b52':'';
+  if(left<=5&&Math.ceil(left)!==G.tick){G.tick=Math.ceil(left);beep(500,.05,.15)}
+  if(left<=0||G.end){G.phase='end';G.t0=now;beep(1200,.35,.3);big(G.end&&left>0?'Game over':'Time!')}return}
+ if(G.phase==='end'){drawFX(now,dt);if(now-G.t0>1100)finish()}}
+function finish(){const g=G.g,r=G.game.result(),two=G.n>1;stopAll();const nb=!two&&setBest(g.id,r.score);say('');$('ht').style.color='';
+ const st=starsFor(g.id,r.score);
+ $('rt').textContent=g.name+(two?' · 2 players':'');$('rs').textContent=two?r.win:r.score;
+ $('ru').innerHTML=`<span style="font-size:30px;letter-spacing:4px;color:#f5b301">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3-st)}</span></span><br>`+esc(two?'top score '+r.score+' '+g.unit:g.unit+(nb&&r.score>0?' · new personal best!':''));
+ $('rx').innerHTML=r.stats.concat(two?[]:[['Personal best',best()[g.id]??r.score]]).map(([k,v])=>`<div><span class="sm mut">${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+ const n=G.n;show('res');$('again').onclick=()=>start(g.id,n);G=null}
+$('stop').onclick=()=>{stopAll();G=null;show('menu');drawMenu()};
+$('back').onclick=()=>{show('menu');drawMenu()};
+addEventListener('pagehide',stopAll);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&G){stopAll();G=null;show('menu');drawMenu()}});
+drawMenu();show('menu');
+</script>
+</body>
+</html>

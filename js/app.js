@@ -5717,6 +5717,13 @@ P['motion-lab']=()=>{const t=location.hash==='#motion-results'?'res':'lab';MOTIO
   const h=head('3D Motion Lab',t==='res'?'3D Motion Results':'BIOMOTOR 3D Motion Lab','3D movement analysis from one smartphone video: joint angles, ground reaction force and joint moments. Choose the athlete inside the lab so height and body mass come from the profile and the latest weigh-in.',acts);
  if(t==='res')return h+motionResults();
  return h+`<iframe id="motionFrame" src="motion-lab/" class="vbt-frame" allow="camera *; fullscreen *; screen-wake-lock *; autoplay *; web-share *" allowfullscreen title="3D Motion Lab"></iframe><p class="muted" style="font-size:12px">Videos are processed on this device and are not uploaded; only the saved summary goes to the platform. Results are single-camera estimates — use them for screening and monitoring, not diagnosis.</p>`};
+/* ============ GAMES (camera motion games, embedded from games/) ============
+   Own sidebar section for staff and athletes. Tracking runs on the device; nothing is uploaded.
+   Scores are kept on this device only for now (personal best per game). */
+{const i=NAV.findIndex(g=>g[0]==='3D MOTION LAB');NAV.splice(i>=0?i+1:NAV.length-1,0,['GAMES',[['games','Games']]]);TITLES['games']='BIOMOTOR Games'}
+try{if(!ATH_NAV.some(g=>g[0]==='GAMES')){const i=ATH_NAV.findIndex(g=>g[0]==='ACCOUNT');ATH_NAV.splice(i>=0?i:ATH_NAV.length,0,['GAMES',[['games','Games']]])}if(!PORTAL_PAGES.includes('games'))PORTAL_PAGES.push('games')}catch(e){}
+P['games']=()=>head('Games','BIOMOTOR Games','Move your body to play: reaction, agility, squat and balance games tracked by the camera. Video stays on this device.')+
+ `<iframe id="gamesFrame" src="games/" class="vbt-frame" allow="camera *; fullscreen *; screen-wake-lock *; autoplay *" allowfullscreen title="BIOMOTOR Games"></iframe><p class="muted" style="font-size:12px">Games are for fun and fitness. Scores are kept on this device. Warm up first and play in a clear space; children play with an adult watching.</p>`;
 
 /* ---------- 3D Motion Lab athlete PDF (pdf-lib, same look as the other BIOMOTOR reports) ---------- */
 var MOTION_BUSY=false;
@@ -9230,7 +9237,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v217-2026-12-17';
+const BM_APP_VER='biomotor-v218-2026-12-17';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
