@@ -136,10 +136,12 @@ async function engineLoad(){
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
 let stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
 let FACING='user';const MIR=()=>FACING==='user';
+const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
- const want=f=>({video:{facingMode:{ideal:f},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});
+ const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
  stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
- cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
+ cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720;const ds=Math.min(1,(MOBILE?320:448)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
 /* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
@@ -153,10 +155,12 @@ const bodyOk=L=>[11,12,23,24].every(i=>pt(L,i))&&[25,26,27,28].filter(i=>pt(L,i)
 const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
 /* player colours: P1 BIOMOTOR red, P2 teal */
 const PC=['#ff8a1f','#4f9bff'];
-function glow(x,y,r,c){const g=cx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.25,c);g.addColorStop(1,'rgba(0,0,0,0)');cx.globalCompositeOperation='lighter';cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();cx.globalCompositeOperation='source-over'}
-const LOGO=new Image();LOGO.src='logo.png';
+const GLOW={};
+function glow(x,y,r,c){let g=GLOW[c];if(!g){g=document.createElement('canvas');g.width=g.height=128;const q=g.getContext('2d'),rg=q.createRadialGradient(64,64,0,64,64,64);rg.addColorStop(0,'#fff');rg.addColorStop(.25,c);rg.addColorStop(1,'rgba(0,0,0,0)');q.fillStyle=rg;q.fillRect(0,0,128,128);GLOW[c]=g}
+ cx.globalCompositeOperation='lighter';cx.drawImage(g,x-r,y-r,r*2,r*2);cx.globalCompositeOperation='source-over'}
+const LOGO=new Image();LOGO.src='logo.png';let VIG=null;
 function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();if(MIR()){cx.translate(W(),0);cx.scale(-1,1)}cx.drawImage(vid,0,0,W(),H());cx.restore();
- const v=cx.createRadialGradient(W()/2,H()/2,S()*.5,W()/2,H()/2,Math.max(W(),H())*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(8,12,40,.45)');cx.fillStyle=v;cx.fillRect(0,0,W(),H());
+ if(!VIG){VIG=cx.createRadialGradient(W()/2,H()/2,S()*.5,W()/2,H()/2,Math.max(W(),H())*.75);VIG.addColorStop(0,'rgba(0,0,0,0)');VIG.addColorStop(1,'rgba(8,12,40,.45)')}cx.fillStyle=VIG;cx.fillRect(0,0,W(),H());
  if(Ls.length>1){const g=cx.createLinearGradient(W()/2-3,0,W()/2+3,0);cx.fillStyle='rgba(255,255,255,.7)';for(let y=0;y<H();y+=26)cx.fillRect(W()/2-2,y,4,14)}
  const ft=G&&G.g&&G.g.feet;
  /* the body itself is not drawn – only glowing hands (and feet in kicking games) */
@@ -168,7 +172,7 @@ function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();if(MIR()){cx.tr
 function target(x,y,r,o={}){const now=performance.now(),age=o.age!=null?o.age:999,k=Math.min(1,age/180),pop=k<1?1+.35*Math.sin(k*Math.PI):1,R=r*pop,c=o.c||'#ff8a1f',c2=o.c2||'#ffd27a';
  const near=o.near!=null?Math.max(0,Math.min(1,1-(o.near-r)/(r*2.2))):0,br=.5+.5*Math.sin(now/180);
  glow(x,y,R*(1.7+.25*br+near*.6),c);
- cx.save();cx.shadowColor='rgba(0,0,0,.5)';cx.shadowBlur=R*.45;cx.shadowOffsetY=R*.12;
+ cx.save();cx.fillStyle='rgba(0,0,0,.28)';cx.beginPath();cx.arc(x,y+R*.14,R*1.04,0,7);cx.fill();
  const g=cx.createRadialGradient(x-R*.35,y-R*.4,R*.08,x,y,R);g.addColorStop(0,'#fff');g.addColorStop(.3,c2);g.addColorStop(1,c);cx.fillStyle=g;cx.beginPath();cx.arc(x,y,R,0,7);cx.fill();cx.restore();
  cx.strokeStyle='rgba(255,255,255,.95)';cx.lineWidth=Math.max(3,R*.09);cx.beginPath();cx.arc(x,y,R,0,7);cx.stroke();
  cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=Math.max(2,R*.05);cx.setLineDash([R*.18,R*.14]);cx.lineDashOffset=-now/40;cx.beginPath();cx.arc(x,y,R*.62,0,7);cx.stroke();cx.setLineDash([]);
@@ -181,14 +185,14 @@ const near=(pts,q)=>pts.reduce((m,h)=>Math.min(m,dist(h,q)),1e9);
 let SHOCK=[];const shock=(x,y,r,c)=>SHOCK.push({x,y,r,c,at:performance.now()});
 /* floating "+10" pop-ups and hit sparks */
 let POPS=[],PARTS=[];
-function fx(x,y,t,c='#fff'){shock(x,y,S()*.07,c);POPS.push({x,y,t,c,at:performance.now()});for(let k=0;k<14;k++){const a=Math.random()*7,v=S()*rnd(.25,.7);PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,at:performance.now()})}}
+function fx(x,y,t,c='#fff'){try{if(MOBILE&&navigator.vibrate)navigator.vibrate(/^[−✕-]/.test(t)?60:18)}catch(e){}shock(x,y,S()*.07,c);POPS.push({x,y,t,c,at:performance.now()});for(let k=0;k<14;k++){const a=Math.random()*7,v=S()*rnd(.25,.7);PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,at:performance.now()})}}
 function drawFX(now,dt){const t=dt/1000;
  SHOCK=SHOCK.filter(w=>{const a=(now-w.at)/420;if(a>=1)return false;cx.globalAlpha=1-a;cx.strokeStyle=w.c;cx.lineWidth=Math.max(3,w.r*.18*(1-a));cx.beginPath();cx.arc(w.x,w.y,w.r*(1+a*1.6),0,7);cx.stroke();cx.globalAlpha=1;return true});
  PARTS=PARTS.filter(p=>{const a=(now-p.at)/500;if(a>=1)return false;p.x+=p.vx*t;p.y+=p.vy*t;p.vy+=S()*1.2*t;cx.globalAlpha=1-a;cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,S()*.012*(1-a)+2,0,7);cx.fill();return true});
  POPS=POPS.filter(p=>{const a=(now-p.at)/900;if(a>=1)return false;cx.globalAlpha=1-a*a;cx.font=`900 ${S()*.07}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.lineWidth=6;cx.strokeStyle='rgba(0,0,0,.6)';cx.strokeText(p.t,p.x,p.y-a*S()*.12);cx.fillStyle=p.c;cx.fillText(p.t,p.x,p.y-a*S()*.12);return true});
  cx.globalAlpha=1}
 const circle=(x,y,r,fill,stroke,lw=5)=>{cx.beginPath();cx.arc(x,y,r,0,7);
- if(fill){if(r>14&&!/rgba\(255,255,255/.test(fill)){cx.save();cx.shadowColor='rgba(0,0,0,.45)';cx.shadowBlur=r*.5;cx.shadowOffsetY=r*.15;const g=cx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.28,fill);g.addColorStop(1,fill);cx.fillStyle=g;cx.fill();cx.restore()}else{cx.fillStyle=fill;cx.fill()}}
+ if(fill){if(r>14&&!/rgba\(255,255,255/.test(fill)){cx.save();cx.fillStyle='rgba(0,0,0,.25)';cx.beginPath();cx.arc(x,y+r*.14,r*1.03,0,7);cx.fill();cx.beginPath();cx.arc(x,y,r,0,7);const g=cx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.28,fill);g.addColorStop(1,fill);cx.fillStyle=g;cx.fill();cx.restore()}else{cx.fillStyle=fill;cx.fill()}}
  if(stroke){cx.strokeStyle=stroke;cx.lineWidth=lw;cx.stroke()}};
 const ring=(x,y,r,p)=>{cx.beginPath();cx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p));cx.strokeStyle='#fff';cx.lineWidth=6;cx.stroke()};
 const label=(t,x,y,sz=28,c='#fff')=>{cx.font=`900 ${sz}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle=c;cx.fillText(t,x,y)};
@@ -210,7 +214,7 @@ function pickMime(){const M=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4
  return window.MediaRecorder?M.find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}})||'':''}
 function recStart(){REC=null;const mime=pickMime();if(!window.MediaRecorder||!cv.captureStream)return;
  try{const st=cv.captureStream(30);try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();RECDEST=AC.createMediaStreamDestination();RECDEST.stream.getAudioTracks().forEach(t=>st.addTrack(t))}catch(e){RECDEST=null}
-  const px=W()*H(),vbr=px>=1920*1080*.9?16e6:px>=1280*720*.9?10e6:6e6;
+  const px=W()*H(),vbr=px>=1920*1080*.9?12e6:px>=1280*720*.9?8e6:5e6;
   const r=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:vbr,audioBitsPerSecond:128000}:{videoBitsPerSecond:vbr});
   REC={r,chunks:[],mime:r.mimeType||mime||'video/webm'};const R0=REC;r.ondataavailable=e=>{if(e.data&&e.data.size)R0.chunks.push(e.data)};r.onerror=e=>console.warn('BMREC error',e.error&&e.error.name,e.error&&e.error.message);r.start(1000);$('rec').style.display='block'}catch(e){REC=null}}
 function recStop(){return new Promise(res=>{$('rec').style.display='none';const R=REC;REC=null;RECDEST=null;if(!R||R.r.state==='inactive')return res(null);
@@ -222,8 +226,30 @@ function showClip(blob,g){const box=$('vbtn'),v=$('clip');if(CLIPURL){URL.revoke
  const ext=/mp4/.test(blob.type)?'mp4':'webm',d=new Date(),p=n=>String(n).padStart(2,'0');
  const name=`BIOMOTOR-${g.name.replace(/[^A-Za-z0-9]+/g,'-')}-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
  const mb=(blob.size/1048576).toFixed(1);
- box.innerHTML=`<a class="btn pri" id="dl" href="${CLIPURL}" download="${name}">⬇ Download video (${ext.toUpperCase()}, ${mb} MB)</a><button class="btn" id="shr" style="display:none">↗ Share video</button><span class="note">${W()}×${H()} · the video stays on this device until you download or share it.</span>`;
- try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){const b=$('shr');b.style.display='';b.onclick=()=>navigator.share({files:[f],title:'BIOMOTOR '+g.name}).catch(()=>{})}}catch(e){}}
+ box.innerHTML=`<button class="btn pri" id="dl">⬇ Download video (${ext.toUpperCase()}, ${mb} MB)</button><button class="btn" id="shr">↗ Share video</button><span class="note" id="vnote">${W()}×${H()} · the video stays on this device until you download or share it.</span>`;
+ $('dl').onclick=()=>vidSave(blob,name,false);$('shr').onclick=()=>vidSave(blob,name,true)}
+/* where the games run: inside the BIOMOTOR page (same site) or on their own */
+const TOP=(()=>{try{return window.parent&&window.parent!==window&&window.parent.document?window.parent:window}catch(e){return window}})();
+const CAP=(()=>{try{const c=window.Capacitor||TOP.Capacitor;return c&&c.isNativePlatform&&c.isNativePlatform()?c:null}catch(e){return null}})();
+const vnote=t=>{const n=$('vnote');if(n)n.textContent=t};
+/* Android / iPhone app: write the video in pieces (a long video is too big for one go), then save or open the share sheet */
+async function capWrite(blob,name,dir){const F=CAP.Plugins.Filesystem,CH=3*1024*1024;let uri='';
+ const b64=part=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(part)});
+ for(let i=0;i<blob.size;i+=CH){const data=await b64(blob.slice(i,i+CH));vnote(`Saving… ${Math.min(100,Math.round((i+CH)/blob.size*100))}%`);
+  if(!i){const r=await F.writeFile({path:'BIOMOTOR/'+name,data,directory:dir,recursive:true});uri=r.uri}else await F.appendFile({path:'BIOMOTOR/'+name,data,directory:dir})}
+ return uri}
+async function vidSave(blob,name,share){const file=(()=>{try{return new File([blob],name,{type:blob.type})}catch(e){return null}})();
+ try{
+  if(CAP&&CAP.Plugins&&CAP.Plugins.Filesystem){
+   let uri;try{uri=await capWrite(blob,name,'DOCUMENTS')}catch(e){uri=await capWrite(blob,name,'CACHE')}
+   if(share&&CAP.Plugins.Share){await CAP.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});vnote('Saved in Documents › BIOMOTOR')}
+   else vnote('Saved in Documents › BIOMOTOR › '+name);return}
+  if(share){const N=TOP.navigator||navigator;if(file&&N.canShare&&N.canShare({files:[file]})){await N.share({files:[file],title:'BIOMOTOR game video'});return}
+   vnote('Sharing is not available here – the video is downloaded instead; share it from your gallery or files.')}
+  /* download from the main page (some phones block downloads that start inside an embedded page) */
+  const D=TOP.document||document,url=(TOP.URL||URL).createObjectURL(blob),a=D.createElement('a');a.href=url;a.download=name;a.style.display='none';D.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{try{(TOP.URL||URL).revokeObjectURL(url)}catch(e){}},120000);if(!share)vnote('Downloaded: '+name)
+ }catch(e){if(e&&e.name==='AbortError')return;vnote('Could not save the video here. Long-press the video above and choose Save, or try again.')}}
 
 /* ---------- target poses for Mirror Pose: [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] in degrees ---------- */
 /* Mirror Pose: target joint angles [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] and a clear icon (points: head, shoulders, elbows, wrists, hips, knees, ankles; screen left = player's left, as in a mirror) */
@@ -398,7 +424,7 @@ async function start(id,n=1){const g=GAMES.find(x=>x.id===id);G={g,n:g.duo?n:1,p
  const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=engine().then(()=>{st.trk='done';draw()});
  try{await pc}catch(e){$('msg').innerHTML='';say('Camera not available. Allow camera access for BIOMOTOR in the browser or app settings, then try again.');return}
  try{await pe}catch(e){$('msg').innerHTML='';say('Body tracking could not load. Check the internet connection and try again.');return}
- if(!G||G.g!==g)return;await new Promise(r=>setTimeout(r,350));G.phase='intro';G.t0=performance.now()}
+ if(!G||G.g!==g)return;await poses(G.n);vfc();await new Promise(r=>setTimeout(r,350));G.phase='intro';G.t0=performance.now()}
 /* where to stand: a body outline per player that turns green when the player is in the right place */
 function guide(Ls,now){const n=G.n,out=[];
  for(let i=0;i<n;i++){const L=Ls[i],cxp=n>1?W()*(i?.75:.25):W()/2,h=H()*.78,w=h*.34,top=H()*.11;
@@ -410,7 +436,7 @@ function guide(Ls,now){const n=G.n,out=[];
     else if(off<-.18){msg=MIR()?'Move to your left':'Move to your right';col='#f59e0b'}else if(off>.18){msg=MIR()?'Move to your right':'Move to your left';col='#f59e0b'}
     else{msg='Perfect – hold still';col='#22c55e'}}}
   out.push(col==='#22c55e');
-  const p=.5+.5*Math.sin(now/260);cx.save();cx.setLineDash([16,12]);cx.lineDashOffset=-now/30;cx.lineWidth=6;cx.strokeStyle=col;cx.shadowColor=col;cx.shadowBlur=18+10*p;
+  const p=.5+.5*Math.sin(now/260);cx.save();cx.setLineDash([16,12]);cx.lineDashOffset=-now/30;cx.lineWidth=6;cx.strokeStyle=col;
   cx.beginPath();cx.arc(cxp,top+w*.32,w*.3,0,7);cx.stroke();
   const bx=cxp-w/2,by=top+w*.72,bh=h-w*.72,r=w*.4;cx.beginPath();cx.roundRect?cx.roundRect(bx,by,w,bh,[r,r,w*.2,w*.2]):cx.rect(bx,by,w,bh);cx.stroke();cx.restore();
   const fs=Math.max(18,S()*.045);cx.font=`900 ${fs}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';const tw=cx.measureText(msg).width+36;
@@ -423,14 +449,17 @@ function players(all){const hx=L=>{const p=mid(L,23,24)||mid(L,11,12);return p?p
 /* light smoothing of each joint per player: steadier hands and feet, still fast enough for reaction games */
 let SM=[];
 function smooth(Ls){return Ls.map((L,k)=>{if(!L){SM[k]=null;return null}const P=SM[k];
- const o=L.map((p,i)=>{const q=P&&P[i];if(!q)return{...p};const d=Math.hypot(p.x-q.x,p.y-q.y),a=d>.06?.85:.55;return{x:q.x+(p.x-q.x)*a,y:q.y+(p.y-q.y)*a,visibility:p.visibility}});SM[k]=o;return o})}
+ const o=L.map((p,i)=>{const q=P&&P[i];if(!q)return{...p};const d=Math.hypot(p.x-q.x,p.y-q.y),a=Math.min(1,.5+d*20);return{x:q.x+(p.x-q.x)*a,y:q.y+(p.y-q.y)*a,visibility:p.visibility}});SM[k]=o;return o})}
 const mmss=t=>{t=Math.ceil(t);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const big=(t,sub)=>{$('msg').innerHTML=`<div><div style="font-size:clamp(48px,12vw,120px);line-height:1">${esc(t)}</div>${sub?`<div style="font-size:clamp(16px,2.6vw,24px);margin-top:8px">${esc(sub)}</div>`:''}</div>`};
+let LAST=[],VF=0,SEEN=-2,NP=0;
+function vfc(){if(!vid.requestVideoFrameCallback)return;vid.requestVideoFrameCallback(()=>{VF++;vfc()})}
+async function poses(n){if(landmarker&&NP!==n){try{await landmarker.setOptions({numPoses:n});NP=n}catch(e){}}}
 function loop(){raf=requestAnimationFrame(loop);if(!G||vid.readyState<2)return;
  if(G.phase==='load'||!landmarker){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
- let all=[];try{all=landmarker.detectForVideo(vid,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}
+ let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
  const Ls=smooth(players(all)),L=Ls[0];
  drawFrame(Ls);
  if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${g.sec} seconds · ${esc(g.sp)}</div></div>`;
