@@ -37,6 +37,9 @@ a{color:var(--accent)}a.btn{text-decoration:none;color:var(--text);display:inlin
 .btn.ghost{background:none}
 .btn.danger{color:var(--bad)}
 input,select,textarea{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+/* v214: in the light palette the input border was #ebebee on a white card (about 1.2:1) and boxes looked invisible; #8c919c is about 3.2:1 (WCAG 1.4.11). Low specificity, so table-header and transparent inputs keep their own style. */
+html.pal-light :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background:#fff;border-color:#8c919c}
+html.pal-light :where(input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 textarea{min-height:90px;resize:vertical}
 .search{width:200px}
 .user{display:flex;align-items:center;gap:8px;text-align:right;font-size:13px}
