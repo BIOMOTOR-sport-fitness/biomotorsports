@@ -29,6 +29,14 @@ document.addEventListener('click', e => { const t = e.target; if (t && t.closest
 document.addEventListener('change', e => { if (e.target && e.target.type === 'file') GG.pick = 0; }, true);
 function leave(why) { const L = mineOpen(); if (!L.length) return; if (Date.now() - GG.pick < 180000) return; L.forEach(m => { GG.stopping[m] = 1; try { mcStop(m, 'left the platform'); } catch (e) {} }); LS.set('bm_gpu_left', { at: Date.now(), modes: L, why }); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave('hidden'); else showLeft(); });
+// Android app (Capacitor) sends pause/resume; with a Bluetooth device connected the app keeps the page running in the
+// background, so the page may still look "visible" – these events and the focus check below catch that.
+['pause', 'appPause'].forEach(ev => { document.addEventListener(ev, () => leave('background')); window.addEventListener(ev, () => leave('background')); });
+document.addEventListener('resume', () => setTimeout(showLeft, 300));
+try { const A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App; if (A && A.addListener) A.addListener('appStateChange', st => { if (st && st.isActive === false) leave('background'); else setTimeout(showLeft, 300); }); } catch (e) {}
+GG.away = 0;
+setInterval(() => { if (!mineOpen().length) { GG.away = 0; return; } const out = document.hidden || !document.hasFocus(); if (!out) { if (GG.away) { GG.away = 0; } return; } if (!GG.away) GG.away = Date.now(); if (Date.now() - GG.away >= 20000) { GG.away = 0; leave('in the background'); if (!document.hidden) showLeftWhenBack(); } }, 2000);
+function showLeftWhenBack() { const f = () => { if (document.hasFocus() && !document.hidden) { removeEventListener('focus', f); showLeft(); } }; addEventListener('focus', f); }
 addEventListener('pagehide', () => leave('closed'));
 function showLeft() { const l = LS.get('bm_gpu_left'); if (!l) return; LS.set('bm_gpu_left', null); const u = me(); if (!staff(u)) return;
  setTimeout(() => modal(`<h3 style="margin-top:0">⏹ NVIDIA GPU switched off</h3><p>You left the platform at ${E(new Date(l.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))}, so the ${l.modes.map(mcName).join(' and ')} server was switched off automatically (platform rule – no charge while you are away).</p><p class="muted" style="font-size:13px">To use it again, press <b>ON</b> again.</p><div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" onclick="closeModal()">OK</button><button class="btn pri" onclick="closeModal();go('motion-access')">Go to the GPU switch</button></div>`), 400); }
@@ -36,13 +44,13 @@ if (typeof signOut === 'function') { const _so = signOut; window.signOut = signO
 setTimeout(showLeft, 2500);
 
 /* ---------- 2. "GPU ON" chip next to the bell, on every page ---------- */
-function chip() { let el = document.getElementById('gpuChip'); const bell = document.getElementById('bellBtn'); if (!el && bell) { el = document.createElement('button'); el.id = 'gpuChip'; el.className = 'btn sm'; el.style.cssText = 'display:none;gap:6px;align-items:center;font-weight:700;border-color:#76b900;color:#3f6212;background:#f0fdf4;white-space:nowrap'; el.onclick = () => go(me() && me().owner ? 'motion-billing' : 'motion-access'); bell.parentNode.parentNode.insertBefore(el, bell.parentNode); const st = document.createElement('style'); st.textContent = '@keyframes ggp{0%,100%{opacity:1}50%{opacity:.35}}#gpuChip .d{width:8px;height:8px;border-radius:50%;background:#76b900;animation:ggp 1.4s infinite;display:inline-block}@media(max-width:600px){#gpuChip .t2{display:none}}'; document.head.appendChild(st); }
+function chip() { let el = document.getElementById('gpuChip'); const bell = document.getElementById('bellBtn'); if (!el && bell) { el = document.createElement('button'); el.id = 'gpuChip'; el.className = 'btn sm'; el.style.cssText = 'display:none;gap:6px;align-items:center;font-weight:700;white-space:nowrap;flex:none'; el.onclick = () => go(me() && me().owner ? 'motion-billing' : 'motion-access'); bell.parentNode.parentNode.insertBefore(el, bell.parentNode); const st = document.createElement('style'); st.textContent = '@keyframes ggp{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(118,185,0,.6)}50%{opacity:.5;box-shadow:0 0 0 5px rgba(118,185,0,0)}}#gpuChip{border-color:var(--line);color:var(--muted,#64748b);background:var(--card,#fff)}#gpuChip .d{width:9px;height:9px;border-radius:50%;background:#94a3b8;display:inline-block}#gpuChip.on{border-color:#76b900;color:#3f6212;background:#ecfccb}#gpuChip.on .d{background:#76b900;animation:ggp 1.4s infinite}@media(max-width:600px){#gpuChip{padding:6px 8px}#gpuChip .t1,#gpuChip .t2{display:none}}'; document.head.appendChild(st); }
  return el; }
-function chipTick() { const el = chip(); if (!el) return; const u = me(); const c = staff(u) ? mcCfg() : null, s = c && c.gpu.on ? open('gpu') : null;
- const req = u && u.owner ? (mcCfg().extReq || []).filter(r => r.status === 'pending').length : 0;
- if (!s && !req) { el.style.display = 'none'; return; }
- el.style.display = 'inline-flex'; el.title = s ? `NVIDIA GPU is ON${s.by ? ' – switched on by ' + s.by : ''}. Tap to open.` : 'GPU extension requests waiting for you';
- el.innerHTML = (s ? `<span class="d"></span>NVIDIA GPU ON<span class="t2"> · ${mcDur(Date.now() - s.start).replace(/^0h /, '')}</span>` : '<span style="color:#b45309">⚡ GPU</span>') + (req ? ` <span class="pill p-warn" style="font-size:11px">${req} request${req > 1 ? 's' : ''}</span>` : ''); }
+function chipTick() { const el = chip(); if (!el) return; const u = me(); if (!staff(u)) { el.style.display = 'none'; return; } const c = mcCfg(), on = !!c.gpu.on, s = on ? open('gpu') : null;
+ const req = u.owner ? (c.extReq || []).filter(r => r.status === 'pending').length : 0;
+ el.style.display = 'inline-flex'; el.classList.toggle('on', on);
+ el.title = on ? `NVIDIA GPU is ON${s && s.by ? ' – switched on by ' + s.by : ''}. Tap to open the switch.` : 'NVIDIA GPU is OFF. Tap to open the switch and press ON.';
+ el.innerHTML = `<span class="d"></span><span class="t1">NVIDIA </span>GPU ${on ? 'ON' : 'OFF'}${on && s ? `<span class="t2"> · ${mcDur(Date.now() - s.start).replace(/^0h /, '')}</span>` : ''}` + (req ? ` <span class="pill p-warn" style="font-size:11px">${req}</span>` : ''); }
 
 /* ---------- 3. limits: stop at the limit and tell the person to contact the owner ---------- */
 function limOf(uid) { if (srv()) { const st = mcSt(); if (uid === (me() || {}).id && st.me) return { lim: st.me.limit == null ? null : st.me.limit / 100, spent: (+st.me.spent_month || 0) / 100 }; const m = (st.members || []).find(x => x.user_id === uid); return m ? { lim: m.limit == null ? null : m.limit / 100, spent: (+m.spent_month || 0) / 100 } : null; }
