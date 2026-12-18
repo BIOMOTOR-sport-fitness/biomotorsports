@@ -347,8 +347,10 @@ details summary{cursor:pointer;font-weight:600} details ol{padding-left:20px;mar
       • <b>Higher frame rate = more accurate.</b> 120 or 240 fps records more frames in every rep, so the start, end and peak velocity of each rep are measured more precisely, especially for fast lifts, jumps and throws. 60 fps is the minimum for VBT.<br>
       • <b>Higher resolution = sharper video.</b> Full HD is enough for tracking; 4K / 8K give a clearer recording and help when the plate is small or far away, but add little tracking accuracy and make files bigger and the phone warmer.<br>
       • Accuracy also needs: tripod, side-on view at bar height, good light, the plate fully in frame.</div>
-      <div style="font-size:13px;margin-top:4px">Frame rate</div><div class="seg" id="camFpsSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
-      <div style="font-size:13px">Resolution</div><div class="seg" id="camResSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
+      <div style="font-size:13px;margin-top:4px">Camera mode</div><div class="seg" id="camModeSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
+      <div class="muted" id="camAutoInfo" style="font-size:12px;margin:-2px 0 8px"></div>
+      <div id="camManual"><div style="font-size:13px;margin-top:4px">Frame rate</div><div class="seg" id="camFpsSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
+      <div style="font-size:13px">Resolution</div><div class="seg" id="camResSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div></div>
       <div class="muted" id="camInfo" style="font-size:12px"></div>
     </div>
     <div class="panel" id="pnl-plate">
@@ -1080,6 +1082,7 @@ details summary{cursor:pointer;font-weight:600} details ol{padding-left:20px;mar
 <div id="tip"></div>
 <div id="toast"></div>
 
+<script src="../js/bmcam.js"></script>
 <script>
 'use strict';
 /* ================= helpers ================= */
@@ -3080,22 +3083,24 @@ function enableMotion() {
     else window.addEventListener('devicemotion', onMotion);
   } catch (e) {}
 }
-async function startCamera() {
+async function startCamera(retest) {
   $('#camNote').style.display = 'none'; $('#impCard').style.display = 'none'; enableMotion();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camBlocked('This browser does not expose the camera here.');
   if (T.set) await endSet();
   stopSource();
   try {
-    const st = await camOpen();
+    const myCam = T.camGen = (T.camGen || 0) + 1;
+    const st = await camOpen(retest === true);
+    if (myCam !== T.camGen) { st.getTracks().forEach(t => t.stop()); return; } // a newer start (flip, mode change) took over
     T.stream = st; video.srcObject = st; T.mode = 'camera';
     await video.play();
     if (!video.videoWidth) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
     $('#fileCtl').style.display = 'none';
     await applyZoom(false); await camSharp(st.getVideoTracks()[0]);
     const s = st.getVideoTracks()[0].getSettings(); T.camFps = s.frameRate || 30; T.camGot = { w: s.width || video.videoWidth, h: s.height || video.videoHeight, fps: Math.round(s.frameRate || 30) };
-    $('#srcTag').textContent = `camera ${T.camGot.w}×${T.camGot.h} · ${T.camGot.fps} fps`; camReport();
+    $('#srcTag').textContent = T.camInfo ? T.camInfo.label : `camera ${T.camGot.w}×${T.camGot.h} · ${T.camGot.fps} fps`; camReport();
     sourceReady();
-  } catch (e) { camBlocked(e && e.name === 'NotAllowedError' ? 'Camera permission was denied or is blocked in this view.' : 'Camera could not start (' + (e && e.name || e) + ').'); }
+  } catch (e) { if (e && e.superseded) return; camBlocked(e && e.name === 'NotAllowedError' ? 'Camera permission was denied or is blocked in this view.' : 'Camera could not start (' + (e && e.name || e) + ').'); }
 }
 function camBlocked(why) {
   const n = $('#camNote'); n.style.display = 'block';
@@ -4674,7 +4679,10 @@ $('#tools').onclick = async e => {
 const CAM_FPS = [60, 120, 240];
 const CAM_RES = [['FHD', 'Full HD 1080p', 1920, 1080], ['4K', '4K 2160p', 3840, 2160], ['8K', '8K 4320p', 7680, 4320]];
 const camFps = () => CAM_FPS.includes(+ST_().camFps) ? +ST_().camFps : 60; const camRes = () => CAM_RES.find(r => r[0] === ST_().camRes) || CAM_RES[0];
-async function camOpen() { const [, , W, H] = camRes(), f = camFps(), fac = { ideal: ST_().facing };
+const camAuto = () => !!window.BMCam && ST_().camMode !== 'manual';
+async function camOpen(retest) { T.camInfo = null; if (window.BMCam) BMCam.cancel();
+  if (camAuto()) { const r = await BMCam.open({ facing: ST_().facing, purpose: 'track', retest, onStatus: t => { const e = $('#srcTag'); if (e) e.textContent = t; } }); T.camInfo = r.info; return r.stream; }
+  const [, , W, H] = camRes(), f = camFps(), fac = { ideal: ST_().facing };
   const tries = [{ facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f, min: Math.min(f, 60) } }, { facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f } }, { facingMode: fac, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }, { facingMode: fac, frameRate: { ideal: 60 } }];
   let last; for (const v of tries) { try { const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); const tr = st.getVideoTracks()[0];
       // portrait phones report width / height swapped – also try to lift the frame rate after opening
@@ -4688,13 +4696,20 @@ async function camSharp(tr) { try { const c = tr && tr.getCapabilities ? tr.getC
   if (c.exposureMode && c.exposureMode.includes('continuous')) a.exposureMode = 'continuous';
   if (c.whiteBalanceMode && c.whiteBalanceMode.includes('continuous')) a.whiteBalanceMode = 'continuous';
   if (Object.keys(a).length) await tr.applyConstraints({ advanced: [a] }); } catch (e) {} }
-function camBps() { const g = T.camGot || { w: 1280, h: 720, fps: 30 }; return Math.round(Math.min(60e6, Math.max(4e6, g.w * g.h * g.fps * 0.1))); }
+function camBps() { if (window.BMCam && T.stream) return BMCam.bitrate(T.stream); const g = T.camGot || { w: 1280, h: 720, fps: 30 }; return Math.round(Math.min(60e6, Math.max(4e6, g.w * g.h * g.fps * 0.1))); }
 function camCaps() { try { const tr = T.stream && T.stream.getVideoTracks()[0]; return tr && tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) { return {}; } }
 function camReport() { const g = T.camGot, f = camFps(), R = camRes(), t = $('#tCam'); if (t) t.textContent = (g ? g.fps : f) + ' · ' + (g ? (Math.min(g.w, g.h) >= 4320 ? '8K' : Math.min(g.w, g.h) >= 2160 ? '4K' : Math.min(g.w, g.h) >= 1080 ? 'FHD' : 'HD') : R[0]);
-  if (!g || g.warned) return; g.warned = 1; const short = Math.min(g.w, g.h), want = R[3];
+  if (camAuto() && t && g) t.textContent = 'AUTO ' + g.fps;
+  if (!g || g.warned || camAuto()) return; g.warned = 1; const short = Math.min(g.w, g.h), want = R[3];
   const msg = [g.fps + 1 < f ? `${f} fps asked – this camera gives ${g.fps} fps here` : '', short + 8 < want ? `${R[1]} asked – this camera gives ${g.w}×${g.h} here` : ''].filter(Boolean);
   if (msg.length) toast(msg.join(' · ') + '. For more, record in the phone camera app and use Load video.', 4500); }
-function camPanel() { const c = camCaps(), g = T.camGot, maxF = c.frameRate && c.frameRate.max, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : null;
+function camPanel() { const auto = camAuto();
+  if (window.BMCam) seg($('#camModeSeg'), [['auto', '✨ Auto – best for this device'], ['manual', 'Manual'], ['retest', '↻ Test camera again']], auto ? 'auto' : 'manual', v => {
+    if (v === 'retest') { ST_().camMode = 'auto'; save(); BMCam.forget(); if (T.mode === 'camera' && !T.set) startCamera(true); else camPanel(); return; }
+    camSet({ camMode: v }); }); else $('#camModeSeg').style.display = 'none';
+  $('#camManual').style.display = auto ? 'none' : '';
+  $('#camAutoInfo').innerHTML = auto ? (T.camInfo ? `This device: <b>${esc(T.camInfo.label)}</b>. The platform tested this camera and picked its highest resolution that still runs at full speed and stays sharp. It remembers the choice; tap “Test camera again” after better light or a new device.` : 'The platform tests this camera and picks its sharpest full-speed mode.') : '';
+  const c = camCaps(), g = T.camGot, maxF = c.frameRate && c.frameRate.max, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : null;
   seg($('#camFpsSeg'), CAM_FPS.map(f => [String(f), f + ' fps' + (maxF && f > maxF + 1 ? ' ✕' : '')]), String(camFps()), v => camSet({ camFps: +v }));
   seg($('#camResSeg'), CAM_RES.map(r => [r[0], r[1] + (maxS && r[3] > maxS + 8 ? ' ✕' : '')]), camRes()[0], v => camSet({ camRes: v }));
   $('#camInfo').innerHTML = (g ? `Now: <b>${g.w}×${g.h} · ${g.fps} fps</b>. ` : '') + (maxF || maxS ? `This camera in the browser: up to ${maxF ? Math.round(maxF) + ' fps' : '?'}${maxS ? ' · ' + (c.width.max + '×' + c.height.max) : ''}. ✕ = not offered here. ` : '') + 'For 120 / 240 fps slow motion or 4K–8K, film in the phone camera app and use <b>Load video</b> – the analysis reads the real frame rate.'; }
