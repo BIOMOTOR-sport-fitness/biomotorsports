@@ -77,6 +77,57 @@ def landmarker(model: str):
     raise HTTPException(500, "pose model could not start")
 
 
+# ---- idle safety switch -------------------------------------------------------------------------------
+# The platform sends POST /beat every minute while someone has the GPU switched on and the platform open.
+# Leaving the platform switches the GPU off from the app; this is the safety net when a phone dies or loses
+# network: after IDLE_STOP_MINUTES without a heartbeat or an analysis, the machine stops itself through the
+# Google Compute Engine API (the VM's service account needs the "Compute Instance Admin (v1)" role or the
+# compute scope). 0 = off.
+import threading
+import time
+
+IDLE_STOP_MINUTES = float(os.environ.get("IDLE_STOP_MINUTES", "10"))
+_last = {"t": time.time()}
+
+
+def _touch():
+    _last["t"] = time.time()
+
+
+def _stop_self():
+    md = "http://metadata.google.internal/computeMetadata/v1"
+    h = {"Metadata-Flavor": "Google"}
+    try:
+        with httpx.Client(timeout=10) as c:
+            project = c.get(f"{md}/project/project-id", headers=h).text
+            zone = c.get(f"{md}/instance/zone", headers=h).text.split("/")[-1]
+            name = c.get(f"{md}/instance/name", headers=h).text
+            token = c.get(f"{md}/instance/service-accounts/default/token", headers=h).json()["access_token"]
+            c.post(f"https://compute.googleapis.com/compute/v1/projects/{project}/zones/{zone}/instances/{name}/stop",
+                   headers={"Authorization": f"Bearer {token}"})
+    except Exception as e:  # not on Google Cloud, or no permission
+        print("idle stop failed:", e, flush=True)
+
+
+def _watch():
+    while True:
+        time.sleep(30)
+        if IDLE_STOP_MINUTES > 0 and time.time() - _last["t"] > IDLE_STOP_MINUTES * 60:
+            print(f"no heartbeat for {IDLE_STOP_MINUTES} min - stopping this machine", flush=True)
+            _stop_self()
+            _last["t"] = time.time()  # try again after another idle period if the stop did not work
+
+
+threading.Thread(target=_watch, daemon=True).start()
+
+
+@app.post("/beat")
+async def beat(authorization: str = Header(default="")):
+    await check_user(authorization)
+    _touch()
+    return {"ok": True, "idle_stop_minutes": IDLE_STOP_MINUTES}
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "gpu": gpu_name(), "model": "heavy" if os.path.exists(os.path.join(MODELS_DIR, "pose_landmarker_heavy.task")) else "full"}
@@ -84,6 +135,7 @@ def health():
 
 @app.post("/analyze")
 async def analyze(video: UploadFile = File(...), fps: float = Form(0), model: str = Form("heavy"), authorization: str = Header(default="")):
+    _touch()
     await check_user(authorization)
     model = model if model in ("lite", "full", "heavy") else "heavy"
     with tempfile.NamedTemporaryFile(suffix=os.path.splitext(video.filename or "v.mp4")[1] or ".mp4", delete=False) as f:
