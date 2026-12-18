@@ -4691,7 +4691,7 @@ function loadMuxer() { if (window.Mp4Muxer) return Promise.resolve(true); if (MU
     add('../motion-lab/mp4-muxer.min.js', () => add('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js', () => ok(false))); }); }
 async function encCfg(w, h) {
   if (!window.VideoEncoder || !window.VideoFrame || !(await loadMuxer())) return null;
-  const br = Math.round(Math.min(20e6, Math.max(8e6, w * h * 60 * 0.11)));
+  const br = Math.round(Math.min(30e6, Math.max(12e6, w * h * 60 * 0.2))); // high quality: about 25 Mbps for Full HD
   for (const codec of ['avc1.640033', 'avc1.64002A', 'avc1.640028', 'avc1.4D0033', 'avc1.4D002A', 'avc1.4D0028', 'avc1.42E033', 'avc1.42E02A', 'avc1.42E028', 'avc1.42E01F']) {
     const c = { codec, width: w, height: h, bitrate: br, framerate: 60, avc: { format: 'avc' }, latencyMode: 'quality' };
     try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) return c; } catch (e) {} }
@@ -4710,19 +4710,20 @@ async function renderOverlayVideo(blob, rec, onP = () => {}) {
     if (cfg) {
       const ch = []; let err = null, base = null, last = -1, lastKey = -9;
       const enc = new VideoEncoder({ output: (k, m) => ch.push([k, m]), error: e => { err = e; } }); enc.configure(cfg);
-      await playFrames(v, 1, t => { if (err) return false; if (t <= last) return; last = t; paint(t); if (base == null) base = t;
-        if (enc.encodeQueueSize > 8) return;                         // phone busy: skip this picture, the time stamps keep the speed right
+      // played at half speed so every picture of the video is caught and encoded (time stamps come from the video, so the result plays at real speed)
+      await playFrames(v, 0.5, t => { if (err) return false; if (t <= last) return; last = t; paint(t); if (base == null) base = t;
+        if (enc.encodeQueueSize > 30) return;                        // phone far behind: skip this picture, the time stamps keep the speed right
         const vf = new VideoFrame(c, { timestamp: Math.round((t - base) * 1e6) }); const key = t - lastKey >= 2; if (key) lastKey = t;
         try { enc.encode(vf, { keyFrame: key }); } finally { vf.close(); } }, t1);
       if (!err) await Promise.race([enc.flush(), new Promise(r => setTimeout(r, 15000))]); try { enc.close(); } catch (e) {}
       if (!err && ch.length) {
         const target = new Mp4Muxer.ArrayBufferTarget(), mx = new Mp4Muxer.Muxer({ target, video: { codec: 'avc', width: W, height: H, frameRate: 60 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
         ch.forEach(([k, m], i) => { const d = new Uint8Array(k.byteLength); k.copyTo(d); const nx = ch[i + 1] ? ch[i + 1][0].timestamp : k.timestamp + (k.duration || 16667); mx.addVideoChunkRaw(d, k.type, k.timestamp, Math.max(1, nx - k.timestamp), m); });
-        mx.finalize(); onP(1); return new Blob([target.buffer], { type: 'video/mp4' });
+        mx.finalize(); onP(1); const out = new Blob([target.buffer], { type: 'video/mp4' }); out.info = `${W}×${H} · ${Math.round(ch.length / Math.max(0.1, last - base))} fps · ${Math.round(cfg.bitrate / 1e6)} Mbps`; return out;
       }
       await seekTo(t0, v);                                         // encoder failed: use the built-in recorder below
     }
-    const recd = startRecording(c.captureStream(60), 12000000); if (!recd) throw new Error('This browser cannot make videos');
+    const recd = startRecording(c.captureStream(60), 20000000); if (!recd) throw new Error('This browser cannot make videos');
     await playFrames(v, 1, t => { paint(t); }, t1);
     const out = await stopRec(recd); onP(1); return out;
   } finally { window._EXPO = null; v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
@@ -4755,7 +4756,7 @@ async function trackedVideo(id, blob, rec, btn) {
   if (OVC.has(id)) return OVC.get(id); if (OVBUSY) { toast('A video is being made – one moment'); return null; }
   OVBUSY = true; const lbl = btn ? btn.textContent : ''; if (btn) btn.disabled = true;
   try { const out = await renderOverlayVideo(blob, rec, p => { const t = `⏳ Making video with tracking… ${Math.round(p * 100)}%`; if (btn) btn.textContent = `⏳ ${Math.round(p * 100)}%`; toast(t + ' – keep this screen open', 3000); });
-    if (out) { OVC.set(id, out); while (OVC.size > 3) OVC.delete(OVC.keys().next().value); } return out; }
+    if (out) { OVC.set(id, out); while (OVC.size > 3) OVC.delete(OVC.keys().next().value); if (out.info) toast('Video with tracking ready: ' + out.info, 4000); } return out; }
   catch (e) { toast('Could not make the video: ' + (e.message || e), 6000); return null; }
   finally { OVBUSY = false; if (btn) { btn.disabled = false; btn.textContent = lbl; } }
 }
