@@ -3152,7 +3152,7 @@ async function fastLoop(gen) {
   let tr = null, rd = null, off = null, first = true;
   try { tr = T.stream.getVideoTracks()[0].clone(); rd = new MediaStreamTrackProcessor({ track: tr }).readable.getReader(); }
   catch (e) { try { tr && tr.stop(); } catch (er) {} return slowLoop(gen); }
-  T.fast = true; let back = false;
+  T.fast = true; let back = false, ema = 0, n = 0;
   try {
     while (gen === T.gen) {
       const { value: f, done } = await rd.read(); if (done || !f) break;
@@ -3160,7 +3160,9 @@ async function fastLoop(gen) {
         if (gen !== T.gen) break;
         if (first) { first = false; if (video.videoWidth && (f.displayWidth !== video.videoWidth || f.displayHeight !== video.videoHeight)) { back = true; break; } } // turned frames: use the normal path
         const ms = f.timestamp / 1000; if (off == null) off = performance.now() - ms;
-        T.vf = f; try { onFrame(ms + off, { captureTime: ms + off }); } catch (e) { console.error(e); }
+        // a phone that cannot finish every frame in time reads every 2nd (3rd…) frame instead of falling behind and lagging the page
+        const iv = 1000 / (T.camFps || 60), k = ema > iv * 0.8 ? Math.min(4, Math.ceil(ema / (iv * 0.8))) : 1; T.fastK = k;
+        if ((n++ % k) === 0) { const t0 = performance.now(); T.vf = f; try { onFrame(ms + off, { captureTime: ms + off }); } catch (e) { console.error(e); } ema = ema ? ema * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0; }
       } finally { T.vf = null; try { f.close(); } catch (e) {} }
     }
   } catch (e) { back = true; }
@@ -4718,6 +4720,9 @@ const camAuto = () => !!window.BMCam && ST_().camMode !== 'manual';
 async function camOpen(retest) { T.camInfo = null; if (window.BMCam) BMCam.cancel();
   if (camAuto()) { const r = await BMCam.open({ facing: ST_().facing, purpose: 'track', retest, shutter: ST_().shutter === 'off' ? false : undefined, onStatus: t => { const e = $('#srcTag'); if (e) e.textContent = t; } }); T.camInfo = r.info; return r.stream; }
   const [, , W, H] = camRes(), f = camFps(), fac = { ideal: ST_().facing };
+  // Manual: exactly the chosen size and frame rate, opened the same way as Auto (the old way could land on a blurred mode)
+  if (window.BMCam) { const r = await BMCam.open({ facing: ST_().facing, purpose: 'track', manual: { w: W, h: H, f }, shutter: ST_().shutter !== 'off', onStatus: t => { const e = $('#srcTag'); if (e) e.textContent = t; } });
+    T.camInfo = r.info; if (r.info.soft) toast(`At ${f} fps this camera gives a softer picture (it combines pixels to go faster). For a sharper picture choose 30 fps or ✨ Auto.`, 6000); return r.stream; }
   const tries = [{ facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f, min: Math.min(f, 60) } }, { facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f } }, { facingMode: fac, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }, { facingMode: fac, frameRate: { ideal: 60 } }];
   let last; for (const v of tries) { try { const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); const tr = st.getVideoTracks()[0];
       // portrait phones report width / height swapped – also try to lift the frame rate after opening
@@ -4745,11 +4750,11 @@ function camPanel() { const auto = camAuto();
   $('#camManual').style.display = auto ? 'none' : '';
   seg($('#camShutSeg'), [['auto', '⚡ Auto (about 1/1000 s)'], ['off', 'Off – camera decides']], ST_().shutter === 'off' ? 'off' : 'auto', v => camSet({ shutter: v }));
   $('#camShutInfo').innerHTML = ST_().shutter === 'off' ? 'The camera sets its own exposure.' : T.shut ? `Now: <b>${esc(T.shut.text)}</b> – the moving bar stays sharp.` : (T.mode === 'camera' ? 'This camera does not allow a manual shutter in the browser (iPhone / iPad and many PCs), or the light is too low – it uses its own exposure. More light helps it choose a shorter one.' : 'A short shutter (about 1/1000 s) keeps the moving bar sharp; set automatically from the light, where the camera allows it.');
-  $('#camAutoInfo').innerHTML = auto ? (T.camInfo ? `This device: <b>${esc(T.camInfo.label)}</b>${T.camInfo.maxFps ? ` (camera offers up to ${T.camInfo.maxFps} fps here)` : ''}. Frame rate comes first: the platform tested this camera and picked the highest frame rate it really delivers (up to 240 fps), at Full HD where possible, else 720p. It remembers the choice; tap “Test camera again” after better light or on a new device.` : 'Frame rate first: the platform tests this camera and picks the highest frame rate it really delivers, at Full HD where possible.') : '';
+  $('#camAutoInfo').innerHTML = auto ? (T.camInfo ? `This device: <b>${esc(T.camInfo.label)}</b>${T.camInfo.maxFps ? ` (camera offers up to ${T.camInfo.maxFps} fps here)` : ''}.${T.camInfo.wasSoft ? ` <span style="color:#ffb020">At ${T.camInfo.wasSoft} fps this camera's picture was badly blurred, so the sharp ${T.camInfo.fps} fps picture is used.</span>` : T.camInfo.soft ? ` <span style="color:#ffb020">This camera's ${T.camInfo.fps} fps picture is a little softer than at 30 fps (${Math.round(T.camInfo.sharpRatio * 100)}%); speed was kept for accurate velocity.</span>` : ''} Frame rate comes first: the platform tested this camera and picked the highest frame rate it really delivers (up to 240 fps), at Full HD where possible, else 720p. It remembers the choice; tap “Test camera again” after better light or on a new device.` : 'Frame rate first: the platform tests this camera and picks the highest frame rate it really delivers, at Full HD where possible.') : '';
   const c = camCaps(), g = T.camGot, maxF = c.frameRate && c.frameRate.max, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : null;
   seg($('#camFpsSeg'), CAM_FPS.map(f => [String(f), f + ' fps' + (maxF && f > maxF + 1 ? ' ✕' : '')]), String(camFps()), v => camSet({ camFps: +v }));
   seg($('#camResSeg'), CAM_RES.map(r => [r[0], r[1] + (maxS && r[3] > maxS + 8 ? ' ✕' : '')]), camRes()[0], v => camSet({ camRes: v }));
-  $('#camInfo').innerHTML = (g ? `Now: <b>${g.w}×${g.h} · ${g.fps} fps</b>. ` : '') + (maxF || maxS ? `This camera in the browser: up to ${maxF ? Math.round(maxF) + ' fps' : '?'}${maxS ? ' · ' + (c.width.max + '×' + c.height.max) : ''}. ✕ = not offered here. ` : '') + 'For 120 / 240 fps slow motion or 4K–8K, film in the phone camera app and use <b>Load video</b> – the analysis reads the real frame rate.'; }
+  $('#camInfo').innerHTML = (!auto && T.camInfo && T.camInfo.soft ? `<span style="color:#ffb020"><b>⚠ Softer picture at ${g ? g.fps : camFps()} fps on this camera</b> (measured ${Math.round(T.camInfo.sharpRatio * 100)}% of the 30 fps sharpness – the camera combines pixels to go faster). Choose 30 fps or ✨ Auto for a sharper picture.</span><br>` : '') + (!auto && T.camInfo && T.camInfo.soft === false ? '✓ Picture sharpness checked at this frame rate. ' : '') + (g ? `Now: <b>${g.w}×${g.h} · ${g.fps} fps${T.shut ? ' · shutter ' + esc(T.shut.text) : ''}</b>. ` : '') + (maxF || maxS ? `This camera in the browser: up to ${maxF ? Math.round(maxF) + ' fps' : '?'}${maxS ? ' · ' + (c.width.max + '×' + c.height.max) : ''}. ✕ = not offered here. ` : '') + 'For 120 / 240 fps slow motion or 4K–8K, film in the phone camera app and use <b>Load video</b> – the analysis reads the real frame rate.'; }
 async function camSet(o) { if (T.set) return toast('Finish the set first'); Object.assign(ST_(), o); save(); camPanel(); camReport(); if (T.mode === 'camera') { await startCamera(); camPanel(); } }
 { const _rp3 = renderPanels; renderPanels = function () { const x = _rp3.apply(this, arguments); try { camPanel(); camReport(); } catch (e) {} return x; }; }
 function bpLabels() { const on = BP.on(); const t = $('#tPath'); if (t) { t.textContent = on ? 'Path on' : 'Path off'; $('[data-tool=path]').classList.toggle('pathoff', !on); } const d = $('#dPath'); if (d) d.textContent = '〰 Bar path: ' + (on ? 'On' : 'Off'); const v = $('#vsShow'); if (v) v.checked = on; }

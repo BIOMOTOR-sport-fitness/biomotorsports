@@ -19,7 +19,7 @@
 (function (G) {
   'use strict';
   if (G.BMCam) return;
-  const KEY = 'bm_cam_best_v1';
+  const KEY = 'bm_cam_best_v2'; // v2: new rules (Full HD first, gentler shutter) – every device is tested again once
   const LADDER = [[3840, 2160], [2560, 1440], [1920, 1080], [1280, 720], [960, 540], [640, 480]];
   // the biggest long side each kind of screen uses, by device strength (bigger frames cost time on every frame)
   const CAP = { track: { high: 3840, mid: 1920, low: 1920 }, record: { high: 3840, mid: 1920, low: 1920 },
@@ -93,19 +93,21 @@
     const c = safe(() => tr.getCapabilities()) || {};
     if (!c.exposureTime || !(c.exposureMode && c.exposureMode.includes && c.exposureMode.includes('manual'))) return null;
     const unit = 1e4 / Math.max(24, fps || 60); // exposureTime is counted in 100 µs steps; one frame lasts 1e4 / fps of them
-    const T = [10, 20, 40, 80].filter(t => t <= unit + 0.5 && t >= (c.exposureTime.min || 0) && t <= (c.exposureTime.max || 1e9));
+    const T = [10, 20, 40].filter(t => t <= unit + 0.5 && t >= (c.exposureTime.min || 0) && t <= (c.exposureTime.max || 1e9));
     if (!T.length) return null;
-    const I = c.iso ? [...new Set([400, 800, 1600, 3200].map(i => Math.min(c.iso.max, Math.max(c.iso.min, i))))] : [null];
+    // ISO at most 800: higher ISO makes the picture grainy, which hurts tracking more than a slightly longer shutter
+    const I = c.iso ? [...new Set([200, 400, 800].map(i => Math.min(c.iso.max, Math.max(c.iso.min, i))))] : [null];
     const tries = []; for (const t of T) for (const i of I) tries.push([t, i]);
     if (hint) tries.unshift([hint.t, hint.iso]);
     for (const [t, i] of tries.slice(0, 9)) {
       try { await tr.applyConstraints({ advanced: [Object.assign({ exposureMode: 'manual', exposureTime: t }, i ? { iso: i } : {})] }); } catch (e) { return null; }
       await sleep(260); await frame(v); const l = luma(v);
-      if (l >= 70) return { t, iso: i, luma: Math.round(l), text: '1/' + Math.round(1e4 / t) + ' s' + (i ? ' · ISO ' + i : '') };
+      if (l >= 95) return { t, iso: i, luma: Math.round(l), text: '1/' + Math.round(1e4 / t) + ' s' + (i ? ' · ISO ' + i : '') };
     }
     try { await tr.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }); } catch (e) {}
     return null;
   }
+  async function sharpOnly(v) { await sleep(450); let sh = 0; for (let i = 0; i < 3; i++) { await frame(v); sh += sharpness(v); } return sh / 3; }
   async function measure(v, tr) {
     await sleep(450); await frame(v); // let focus and exposure settle
     const fps = await realFps(v, 650), s = tr.getSettings ? tr.getSettings() : {};
@@ -162,12 +164,25 @@
         quit();
       }
       if (how === 'auto' && got.width && L(got) < m.w * 0.85) safe(() => { const x = mem(); delete x[key]; localStorage.setItem(KEY, JSON.stringify(x)); }); // not really given: test again next time
-      else if (how === 'auto') remember(key, { w: m.w, h: m.h, f: m.f, sh: shut ? { t: shut.t, iso: shut.iso } : null });
-      const info = { device: dev, purpose, width: got.width, height: got.height, fps, mode: how, res: resName(got), shutter: shut, maxFps: Math.round(maxF),
+      else if (how === 'auto') remember(key, { w: m.w, h: m.h, f: m.f, sh: shut ? { t: shut.t, iso: shut.iso } : null, soft: m.soft || false, ratio: m.ratio, wasSoft: m.wasSoft });
+      const info = { device: dev, purpose, width: got.width, height: got.height, fps, mode: how, res: resName(got), shutter: shut, maxFps: Math.round(maxF), soft: m.soft, sharpRatio: m.ratio, wasSoft: m.wasSoft,
         label: `${dev.kind} · ${resName(got)} ${got.width}×${got.height} · ${fps} fps${shut ? ' · shutter ' + shut.text : ''} · ${how === 'manual' ? 'Manual' : 'Auto best'}` };
       return { stream: st, info };
     };
-    if (o.manual) return finish({ w: o.manual.w, h: o.manual.h, f: o.manual.f }, 'manual');
+    if (o.manual) {
+      // exactly the size and frame rate chosen, opened the same way as Auto; then check whether this camera's fast picture
+      // is soft (some cameras reach 60 fps by blurring), so the screen can say so instead of just looking blurred
+      const m = { w: o.manual.w, h: o.manual.h, f: o.manual.f }, r = await finish(m, 'manual');
+      if (m.f >= 50 && o.checkSoft !== false) {
+        const hv = hiddenVideo(st); try { await hv.play(); } catch (e) {}
+        try { say('Checking the picture sharpness…');
+          const a = await sharpOnly(hv); quit(); await setMode(tr, m.w, m.h, 30, rn); const b = await sharpOnly(hv); quit(); await setMode(tr, m.w, m.h, m.f, rn);
+          if (a && b) { r.info.sharpRatio = +(a / b).toFixed(2); r.info.soft = a < b * 0.65; }
+        } catch (e) { if (e && e.superseded) throw e; } finally { try { hv.pause(); hv.srcObject = null; hv.remove(); } catch (e) {} }
+        const s2 = tr.getSettings ? tr.getSettings() : {}; r.info.fps = Math.round(s2.frameRate || r.info.fps);
+      }
+      return r;
+    }
     if (!ladder.length) return finish({ w: 1280, h: 720, f: target }, 'auto');
 
     // remembered best mode for this device and camera
@@ -178,20 +193,29 @@
 
     // frame rate first: the highest frame rate the camera really delivers, at Full HD if possible, else 720p
     if (fpsFirst) {
+      // 1) Full HD at the highest frame rate it really keeps; 2) only if Full HD cannot reach 60 fps, 720p at a higher rate
       const F = [240, 120, 90, 60, 50, 30].filter(f => f <= maxF + 1); if (!F.length) F.push(Math.max(15, Math.round(maxF)));
       const R = [[1920, 1080], [1280, 720]].filter(([w, h]) => w <= maxL + 8 && h <= maxS + 8); if (!R.length) R.push(ladder[ladder.length - 1]);
       const v = hiddenVideo(st); try { await v.play(); } catch (e) {}
-      let pick = null, dark = null, k = 0; const n = F.length * R.length;
-      try {
-        for (const f of F) { for (const [W, H] of R) { quit(); k++;
+      let dark = null, k = 0; const n = F.length * R.length; const hz = await screenHz();
+      const best = async ([W, H], above) => {
+        for (const f of F) { if (f <= above) break; quit(); k++;
           say(`Finding the fastest camera mode for this ${dev.kind}… ${f} fps (${k}/${n})`);
           try { await setMode(tr, W, H, f, rn); } catch (e) { continue; }
           const a = await quick(v, tr); quit(); if (o.debug) o.debug(W, f, a);
-          const hz = await screenHz(), seen = Math.min(f, hz);
-          if (L(a) < W * 0.9 || (a.set || f) < f * 0.83 || a.fps < seen * 0.83) continue; // this size cannot keep this frame rate
-          if (a.luma < 28) { if (!dark) dark = { w: W, h: H, f }; continue; } // far too dark at this frame rate: try a slower one
-          pick = { w: W, h: H, f }; break; }
-          if (pick) break; }
+          if (L(a) < W * 0.9 || (a.set || f) < f * 0.83 || a.fps < Math.min(f, hz) * 0.83) continue; // this size cannot keep this frame rate
+          if (a.luma < 28) { if (!dark) dark = { w: W, h: H, f }; continue; }                      // far too dark at this rate: try a slower one
+          return { w: W, h: H, f }; }
+        return null; };
+      let pick = null;
+      try {
+        pick = await best(R[0], 0);
+        if (R.length > 1 && (!pick || pick.f < 60)) { const p2 = await best(R[1], pick ? pick.f : 0); if (p2 && p2.f >= 60) pick = p2; }
+        // is the fast picture soft? (some cameras combine pixels to reach 60+ fps) – badly soft: take the sharp 30 fps
+        // picture of the same size instead; a little soft: keep the speed and say so
+        if (pick && pick.f >= 50) { say('Checking the picture sharpness…');
+          const a = await sharpOnly(v); quit(); await setMode(tr, pick.w, pick.h, 30, rn); const b = await sharpOnly(v); quit();
+          if (a && b) { pick.ratio = +(a / b).toFixed(2); if (a < b * 0.4) pick = { w: pick.w, h: pick.h, f: 30, ratio: 1, wasSoft: pick.f }; else pick.soft = a < b * 0.65; } }
       } finally { try { v.pause(); v.srcObject = null; v.remove(); } catch (e) {} }
       return finish(pick || dark || { w: R[0][0], h: R[0][1], f: Math.min(60, F[F.length - 1]) }, 'auto');
     }
