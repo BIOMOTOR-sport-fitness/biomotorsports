@@ -49,7 +49,9 @@ th:first-child,td:first-child{text-align:left} th{color:var(--ink2);font-weight:
 .seg button{background:none;border:0;border-radius:999px;padding:6px 12px;color:var(--ink2);font-weight:600;cursor:pointer;font-size:13px}
 .seg button.on{background:var(--ink);color:#111}
 /* stage */
-.stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;min-height:260px;display:flex;align-items:center;justify-content:center}
+/* live camera: the phone's own video sits under the canvas (sharp, smooth); the canvas only draws the rings, path and card */
+#vlive{position:absolute;overflow:hidden;z-index:-1;display:none;pointer-events:none;background:#000}
+.stage{isolation:isolate;position:relative;background:#000;border-radius:var(--r);overflow:hidden;min-height:260px;display:flex;align-items:center;justify-content:center}
 #view{display:block;max-width:100%;max-height:70vh;touch-action:none;cursor:crosshair}
 .placeholder{color:var(--muted);text-align:center;padding:40px 70px;font-size:14px}
 #fb{position:absolute;left:70px;right:8px;top:8px;padding:9px 13px;border-radius:10px;font-weight:800;font-size:20px;display:none;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:3}
@@ -2987,6 +2989,7 @@ video.playsInline = true; video.muted = true; video.setAttribute('playsinline', 
 // keep the source video in the DOM (tiny, invisible): some browsers do not deliver frames to detached video elements
 video.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
 document.body.appendChild(video);
+const VCSS = video.style.cssText; // the hidden 2 px video keeps decoding while a file or the canvas is shown
 const view = $('#view'), vctx = view.getContext('2d');
 const proc = document.createElement('canvas'), pctx = proc.getContext('2d', { willReadFrequently: true });
 const T = { mode: null, gen: 0, vw: 0, vh: 0, crop: { x: 0, y: 0, w: 0, h: 0 }, ps: 1, vs: 1, PW: 0, PH: 0, gray: null, prevGray: null, motion: null, motionFrac: 0, lastT: -1,
@@ -3005,7 +3008,21 @@ function setupDims() {
   T.vs = Math.min(1, 1280 / Math.max(T.vw, T.vh));
   view.width = Math.round(T.vw * T.vs); view.height = Math.round(T.vh * T.vs);
   view.style.display = 'block'; $('#ph').style.display = 'none';
+  liveLayer();
 }
+/* live camera: show the camera video itself (full resolution, full frame rate) under the overlay canvas.
+   Drawing every camera frame into a canvas made the picture soft (max 1280 px, stretched on big screens) and slow. */
+const vlive = document.createElement('div'); vlive.id = 'vlive'; view.parentNode.insertBefore(vlive, view);
+video.muted = true; video.playsInline = true; video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+const liveOn = () => T.mode === 'camera' && !!T.stream;
+function liveLayer() {
+  const on = liveOn(); vlive.style.display = on ? 'block' : 'none';
+  if (!on) { if (video.parentNode !== document.body) { document.body.appendChild(video); video.style.cssText = VCSS; } return; }
+  if (video.parentNode !== vlive) { vlive.appendChild(video); video.style.cssText = 'width:100%;height:100%;object-fit:fill;display:block;transform-origin:50% 50%'; }
+  vlive.style.left = view.offsetLeft + 'px'; vlive.style.top = view.offsetTop + 'px'; vlive.style.width = view.offsetWidth + 'px'; vlive.style.height = view.offsetHeight + 'px';
+  const z = video.videoWidth && T.crop.w ? video.videoWidth / T.crop.w : 1; video.style.transform = z > 1.001 ? `scale(${z})` : '';
+}
+try { new ResizeObserver(liveLayer).observe(view); } catch (e) {} window.addEventListener('resize', () => setTimeout(liveLayer, 60));
 const drawSrc = (ctx, W, H) => { const c = T.crop; ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, W, H); };
 // colour of a coloured (bumper) plate: mean colour of the ring 0.5–0.85 r; null for black / grey / chrome plates
 function plateColour(d, W, H, cx, cy, r) {
@@ -3044,7 +3061,7 @@ function stopSource() {
   T.gen++;
   if (T.stream) { T.stream.getTracks().forEach(t => t.stop()); T.stream = null; }
   video.pause(); video.removeAttribute('src'); video.srcObject = null; T.file = null;
-  resetCalib(); T.mode = null; T.nativeZoom = false;
+  resetCalib(); T.mode = null; T.nativeZoom = false; liveLayer();
 }
 function onMotion(e) {
   const g = e.accelerationIncludingGravity, rr = e.rotationRate; if (!g || g.x == null) return;
@@ -3074,7 +3091,7 @@ async function startCamera() {
     await video.play();
     if (!video.videoWidth) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
     $('#fileCtl').style.display = 'none';
-    await applyZoom(false);
+    await applyZoom(false); await camSharp(st.getVideoTracks()[0]);
     const s = st.getVideoTracks()[0].getSettings(); T.camFps = s.frameRate || 30; T.camGot = { w: s.width || video.videoWidth, h: s.height || video.videoHeight, fps: Math.round(s.frameRate || 30) };
     $('#srcTag').textContent = `camera ${T.camGot.w}×${T.camGot.h} · ${T.camGot.fps} fps`; camReport();
     sourceReady();
@@ -3925,7 +3942,7 @@ view.addEventListener('pointerdown', e => {
   if (!T.mode || T.busy) return; closePanels();
   const rc = view.getBoundingClientRect();
   if (T.mode === 'camera' && T.stream) { const trk = T.stream.getVideoTracks()[0], cap = trk.getCapabilities ? trk.getCapabilities() : {}, px = (e.clientX - rc.left) / rc.width, py = (e.clientY - rc.top) / rc.height;
-    const adv = {}; if (cap.focusMode && cap.focusMode.includes('single-shot')) adv.focusMode = 'single-shot'; if (cap.exposureMode && cap.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+    const adv = {}; if (cap.focusMode) { const fm = cap.focusMode.includes('continuous') ? 'continuous' : cap.focusMode.includes('single-shot') ? 'single-shot' : ''; if (fm) adv.focusMode = fm; } if (cap.exposureMode && cap.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
     if (Object.keys(adv).length || 'pointsOfInterest' in (trk.getSettings ? trk.getSettings() : {})) trk.applyConstraints({ advanced: [{ ...adv, pointsOfInterest: [{ x: px, y: py }] }] }).then(() => toast('Focus & exposure set on the plate', 1200)).catch(() => {}); }
   const x = (e.clientX - rc.left) * (view.width / rc.width) / T.vs, y = (e.clientY - rc.top) * (view.height / rc.height) / T.vs;
   if (T.tracker || tgtKind() !== 'plate') return;
@@ -4018,7 +4035,7 @@ const BP = {
 };
 function redraw() {
   if (!T.mode || !video.videoWidth) return;
-  drawSrc(vctx, view.width, view.height);
+  if (liveOn()) { vctx.clearRect(0, 0, view.width, view.height); if (vlive.style.display !== 'block') liveLayer(); } else drawSrc(vctx, view.width, view.height);
   const s = T.vs, W = view.width, lw = Math.max(2, W / 360);
   let bpEnd = null;
   if (BP.on() && T.trail.length > 1) {
@@ -4137,7 +4154,7 @@ function finishRec(rec, live) {
   return rec;
 }
 async function commitSet({ w, e, s }, rec, blob, review) {
-  if (!rec.thumb) try { const c = document.createElement('canvas'), sc = 220 / view.width; c.width = 220; c.height = Math.round(view.height * sc); c.getContext('2d').drawImage(view, 0, 0, c.width, c.height); rec.thumb = c.toDataURL('image/jpeg', 0.7); } catch (err) {}
+  if (!rec.thumb) try { const c = document.createElement('canvas'), sc = 220 / view.width; c.width = 220; c.height = Math.round(view.height * sc); { const g = c.getContext('2d'); if (liveOn()) { const k = T.crop; g.drawImage(video, k.x, k.y, k.w, k.h, 0, 0, c.width, c.height); } g.drawImage(view, 0, 0, c.width, c.height); } rec.thumb = c.toDataURL('image/jpeg', 0.7); } catch (err) {}
   if (s.result && s.result.video) Store.del('vid', s.id);
   rec.doneAt = rec.lastRepWall || Date.now(); delete rec.lastRepWall;
   if (!w.started) w.started = rec.imported ? null : Date.now();
@@ -4218,7 +4235,7 @@ async function machAnalyze(v, plate, prog) {
   let thumb = null; try { await seekTo(t0, v); const c = document.createElement('canvas'), sc = 220 / v.videoWidth; c.width = 220; c.height = Math.round(v.videoHeight * sc); const x = c.getContext('2d'); x.drawImage(v, 0, 0, c.width, c.height); x.strokeStyle = '#3ddc5a'; x.lineWidth = 2; x.beginPath(); x.arc(plate.x * sc, plate.y * sc, Math.max(3, plate.r * sc), 0, 7); x.stroke(); x.fillStyle = '#ff2d2d'; x.beginPath(); x.arc(plate.x * sc, plate.y * sc, 3, 0, 7); x.fill(); thumb = c.toDataURL('image/jpeg', 0.7); } catch (e) {}
   prog(100); return { ok: true, trace, px, plate, light: null, stats, frame: { w: v.videoWidth, h: v.videoHeight }, thumb }; }
 async function analyzeVideo(blob, opts = {}) {
-  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = video.style.cssText; document.body.appendChild(v);
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = VCSS; document.body.appendChild(v);
   const url = URL.createObjectURL(blob); v.src = url;
   try {
     await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('Cannot decode this video')); setTimeout(() => rej(new Error('Video load timeout')), 15000); });
@@ -4567,7 +4584,7 @@ function attachOverlay(vEl, cv, rec) {
   return () => { on = false; window.removeEventListener('bp-change', onBp); };
 }
 async function exportWithOverlay(blob, rec, name) {
-  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.style.cssText = video.style.cssText; document.body.appendChild(v); v.src = URL.createObjectURL(blob);
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.style.cssText = VCSS; document.body.appendChild(v); v.src = URL.createObjectURL(blob);
   try {
     await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = rej; });
     const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), W = Math.round(v.videoWidth * sc / 2) * 2, H = Math.round(v.videoHeight * sc / 2) * 2;
@@ -4664,6 +4681,13 @@ async function camOpen() { const [, , W, H] = camRes(), f = camFps(), fac = { id
       try { const c = tr.getCapabilities ? tr.getCapabilities() : {}; if (c.frameRate && c.frameRate.max && (tr.getSettings().frameRate || 0) < f) await tr.applyConstraints({ frameRate: { ideal: Math.min(f, c.frameRate.max) } }); } catch (e) {}
       return st; } catch (e) { last = e; if (e && e.name === 'NotAllowedError') throw e; } }
   throw last; }
+/* keep the picture sharp: continuous auto-focus, exposure and white balance where the camera allows it (Android Chrome / app);
+   iPhone and iPad Safari do this by themselves */
+async function camSharp(tr) { try { const c = tr && tr.getCapabilities ? tr.getCapabilities() : {}, a = {};
+  if (c.focusMode && c.focusMode.includes('continuous')) a.focusMode = 'continuous';
+  if (c.exposureMode && c.exposureMode.includes('continuous')) a.exposureMode = 'continuous';
+  if (c.whiteBalanceMode && c.whiteBalanceMode.includes('continuous')) a.whiteBalanceMode = 'continuous';
+  if (Object.keys(a).length) await tr.applyConstraints({ advanced: [a] }); } catch (e) {} }
 function camBps() { const g = T.camGot || { w: 1280, h: 720, fps: 30 }; return Math.round(Math.min(60e6, Math.max(4e6, g.w * g.h * g.fps * 0.1))); }
 function camCaps() { try { const tr = T.stream && T.stream.getVideoTracks()[0]; return tr && tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) { return {}; } }
 function camReport() { const g = T.camGot, f = camFps(), R = camRes(), t = $('#tCam'); if (t) t.textContent = (g ? g.fps : f) + ' · ' + (g ? (Math.min(g.w, g.h) >= 4320 ? '8K' : Math.min(g.w, g.h) >= 2160 ? '4K' : Math.min(g.w, g.h) >= 1080 ? 'FHD' : 'HD') : R[0]);
