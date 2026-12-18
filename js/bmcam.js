@@ -44,6 +44,24 @@
   }
   const resName = s => { const k = S(s); return k >= 2100 ? '4K' : k >= 1400 ? '1440p' : k >= 1060 ? 'Full HD' : k >= 700 ? 'HD' : k + 'p'; };
 
+  /* IMPORTANT: a settings change REPLACES all earlier settings of the camera (that is how browsers work). Setting focus or
+     exposure, or zooming, without repeating the size and speed sent the camera back to its default (30 fps, sometimes a
+     small picture). guard() makes every later change on this camera keep the chosen mode and the earlier focus /
+     exposure / zoom settings. */
+  const modeC = m => Object.assign({ width: { ideal: m.W }, height: { ideal: m.H }, frameRate: m.strict ? { ideal: m.F, min: Math.floor(m.F * 0.9) } : { ideal: m.F } }, m.rn ? { resizeMode: 'none' } : {});
+  function guard(tr) {
+    if (!tr || tr._bmG) return tr; const orig = tr.applyConstraints.bind(tr); tr._bmG = true; tr._raw = orig; tr._adv = {};
+    tr.applyConstraints = async (c = {}) => {
+      const out = Object.assign({}, c); const isMode = 'width' in c || 'height' in c || 'frameRate' in c;
+      if (!isMode && tr._bm) Object.assign(out, modeC(tr._bm));
+      if (c.advanced && c.advanced.length) { const a = Object.assign({}, tr._adv, ...c.advanced);
+        if (a.exposureMode === 'continuous') { delete a.exposureTime; delete a.iso; }
+        out.advanced = [a]; await orig(out); tr._adv = a; return; }
+      if (Object.keys(tr._adv).length) out.advanced = [tr._adv];
+      try { await orig(out); } catch (e) { if (!out.advanced) throw e; delete out.advanced; await orig(out); }
+    };
+    return tr;
+  }
   async function sharpen(tr) {
     try { const c = tr && tr.getCapabilities ? tr.getCapabilities() : {}, a = {};
       ['focusMode', 'exposureMode', 'whiteBalanceMode'].forEach(k => { if (c[k] && c[k].includes && c[k].includes('continuous')) a[k] = 'continuous'; });
@@ -116,10 +134,9 @@
   }
   async function setMode(tr, W, H, F, rn, strict) {
     // strict: insist on the frame rate (some browsers, e.g. Safari, otherwise stay at 30 fps when 60 is asked)
-    if (strict) { const c = { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: F, min: Math.floor(F * 0.9) } }; if (rn) c.resizeMode = 'none';
-      try { await tr.applyConstraints(c); return; } catch (e) {} }
-    const c = { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: F } }; if (rn) c.resizeMode = 'none';
-    await tr.applyConstraints(c);
+    guard(tr);
+    if (strict) { const m = { W, H, F, rn, strict: true }; try { await tr.applyConstraints(modeC(m)); tr._bm = m; return; } catch (e) {} }
+    const m = { W, H, F, rn, strict: false }; await tr.applyConstraints(modeC(m)); tr._bm = m;
   }
   const mem = () => safe(() => JSON.parse(localStorage.getItem(KEY) || '{}')) || {};
   const remember = (k, m) => safe(() => { const o = mem(); o[k] = Object.assign({ at: Date.now() }, m); localStorage.setItem(KEY, JSON.stringify(o)); });
@@ -150,7 +167,7 @@
       try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: M.w }, height: { ideal: M.h }, frameRate: fr } }); break; }
       catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; } } }
     if (!st) st = await first(facing);
-    let tr = st.getVideoTracks()[0];
+    let tr = guard(st.getVideoTracks()[0]); if (o.manual) { const s0 = tr.getSettings ? tr.getSettings() : {}; tr._bm = { W: o.manual.w, H: o.manual.h, F: o.manual.f, strict: (s0.frameRate || 0) >= o.manual.f * 0.9 }; }
     const quit = () => { if (job.dead) { st.getTracks().forEach(t => t.stop()); throw gone(); } };
     await sharpen(tr);
     const c = (tr.getCapabilities && safe(() => tr.getCapabilities())) || {};
@@ -193,7 +210,7 @@
         if ((s1.frameRate || 0) >= m.f * 0.9 || maxF < m.f * 0.9) return;
         try { quit(); st.getTracks().forEach(t => t.stop()); await sleep(150); // free the camera first: a second request on a running camera keeps its old speed
           const st2 = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: m.w }, height: { ideal: m.h }, frameRate: { ideal: m.f, min: Math.floor(m.f * 0.9) } } });
-          st = st2; tr = st.getVideoTracks()[0]; await sharpen(tr); } catch (e) { if (e && e.superseded) throw e; if (tr.readyState === 'ended') { st = await first(facing); tr = st.getVideoTracks()[0]; } } };
+          st = st2; tr = guard(st.getVideoTracks()[0]); tr._bm = { W: m.w, H: m.h, F: m.f, strict: true }; await sharpen(tr); } catch (e) { if (e && e.superseded) throw e; if (tr.readyState === 'ended') { st = await first(facing); tr = guard(st.getVideoTracks()[0]); } } };
       await ensure();
       const r = await finish(m, 'manual');
       // iPhone / iPad: switching the speed down and up again can leave Safari at 30 fps, so the sharpness check is skipped there
@@ -269,12 +286,12 @@
     const best = pick || slow || { w: 1280, h: 720, f: target };
     return finish(best, 'auto');
   }
-  // recording bitrate from the real picture: about 0.1 bit per pixel per frame, 4 to 24 Mbps
+  // recording bitrate from the real picture: about 0.15 bit per pixel per frame, 8 to 30 Mbps
   function bitrate(stream) {
     const s = safe(() => stream.getVideoTracks()[0].getSettings()) || {};
-    return Math.round(Math.min(24e6, Math.max(4e6, (s.width || 1280) * (s.height || 720) * (s.frameRate || 30) * 0.1)));
+    return Math.round(Math.min(30e6, Math.max(8e6, (s.width || 1280) * (s.height || 720) * (s.frameRate || 30) * 0.15)));
   }
   const forget = () => safe(() => localStorage.removeItem(KEY));
   const cancel = () => { if (busy) busy.dead = true; };
-  G.BMCam = { open, cancel, device, bitrate, sharpen, forget, resName, tuneShutter, luma };
+  G.BMCam = { open, cancel, guard, device, bitrate, sharpen, forget, resName, tuneShutter, luma };
 })(window);
