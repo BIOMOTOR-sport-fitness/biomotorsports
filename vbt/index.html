@@ -349,6 +349,8 @@ details summary{cursor:pointer;font-weight:600} details ol{padding-left:20px;mar
       • Accuracy also needs: tripod, side-on view at bar height, good light, the plate fully in frame.</div>
       <div style="font-size:13px;margin-top:4px">Camera mode</div><div class="seg" id="camModeSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
       <div class="muted" id="camAutoInfo" style="font-size:12px;margin:-2px 0 8px"></div>
+      <div style="font-size:13px">Fast shutter</div><div class="seg" id="camShutSeg" style="margin:4px 0 4px;flex-wrap:wrap"></div>
+      <div class="muted" id="camShutInfo" style="font-size:12px;margin:0 0 8px"></div>
       <div id="camManual"><div style="font-size:13px;margin-top:4px">Frame rate</div><div class="seg" id="camFpsSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div>
       <div style="font-size:13px">Resolution</div><div class="seg" id="camResSeg" style="margin:4px 0 8px;flex-wrap:wrap"></div></div>
       <div class="muted" id="camInfo" style="font-size:12px"></div>
@@ -3027,7 +3029,7 @@ function liveLayer() {
   const z = video.videoWidth && T.crop.w ? video.videoWidth / T.crop.w : 1; video.style.transform = z > 1.001 ? `scale(${z})` : '';
 }
 try { new ResizeObserver(liveLayer).observe(view); } catch (e) {} window.addEventListener('resize', () => setTimeout(liveLayer, 60));
-const drawSrc = (ctx, W, H) => { const c = T.crop; ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, W, H); };
+const drawSrc = (ctx, W, H) => { const c = T.crop; ctx.drawImage(T.vf || video, c.x, c.y, c.w, c.h, 0, 0, W, H); }; // T.vf: the camera frame being measured (every frame at 90–240 fps)
 // colour of a coloured (bumper) plate: mean colour of the ring 0.5–0.85 r; null for black / grey / chrome plates
 function plateColour(d, W, H, cx, cy, r) {
   let n = 0, R = 0, G = 0, B = 0;
@@ -3068,7 +3070,7 @@ function stopSource() {
   T.gen++;
   if (T.stream) { T.stream.getTracks().forEach(t => t.stop()); T.stream = null; }
   video.pause(); video.removeAttribute('src'); video.srcObject = null; T.file = null;
-  resetCalib(); T.mode = null; T.nativeZoom = false; liveLayer();
+  resetCalib(); T.mode = null; T.nativeZoom = false; T.shut = null; liveLayer();
 }
 function onMotion(e) {
   const g = e.accelerationIncludingGravity, rr = e.rotationRate; if (!g || g.x == null) return;
@@ -3100,9 +3102,10 @@ async function startCamera(retest) {
     await video.play();
     if (!video.videoWidth) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
     $('#fileCtl').style.display = 'none';
-    await applyZoom(false); await camSharp(st.getVideoTracks()[0]);
+    await applyZoom(false); T.shut = T.camInfo ? T.camInfo.shutter : null;
+    if (!T.camInfo) { await camSharp(st.getVideoTracks()[0]); if (window.BMCam && ST_().shutter !== 'off') { try { T.shut = await BMCam.tuneShutter(st.getVideoTracks()[0], video, st.getVideoTracks()[0].getSettings().frameRate); } catch (e) {} } }
     const s = st.getVideoTracks()[0].getSettings(); T.camFps = s.frameRate || 30; T.camGot = { w: s.width || video.videoWidth, h: s.height || video.videoHeight, fps: Math.round(s.frameRate || 30) };
-    $('#srcTag').textContent = T.camInfo ? T.camInfo.label : `camera ${T.camGot.w}×${T.camGot.h} · ${T.camGot.fps} fps`; camReport();
+    $('#srcTag').textContent = T.camInfo ? T.camInfo.label : `camera ${T.camGot.w}×${T.camGot.h} · ${T.camGot.fps} fps${T.shut ? ' · shutter ' + T.shut.text : ''} · Manual`; camReport();
     sourceReady();
   } catch (e) { if (e && e.superseded) return; camBlocked(e && e.name === 'NotAllowedError' ? 'Camera permission was denied or is blocked in this view.' : 'Camera could not start (' + (e && e.name || e) + ').'); }
 }
@@ -3139,7 +3142,33 @@ function sourceReady() {
   startLoop(); redraw(); updateCTA();
 }
 function startLoop() {
-  const gen = ++T.gen; let useRaf = !video.requestVideoFrameCallback, lastCb = performance.now();
+  const gen = ++T.gen;
+  // a camera faster than the screen (90 / 120 / 240 fps): read every camera frame straight from the camera (Chrome / Android app);
+  // the normal path only sees one frame per screen refresh (60 on most phones), which would waste the high frame rate
+  if (T.mode === 'camera' && T.stream && (T.camFps || 0) > 65 && window.MediaStreamTrackProcessor) return fastLoop(gen);
+  slowLoop(gen);
+}
+async function fastLoop(gen) {
+  let tr = null, rd = null, off = null, first = true;
+  try { tr = T.stream.getVideoTracks()[0].clone(); rd = new MediaStreamTrackProcessor({ track: tr }).readable.getReader(); }
+  catch (e) { try { tr && tr.stop(); } catch (er) {} return slowLoop(gen); }
+  T.fast = true; let back = false;
+  try {
+    while (gen === T.gen) {
+      const { value: f, done } = await rd.read(); if (done || !f) break;
+      try {
+        if (gen !== T.gen) break;
+        if (first) { first = false; if (video.videoWidth && (f.displayWidth !== video.videoWidth || f.displayHeight !== video.videoHeight)) { back = true; break; } } // turned frames: use the normal path
+        const ms = f.timestamp / 1000; if (off == null) off = performance.now() - ms;
+        T.vf = f; try { onFrame(ms + off, { captureTime: ms + off }); } catch (e) { console.error(e); }
+      } finally { T.vf = null; try { f.close(); } catch (e) {} }
+    }
+  } catch (e) { back = true; }
+  finally { T.fast = false; try { rd.cancel(); } catch (e) {} try { tr.stop(); } catch (e) {} }
+  if (back && gen === T.gen) slowLoop(gen);
+}
+function slowLoop(gen) {
+  let useRaf = !video.requestVideoFrameCallback, lastCb = performance.now();
   const step = (now, meta) => { if (gen !== T.gen) return; lastCb = performance.now(); try { onFrame(now, meta); } catch (e) { console.error(e); } req(); };
   const req = () => { if (!useRaf) video.requestVideoFrameCallback(step); else requestAnimationFrame(n => step(n, null)); };
   req();
@@ -3148,7 +3177,7 @@ function startLoop() {
 function onFrame(now, meta) {
   if (!T.mode || !video.videoWidth || T.busy) return;
   // between sets a fast camera is read at about 30 frames a second: the page stays light and scrolls smoothly; during a set every frame counts
-  if (T.mode === 'camera' && !T.set && (T.camFps || 30) > 40 && ((T.idleN = (T.idleN || 0) + 1) & 1)) return;
+  if (T.mode === 'camera' && !T.set && (T.camFps || 30) > 40 && ((T.idleN = (T.idleN || 0) + 1) % Math.round((T.camFps || 30) / 30))) return;
   let t;
   if (T.mode === 'file') t = meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime;
   else if (meta) t = (meta.captureTime || now) / 1000;
@@ -3953,7 +3982,7 @@ view.addEventListener('pointerdown', e => {
   if (!T.mode || T.busy) return; closePanels();
   const rc = view.getBoundingClientRect();
   if (T.mode === 'camera' && T.stream) { const trk = T.stream.getVideoTracks()[0], cap = trk.getCapabilities ? trk.getCapabilities() : {}, px = (e.clientX - rc.left) / rc.width, py = (e.clientY - rc.top) / rc.height;
-    const adv = {}; if (cap.focusMode) { const fm = cap.focusMode.includes('continuous') ? 'continuous' : cap.focusMode.includes('single-shot') ? 'single-shot' : ''; if (fm) adv.focusMode = fm; } if (cap.exposureMode && cap.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+    const adv = {}; if (cap.focusMode) { const fm = cap.focusMode.includes('continuous') ? 'continuous' : cap.focusMode.includes('single-shot') ? 'single-shot' : ''; if (fm) adv.focusMode = fm; } if (!T.shut && cap.exposureMode && cap.exposureMode.includes('continuous')) adv.exposureMode = 'continuous'; // keep the fast shutter when it is set
     if (Object.keys(adv).length || 'pointsOfInterest' in (trk.getSettings ? trk.getSettings() : {})) trk.applyConstraints({ advanced: [{ ...adv, pointsOfInterest: [{ x: px, y: py }] }] }).then(() => toast('Focus & exposure set on the plate', 1200)).catch(() => {}); }
   const x = (e.clientX - rc.left) * (view.width / rc.width) / T.vs, y = (e.clientY - rc.top) * (view.height / rc.height) / T.vs;
   if (T.tracker || tgtKind() !== 'plate') return;
@@ -4687,7 +4716,7 @@ const CAM_RES = [['FHD', 'Full HD 1080p', 1920, 1080], ['4K', '4K 2160p', 3840, 
 const camFps = () => CAM_FPS.includes(+ST_().camFps) ? +ST_().camFps : 60; const camRes = () => CAM_RES.find(r => r[0] === ST_().camRes) || CAM_RES[0];
 const camAuto = () => !!window.BMCam && ST_().camMode !== 'manual';
 async function camOpen(retest) { T.camInfo = null; if (window.BMCam) BMCam.cancel();
-  if (camAuto()) { const r = await BMCam.open({ facing: ST_().facing, purpose: 'track', retest, onStatus: t => { const e = $('#srcTag'); if (e) e.textContent = t; } }); T.camInfo = r.info; return r.stream; }
+  if (camAuto()) { const r = await BMCam.open({ facing: ST_().facing, purpose: 'track', retest, shutter: ST_().shutter === 'off' ? false : undefined, onStatus: t => { const e = $('#srcTag'); if (e) e.textContent = t; } }); T.camInfo = r.info; return r.stream; }
   const [, , W, H] = camRes(), f = camFps(), fac = { ideal: ST_().facing };
   const tries = [{ facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f, min: Math.min(f, 60) } }, { facingMode: fac, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: f } }, { facingMode: fac, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }, { facingMode: fac, frameRate: { ideal: 60 } }];
   let last; for (const v of tries) { try { const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); const tr = st.getVideoTracks()[0];
@@ -4714,7 +4743,9 @@ function camPanel() { const auto = camAuto();
     if (v === 'retest') { ST_().camMode = 'auto'; save(); BMCam.forget(); if (T.mode === 'camera' && !T.set) startCamera(true); else camPanel(); return; }
     camSet({ camMode: v }); }); else $('#camModeSeg').style.display = 'none';
   $('#camManual').style.display = auto ? 'none' : '';
-  $('#camAutoInfo').innerHTML = auto ? (T.camInfo ? `This device: <b>${esc(T.camInfo.label)}</b>. The platform tested this camera and picked its highest resolution that still runs at full speed and stays sharp. It remembers the choice; tap “Test camera again” after better light or a new device.` : 'The platform tests this camera and picks its sharpest full-speed mode.') : '';
+  seg($('#camShutSeg'), [['auto', '⚡ Auto (about 1/1000 s)'], ['off', 'Off – camera decides']], ST_().shutter === 'off' ? 'off' : 'auto', v => camSet({ shutter: v }));
+  $('#camShutInfo').innerHTML = ST_().shutter === 'off' ? 'The camera sets its own exposure.' : T.shut ? `Now: <b>${esc(T.shut.text)}</b> – the moving bar stays sharp.` : (T.mode === 'camera' ? 'This camera does not allow a manual shutter in the browser (iPhone / iPad and many PCs), or the light is too low – it uses its own exposure. More light helps it choose a shorter one.' : 'A short shutter (about 1/1000 s) keeps the moving bar sharp; set automatically from the light, where the camera allows it.');
+  $('#camAutoInfo').innerHTML = auto ? (T.camInfo ? `This device: <b>${esc(T.camInfo.label)}</b>${T.camInfo.maxFps ? ` (camera offers up to ${T.camInfo.maxFps} fps here)` : ''}. Frame rate comes first: the platform tested this camera and picked the highest frame rate it really delivers (up to 240 fps), at Full HD where possible, else 720p. It remembers the choice; tap “Test camera again” after better light or on a new device.` : 'Frame rate first: the platform tests this camera and picks the highest frame rate it really delivers, at Full HD where possible.') : '';
   const c = camCaps(), g = T.camGot, maxF = c.frameRate && c.frameRate.max, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : null;
   seg($('#camFpsSeg'), CAM_FPS.map(f => [String(f), f + ' fps' + (maxF && f > maxF + 1 ? ' ✕' : '')]), String(camFps()), v => camSet({ camFps: +v }));
   seg($('#camResSeg'), CAM_RES.map(r => [r[0], r[1] + (maxS && r[3] > maxS + 8 ? ' ✕' : '')]), camRes()[0], v => camSet({ camRes: v }));

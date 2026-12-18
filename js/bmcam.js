@@ -10,7 +10,11 @@
    4. Remembers the winner for this device and camera, so next time the camera opens at once in that mode.
    5. Turns on continuous focus, exposure and white balance where the camera allows it.
 
-   BMCam.open({ facing, purpose, fps, onStatus, retest }) -> { stream, info }
+   Live VBT and recordings for Speed and Video Jump put the FRAME RATE first (BIOMOTOR VBT V1 spec: 120 fps, 1080p,
+   shutter about 1/1000 s depending on light): the highest frame rate the camera really delivers, at Full HD if it
+   can, else 720p; then, where the camera allows it (Android), a fast shutter so the moving bar is not smeared.
+
+   BMCam.open({ facing, purpose, fps, onStatus, retest, shutter }) -> { stream, info }
    purpose: 'track' (live measuring), 'record' (film now, analyse after), 'pose' (live body tracking), 'game' */
 (function (G) {
   'use strict';
@@ -73,6 +77,35 @@
     }
     return best;
   }
+  // average brightness 0–255 of the whole picture
+  const LC = document.createElement('canvas'); LC.width = 48; LC.height = 27; const lx = LC.getContext('2d', { willReadFrequently: true });
+  function luma(v) { try { lx.drawImage(v, 0, 0, 48, 27); const d = lx.getImageData(0, 0, 48, 27).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; return s / (d.length / 4); } catch (e) { return 128; } }
+  // screen refresh rate: a page sees at most one video frame per screen refresh, so a 120 fps camera on a 60 Hz
+  // screen shows 60 here even when it really delivers 120 (the agreed setting then decides)
+  let HZ = 0;
+  function screenHz() { if (HZ) return Promise.resolve(HZ); return new Promise(r => { let n = 0, t0 = 0; const f = t => { if (!t0) t0 = t; if (++n < 20) requestAnimationFrame(f); else { HZ = Math.max(30, Math.round(19000 / (t - t0))); r(HZ); } }; requestAnimationFrame(f); setTimeout(() => { if (!HZ) { HZ = 60; r(60); } }, 1500); }); }
+  async function quick(v, tr) { await sleep(300); await frame(v); const fps = await realFps(v, 550), s = tr.getSettings ? tr.getSettings() : {}; await frame(v);
+    return { width: s.width || v.videoWidth, height: s.height || v.videoHeight, fps: fps || s.frameRate || 0, set: s.frameRate || 0, luma: luma(v) }; }
+  /* fast shutter (Android cameras that allow manual exposure): shortest exposure from about 1/1000 s that still gives a
+     usable picture, raising ISO before lengthening the exposure; never longer than one frame. Returns null when the
+     camera does not allow it or the light is too low (the camera then keeps its own automatic exposure). */
+  async function tuneShutter(tr, v, fps, hint) {
+    const c = safe(() => tr.getCapabilities()) || {};
+    if (!c.exposureTime || !(c.exposureMode && c.exposureMode.includes && c.exposureMode.includes('manual'))) return null;
+    const unit = 1e4 / Math.max(24, fps || 60); // exposureTime is counted in 100 µs steps; one frame lasts 1e4 / fps of them
+    const T = [10, 20, 40, 80].filter(t => t <= unit + 0.5 && t >= (c.exposureTime.min || 0) && t <= (c.exposureTime.max || 1e9));
+    if (!T.length) return null;
+    const I = c.iso ? [...new Set([400, 800, 1600, 3200].map(i => Math.min(c.iso.max, Math.max(c.iso.min, i))))] : [null];
+    const tries = []; for (const t of T) for (const i of I) tries.push([t, i]);
+    if (hint) tries.unshift([hint.t, hint.iso]);
+    for (const [t, i] of tries.slice(0, 9)) {
+      try { await tr.applyConstraints({ advanced: [Object.assign({ exposureMode: 'manual', exposureTime: t }, i ? { iso: i } : {})] }); } catch (e) { return null; }
+      await sleep(260); await frame(v); const l = luma(v);
+      if (l >= 70) return { t, iso: i, luma: Math.round(l), text: '1/' + Math.round(1e4 / t) + ' s' + (i ? ' · ISO ' + i : '') };
+    }
+    try { await tr.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }); } catch (e) {}
+    return null;
+  }
   async function measure(v, tr) {
     await sleep(450); await frame(v); // let focus and exposure settle
     const fps = await realFps(v, 650), s = tr.getSettings ? tr.getSettings() : {};
@@ -115,15 +148,23 @@
     const maxF = (c.frameRate && c.frameRate.max) || 60, rn = !!(c.resizeMode && c.resizeMode.includes && c.resizeMode.includes('none'));
     const target = Math.min(o.fps || 60, maxF >= 59 ? 60 : Math.max(24, Math.round(maxF))), need = o.minFps || Math.round(target * 0.83);
     const ladder = LADDER.filter(([w, h]) => w <= cap && w <= maxL + 8 && h <= maxS + 8);
-    const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, target].join('|');
+    const fpsFirst = (purpose === 'track' || purpose === 'record') && !o.fps;
+    const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, fpsFirst ? 'fps-first' : target].join('|');
+    let shut = null;
     const finish = async (m, how) => {
       quit(); try { await setMode(tr, m.w, m.h, m.f, rn); } catch (e) {}
       await sharpen(tr);
       const s = tr.getSettings ? tr.getSettings() : {}, got = { width: s.width || m.w, height: s.height || m.h }, fps = Math.round(s.frameRate || m.f || 30);
+      if (o.shutter !== false && (fpsFirst || o.shutter)) {
+        const hv = hiddenVideo(st); try { await hv.play(); } catch (e) {}
+        say('Setting a fast shutter for sharp bar movement…');
+        try { shut = await tuneShutter(tr, hv, fps, m.sh); } finally { try { hv.pause(); hv.srcObject = null; hv.remove(); } catch (e) {} }
+        quit();
+      }
       if (how === 'auto' && got.width && L(got) < m.w * 0.85) safe(() => { const x = mem(); delete x[key]; localStorage.setItem(KEY, JSON.stringify(x)); }); // not really given: test again next time
-      else if (how === 'auto') remember(key, { w: m.w, h: m.h, f: m.f });
-      const info = { device: dev, purpose, width: got.width, height: got.height, fps, mode: how, res: resName(got),
-        label: `${dev.kind} · ${resName(got)} ${got.width}×${got.height} · ${fps} fps · ${how === 'manual' ? 'Manual' : 'Auto best'}` };
+      else if (how === 'auto') remember(key, { w: m.w, h: m.h, f: m.f, sh: shut ? { t: shut.t, iso: shut.iso } : null });
+      const info = { device: dev, purpose, width: got.width, height: got.height, fps, mode: how, res: resName(got), shutter: shut, maxFps: Math.round(maxF),
+        label: `${dev.kind} · ${resName(got)} ${got.width}×${got.height} · ${fps} fps${shut ? ' · shutter ' + shut.text : ''} · ${how === 'manual' ? 'Manual' : 'Auto best'}` };
       return { stream: st, info };
     };
     if (o.manual) return finish({ w: o.manual.w, h: o.manual.h, f: o.manual.f }, 'manual');
@@ -133,6 +174,26 @@
     const m0 = !o.retest && mem()[key];
     if (m0 && Date.now() - m0.at < 30 * 864e5) {
       try { await setMode(tr, m0.w, m0.h, m0.f, rn); const s = tr.getSettings ? tr.getSettings() : {}; if (!s.width || L(s) >= m0.w * 0.9) return finish(m0, 'auto'); } catch (e) {}
+    }
+
+    // frame rate first: the highest frame rate the camera really delivers, at Full HD if possible, else 720p
+    if (fpsFirst) {
+      const F = [240, 120, 90, 60, 50, 30].filter(f => f <= maxF + 1); if (!F.length) F.push(Math.max(15, Math.round(maxF)));
+      const R = [[1920, 1080], [1280, 720]].filter(([w, h]) => w <= maxL + 8 && h <= maxS + 8); if (!R.length) R.push(ladder[ladder.length - 1]);
+      const v = hiddenVideo(st); try { await v.play(); } catch (e) {}
+      let pick = null, dark = null, k = 0; const n = F.length * R.length;
+      try {
+        for (const f of F) { for (const [W, H] of R) { quit(); k++;
+          say(`Finding the fastest camera mode for this ${dev.kind}… ${f} fps (${k}/${n})`);
+          try { await setMode(tr, W, H, f, rn); } catch (e) { continue; }
+          const a = await quick(v, tr); quit(); if (o.debug) o.debug(W, f, a);
+          const hz = await screenHz(), seen = Math.min(f, hz);
+          if (L(a) < W * 0.9 || (a.set || f) < f * 0.83 || a.fps < seen * 0.83) continue; // this size cannot keep this frame rate
+          if (a.luma < 28) { if (!dark) dark = { w: W, h: H, f }; continue; } // far too dark at this frame rate: try a slower one
+          pick = { w: W, h: H, f }; break; }
+          if (pick) break; }
+      } finally { try { v.pause(); v.srcObject = null; v.remove(); } catch (e) {} }
+      return finish(pick || dark || { w: R[0][0], h: R[0][1], f: Math.min(60, F[F.length - 1]) }, 'auto');
     }
 
     // test the modes, biggest first
@@ -165,5 +226,5 @@
   }
   const forget = () => safe(() => localStorage.removeItem(KEY));
   const cancel = () => { if (busy) busy.dead = true; };
-  G.BMCam = { open, cancel, device, bitrate, sharpen, forget, resName };
+  G.BMCam = { open, cancel, device, bitrate, sharpen, forget, resName, tuneShutter, luma };
 })(window);
