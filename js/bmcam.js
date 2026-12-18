@@ -143,7 +143,14 @@
   async function openOne(o, job) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser does not expose the camera here.');
     const facing = o.facing || 'environment', purpose = CAP[o.purpose] ? o.purpose : 'track', say = o.onStatus || (() => {}), dev = device();
-    let st = await first(facing), tr = st.getVideoTracks()[0];
+    // Manual: open the camera straight away with the chosen size and speed (on iPhone / iPad the speed is fixed when the
+    // camera opens – changing it afterwards can leave it at 30 fps)
+    let st = null;
+    if (o.manual) { const M = o.manual; for (const fr of [{ ideal: M.f, min: Math.floor(M.f * 0.9) }, { ideal: M.f }]) {
+      try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: M.w }, height: { ideal: M.h }, frameRate: fr } }); break; }
+      catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; } } }
+    if (!st) st = await first(facing);
+    let tr = st.getVideoTracks()[0];
     const quit = () => { if (job.dead) { st.getTracks().forEach(t => t.stop()); throw gone(); } };
     await sharpen(tr);
     const c = (tr.getCapabilities && safe(() => tr.getCapabilities())) || {};
@@ -157,7 +164,10 @@
     const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, fpsFirst ? 'fps-first' : target].join('|');
     let shut = null;
     const finish = async (m, how) => {
-      quit(); try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {}
+      quit();
+      // already in this mode (size and speed)? then leave it alone: asking again can drop some cameras back to 30 fps
+      const s0 = tr.getSettings ? tr.getSettings() : {}, same = s0.width && L(s0) >= m.w * 0.9 && L(s0) <= m.w * 1.1 && (s0.frameRate || 0) >= m.f * 0.9;
+      if (!same) { try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {} }
       await sharpen(tr);
       const s = tr.getSettings ? tr.getSettings() : {}, got = { width: s.width || m.w, height: s.height || m.h }, fps = Math.round(s.frameRate || m.f || 30);
       if (o.shutter !== false && (fpsFirst || o.shutter)) {
@@ -178,11 +188,12 @@
       const m = { w: o.manual.w, h: o.manual.h, f: o.manual.f };
       // the camera stays slower than chosen although it offers that speed: open it again asking for the speed outright
       const ensure = async () => {
-        try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {}
-        const s1 = tr.getSettings ? tr.getSettings() : {};
+        let s1 = tr.getSettings ? tr.getSettings() : {};
+        if ((s1.frameRate || 0) < m.f * 0.9) { try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {} s1 = tr.getSettings ? tr.getSettings() : {}; }
         if ((s1.frameRate || 0) >= m.f * 0.9 || maxF < m.f * 0.9) return;
-        try { quit(); const st2 = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: m.w }, height: { ideal: m.h }, frameRate: { ideal: m.f, min: Math.floor(m.f * 0.9) } } });
-          st.getTracks().forEach(t => t.stop()); st = st2; tr = st.getVideoTracks()[0]; await sharpen(tr); } catch (e) { if (e && e.superseded) throw e; } };
+        try { quit(); st.getTracks().forEach(t => t.stop()); await sleep(150); // free the camera first: a second request on a running camera keeps its old speed
+          const st2 = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: m.w }, height: { ideal: m.h }, frameRate: { ideal: m.f, min: Math.floor(m.f * 0.9) } } });
+          st = st2; tr = st.getVideoTracks()[0]; await sharpen(tr); } catch (e) { if (e && e.superseded) throw e; if (tr.readyState === 'ended') { st = await first(facing); tr = st.getVideoTracks()[0]; } } };
       await ensure();
       const r = await finish(m, 'manual');
       // iPhone / iPad: switching the speed down and up again can leave Safari at 30 fps, so the sharpness check is skipped there
