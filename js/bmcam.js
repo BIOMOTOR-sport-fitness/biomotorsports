@@ -36,7 +36,7 @@
     const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 0;
     // Apple phones, tablets and Macs handle big frames well; elsewhere go by processor cores and memory
     const tier = iPad || iPhone || mac ? 'high' : (cores >= 8 && (mem === 0 || mem >= 6)) ? 'high' : (cores >= 6 && (mem === 0 || mem >= 4)) ? 'mid' : 'low';
-    return { kind, shell, cores, mem, tier, ios: iPad || iPhone, android, mobile: iPad || iPhone || android };
+    return { kind, shell, cores, mem, tier, apple: iPad || iPhone || mac, ios: iPad || iPhone, android, mobile: iPad || iPhone || android };
   }
   const resName = s => { const k = S(s); return k >= 2100 ? '4K' : k >= 1400 ? '1440p' : k >= 1060 ? 'Full HD' : k >= 700 ? 'HD' : k + 'p'; };
 
@@ -109,7 +109,9 @@
     const quit = () => { if (job.dead) { st.getTracks().forEach(t => t.stop()); throw gone(); } };
     await sharpen(tr);
     const c = (tr.getCapabilities && safe(() => tr.getCapabilities())) || {};
-    const cap = CAP[purpose][dev.tier], maxL = c.width && c.height ? Math.max(c.width.max, c.height.max) : cap, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : 2160;
+    // 4K only on Apple devices: on Android and PCs a 4K frame costs about three times the work of Full HD on every frame
+    // (the page then scrolls slowly) and adds little to the measuring
+    const cap = dev.apple ? CAP[purpose][dev.tier] : Math.min(1920, CAP[purpose][dev.tier]), maxL = c.width && c.height ? Math.max(c.width.max, c.height.max) : cap, maxS = c.width && c.height ? Math.min(c.width.max, c.height.max) : 2160;
     const maxF = (c.frameRate && c.frameRate.max) || 60, rn = !!(c.resizeMode && c.resizeMode.includes && c.resizeMode.includes('none'));
     const target = Math.min(o.fps || 60, maxF >= 59 ? 60 : Math.max(24, Math.round(maxF))), need = o.minFps || Math.round(target * 0.83);
     const ladder = LADDER.filter(([w, h]) => w <= cap && w <= maxL + 8 && h <= maxS + 8);

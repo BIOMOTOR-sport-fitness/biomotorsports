@@ -2995,6 +2995,7 @@ document.body.appendChild(video);
 const VCSS = video.style.cssText; // the hidden 2 px video keeps decoding while a file or the canvas is shown
 const view = $('#view'), vctx = view.getContext('2d');
 const proc = document.createElement('canvas'), pctx = proc.getContext('2d', { willReadFrequently: true });
+const PMID = document.createElement('canvas'), pmctx = PMID.getContext('2d');
 const T = { mode: null, gen: 0, vw: 0, vh: 0, crop: { x: 0, y: 0, w: 0, h: 0 }, ps: 1, vs: 1, PW: 0, PH: 0, gray: null, prevGray: null, motion: null, motionFrac: 0, lastT: -1,
   phase: 'idle', cands: [], sel: null, baseR: 0, manual: null, tracker: null, mpp: 0, x0: 0, y0: 0, pos: null, lost: 0,
   buf: { t: [], y: [], x: [] }, liveV: 0, set: null, det: null, trail: [], fpsT: [], frameN: 0, lastRep: null, nativeZoom: false, file: null,
@@ -3040,7 +3041,10 @@ function colourMap(d, n, pc, out) { for (let i = 0, j = 0; i < n; i++, j += 4) {
 function toGray(d, n, out) { for (let i = 0, j = 0; i < n; i++, j += 4) out[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; return out; }
 function grabFrame() {
   if (!video.videoWidth || !T.PW) return;
-  drawSrc(pctx, T.PW, T.PH);
+  // shrink the frame on the graphics chip first, then read only the small copy: reading a full 1080p / 4K frame into
+  // memory on every frame blocked the page (slow scrolling on phones)
+  if (PMID.width !== T.PW || PMID.height !== T.PH) { PMID.width = T.PW; PMID.height = T.PH; }
+  drawSrc(pmctx, T.PW, T.PH); pctx.drawImage(PMID, 0, 0);
   const n = T.PW * T.PH;
   if (T.gray && T.gray.length === n) { if (!T.prevGray || T.prevGray.length !== n) T.prevGray = new Float32Array(n); T.prevGray.set(T.gray); }
   if (!T.gray || T.gray.length !== n) T.gray = new Float32Array(n);
@@ -3143,6 +3147,8 @@ function startLoop() {
 }
 function onFrame(now, meta) {
   if (!T.mode || !video.videoWidth || T.busy) return;
+  // between sets a fast camera is read at about 30 frames a second: the page stays light and scrolls smoothly; during a set every frame counts
+  if (T.mode === 'camera' && !T.set && (T.camFps || 30) > 40 && ((T.idleN = (T.idleN || 0) + 1) & 1)) return;
   let t;
   if (T.mode === 'file') t = meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime;
   else if (meta) t = (meta.captureTime || now) / 1000;
