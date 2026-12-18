@@ -287,6 +287,7 @@ body.cam-mode header .acts,body.cam-mode header .hint,body.cam-mode #pinfo,body.
   <p class="note" data-owner>Pipeline: MediaPipe 3D pose → height scaling → fixed segment lengths → depth and global position by pinhole reprojection → floor and gravity from foot contacts → foot-slide removal → activity-specific Butterworth filter (published single-camera video method, Table S1) → LaiUhlrich2022-style segment model → GRF from centre-of-mass acceleration → joint moments by inverse dynamics → muscle–tendon force estimates. Limits: about ±5–10° angle error, depth noise, segment rotational inertia ignored, and GRF is less reliable during jumps and flight. Confirm clinical decisions with a lab-validated system.</p>
 </div></section>
 
+<script src="../js/bmcam.js"></script>
 <script src="engine.js"></script>
 <script src="three.min.js" onerror="this.remove();var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';s.onload=function(){window.__t3&&window.__t3()};document.head.appendChild(s)"></script>
 <script>
@@ -980,7 +981,7 @@ async function startCapture(o){
         fg.fillStyle='#d9c3a5';fg.beginPath();fg.arc(...P[0],12,0,7);fg.fill();fg.fillStyle='rgba(255,255,255,.8)';fg.font='600 12px Inter';fg.fillText('TEST CAMERA · '+new Date(now).toLocaleTimeString('en-IN'),8,H-10)}},33);
     return{stop:()=>clearInterval(iv),flip:async()=>{},stream:()=>cs}}
   let stream=null,run=true,facing=o.facing||'environment',wl=null;
-  const open=async()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:false});o.video.srcObject=stream;await o.video.play()};
+  const open=async()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=window.BMCam?(await BMCam.open({facing,purpose:'pose'})).stream:await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:false});o.video.srcObject=stream;await o.video.play()};
   await open();landmarker=null;const lm=await getLandmarker();landmarker=null; // private live instance
   try{wl=await navigator.wakeLock.request('screen')}catch(e){}
   const v=o.video,step=()=>{if(!run)return;if(v.readyState>=2){const r=lm.detectForVideo(v,performance.now()),w=r.worldLandmarks?.[0],n=r.landmarks?.[0];

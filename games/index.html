@@ -91,6 +91,7 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
 <div id="set" role="dialog" aria-modal="true"><div class="card"><h3 id="setT">Game settings</h3><p class="sm mut" style="margin:0">Auto keeps the normal game time and lets the speed follow the player: faster after hits, slower after misses.</p><div class="lbl">⏱ Game time</div><div class="row" id="setD"></div><div class="lbl">⚡ Speed</div><div class="row" id="setS"></div><div class="row" style="margin-top:16px"><button class="btn pri" id="setOk">Save</button><button class="btn" id="setNo">Cancel</button></div></div></div>
 <video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 
+<script src="../js/bmcam.js"></script>
 <script type="module">
 const $=i=>document.getElementById(i);
 /* lvl: b beginner, i intermediate, a advanced · sp: small / wide space */
@@ -158,13 +159,13 @@ async function engineLoad(){
 
 /* ---------- camera + drawing helpers ---------- */
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
-let stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
+let CAMINFO=null,stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
 let FACING='user';const MIR=()=>FACING==='user';
 const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
 const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
- stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
+ if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
  cv.width=(vid.videoWidth||1280)&~1;cv.height=(vid.videoHeight||720)&~1;const ds=Math.min(1,(MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());

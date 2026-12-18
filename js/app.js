@@ -1507,13 +1507,13 @@ function spPlayTap(){const v=document.getElementById('spVid'),b=document.getElem
    Asks for 1080p at 60 fps (falls back step by step on phones that cannot), then turns on continuous
    auto-focus, exposure and white balance where the camera allows it. Without width/height many phones open
    the camera at 640×480, which looks blurred. */
-async function camHD(o={}){const fac={ideal:o.facing||'environment'},W=o.w||1920,H=o.h||1080;
+async function camHD(o={}){if(window.BMCam){const r=await BMCam.open({facing:o.facing||'environment',purpose:o.purpose||'record',onStatus:o.onStatus});window.CAM_INFO=r.info;return r.stream}window.CAM_INFO=null;const fac={ideal:o.facing||'environment'},W=o.w||1920,H=o.h||1080;
  const tries=[{facingMode:fac,width:{ideal:W},height:{ideal:H},frameRate:{ideal:60}},{facingMode:fac,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},{facingMode:fac,frameRate:{ideal:30}},{facingMode:fac}];
  let last;for(const v of tries){try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:v});await camSharpen(st.getVideoTracks()[0]);return st}catch(e){last=e;if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e}}throw last}
 async function camSharpen(tr){try{const c=tr&&tr.getCapabilities?tr.getCapabilities():{},a={};['focusMode','exposureMode','whiteBalanceMode'].forEach(k=>{if(c[k]&&c[k].includes('continuous'))a[k]='continuous'});
  if(Object.keys(a).length)await tr.applyConstraints({advanced:[a]})}catch(e){}}
 /* recording bitrate from the real picture size: about 0.12 bit per pixel per frame, 6–16 Mbps */
-function camBitrate(st){try{const g=st.getVideoTracks()[0].getSettings();return Math.round(Math.min(16e6,Math.max(6e6,(g.width||1280)*(g.height||720)*(g.frameRate||30)*.12)))}catch(e){return 8e6}}
+function camBitrate(st){if(window.BMCam)return BMCam.bitrate(st);try{const g=st.getVideoTracks()[0].getSettings();return Math.round(Math.min(16e6,Math.max(6e6,(g.width||1280)*(g.height||720)*(g.frameRate||30)*.12)))}catch(e){return 8e6}}
 /* ===== live sprint camera ===== */
 let LR={stream:null,rec:null,chunks:[],t0:0,ta:null,tb:null,stage:'idle',raf:0,stopT:0};
 function lrEl(){let o=document.getElementById('lrOv');if(!o){o=document.createElement('div');o.id='lrOv';document.body.appendChild(o)}return o}
@@ -1523,9 +1523,9 @@ async function liveRec(){const a=byId('athletes',sl.ath);if(!a){toast('Pick the 
  <div class="lrbox lrclock"><span id="lrClock">0.00</span><small> s</small></div><div class="lrstat" id="lrStat"></div>
  <div class="lrbot"><button class="lrbtn" id="lrBtn" onclick="lrTap()" disabled>Opening camera…</button><p>Your taps run the clock on screen and point to the right frames. The saved time comes from the frames you confirm next.</p></div>`;
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw new Error('unsupported');
-  LR.stream=await camHD();if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}
+  LR.stream=await camHD({purpose:'record',onStatus:t=>{const b=document.getElementById('lrBtn');if(b)b.textContent=t}});if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}
   const v=document.getElementById('lrV');v.srcObject=LR.stream;LR.stage='ready';const b=document.getElementById('lrBtn');b.disabled=false;b.textContent='Start recording';
-  const fr=LR.stream.getVideoTracks()[0].getSettings().frameRate;if(fr)document.getElementById('lrStat').textContent=`Camera ${Math.round(fr)} fps`}
+  const fr=LR.stream.getVideoTracks()[0].getSettings().frameRate;if(window.CAM_INFO)document.getElementById('lrStat').textContent=CAM_INFO.label;else if(fr)document.getElementById('lrStat').textContent=`Camera ${Math.round(fr)} fps`}
  catch(e){LR.stage='idle';document.querySelector('#lrOv .lrbot').innerHTML=`<div class="lrbox" style="margin-bottom:12px"><b>Record with the phone camera</b><br>Tap the button below → record the sprint → tap <b>Use video</b>. The clip comes straight back here, plays in slow motion, and you tap <b>first movement</b> and <b>finish</b> exactly like live recording.<div style="opacity:.7;font-size:13px;margin-top:6px">The live preview inside the camera screen only works when the app runs on its own web address (not inside the Claude app).</div></div>
   <label class="lrbtn" style="display:block;text-align:center;cursor:pointer">● Open phone camera<input type="file" accept="video/*" capture="environment" style="display:none" onchange="lrClose();spLoadVid(this,true)"></label>`}}
 function lrTap(){const b=document.getElementById('lrBtn');const now=()=>(performance.now()-LR.t0)/1000;
@@ -1997,7 +1997,7 @@ async function vjClipShow(id){try{const b=await clipGet(id);if(!b){toast('Clip n
 async function vjRecord(){if(!byId('athletes',vj.ath)){toast('Pick the athlete first');return}const a=byId('athletes',vj.ath);const o=lrEl();o.className='lrov';
  o.innerHTML=`<video id="lrV" autoplay playsinline muted></video><div class="lrtop"><div class="lrbox"><b>${esc(a.name)}</b><div style="opacity:.8">${vj.kind==='cmj'?'Hands on hips (CMJ)':'Arm swing'}</div></div><button class="lrcancel" onclick="lrClose()">Cancel</button></div><div class="lrstat" id="lrStat"></div>
  <div class="lrbot"><button class="lrbtn" id="lrBtn" disabled>Opening camera…</button><p>Side-on, whole body and a little floor in frame. Start recording, jump, land, then stop.</p></div>`;
- try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw 0;LR.stream=await camHD();if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}document.getElementById('lrV').srcObject=LR.stream;
+ try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw 0;LR.stream=await camHD({purpose:'record',onStatus:t=>{const b=document.getElementById('lrBtn');if(b)b.textContent=t}});if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}document.getElementById('lrV').srcObject=LR.stream;if(window.CAM_INFO){const s=document.getElementById('lrStat');if(s)s.textContent=CAM_INFO.label}
   const b=document.getElementById('lrBtn');b.disabled=false;b.textContent='Start recording';b.onclick=()=>{if(!LR.rec||LR.rec.state==='inactive'){LR.chunks=[];const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';LR.rec=new MediaRecorder(LR.stream,mt?{mimeType:mt,videoBitsPerSecond:camBitrate(LR.stream)}:{});LR.rec.ondataavailable=e=>{if(e.data.size)LR.chunks.push(e.data)};
    LR.rec.onstop=()=>{const type=LR.rec.mimeType||'video/webm';const blob=new Blob(LR.chunks,{type});LR.rec=null;lrClose(true);if(blob.size)vjLoad(new File([blob],'jump'+(type.includes('mp4')?'.mp4':'.webm'),{type}));else toast('Nothing recorded')};LR.rec.start(250);b.textContent='■ Stop recording';b.classList.add('rec');document.getElementById('lrStat').innerHTML='<span class="lrdot"></span> Recording'}else{b.disabled=true;b.textContent='Saving…';LR.rec.stop()}}}
  catch(e){document.querySelector('#lrOv .lrbot').innerHTML=`<div class="lrbox" style="margin-bottom:12px"><b>Record with the phone camera</b><br>Tap below → record the jump → tap <b>Use video</b>. It comes straight back here and the app finds takeoff and landing for you.<div style="opacity:.7;font-size:13px;margin-top:6px">The live preview only works when the app runs on its own web address (not inside the Claude app).</div></div><label class="lrbtn" style="display:block;text-align:center;cursor:pointer">● Open phone camera<input type="file" accept="video/*" capture="environment" style="display:none" onchange="lrClose();vjLoad(this.files[0])"></label>`}}
@@ -2080,7 +2080,7 @@ async function mlOpen(mode){const aid=mode==='cmj'?vj.ath:sl.ath;if(!byId('athle
  <div class="mltog">${[['showAng','Angles'],['showLab','Joint labels'],['showTrail','Hip trail']].map(([k,l])=>`<label><input type="checkbox" ${ML[k]?'checked':''} onchange="ML.${k}=this.checked"> ${l}</label>`).join('')}<label>Tracking <select onchange="ML.cx=+this.value;mlStatus('Loading the '+['lite','full','heavy'][ML.cx]+' model…')"><option value="0" ${ML.cx===0?'selected':''}>Fast</option><option value="1" ${ML.cx===1?'selected':''}>Balanced</option><option value="2" ${ML.cx===2?'selected':''}>Accurate</option></select></label></div></aside>`;
  mlCtl();mlRepList();
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser cannot open the camera here. Open the platform on its own web address (https) or use Record / video file.');
-  ML.stream=await camHD();if(!document.getElementById('mlV')){ML.stream.getTracks().forEach(t=>t.stop());ML.stream=null;return}
+  ML.stream=await camHD({purpose:'pose',onStatus:t=>mlStatus(t)});if(!document.getElementById('mlV')){ML.stream.getTracks().forEach(t=>t.stop());ML.stream=null;return}
   const v=document.getElementById('mlV');v.srcObject=ML.stream;await new Promise(r=>{if(v.readyState>=2)r();else v.onloadeddata=r});
   try{const mt=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));if(window.MediaRecorder){ML.chunks=[];ML.rec=new MediaRecorder(ML.stream,mt?{mimeType:mt,videoBitsPerSecond:camBitrate(ML.stream)}:{});ML.rec.ondataavailable=e=>{if(e.data.size)ML.chunks.push(e.data)};ML.rec.start(500)}}catch(e){ML.rec=null}
   mlStatus('Loading Google MediaPipe body tracking…');await poseLive(ML.cx);{const f=document.getElementById('mlFps');if(f)f.textContent=`${BT.info.engine.replace('MediaPipe ','MediaPipe · ')} · ${BT.info.delegate} · ${BT.info.model}`}ML.run=true;ML.t0=performance.now();mlStatus(mode==='cmj'?'Stand still, whole body in view…':'Ready — athlete in view');mlLoop()}
@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v226-2026-12-18';
+const BM_APP_VER='biomotor-v227-2026-12-18';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
