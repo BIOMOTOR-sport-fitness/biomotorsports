@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v234-2026-12-18';
+const BM_APP_VER='biomotor-v235-2026-12-18';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -10128,11 +10128,13 @@ const XP_GEN_TPL = [{ n: 'Baseline vitals & fitness (standard)', std: 1, f: ['Re
 const XP_KEYS = [['hrrest', /resting (hr|heart)/i], ['hrmax', /(max(imum)?|peak) ?(hr|heart)|hr ?(max|peak)/i], ['sbp', /systolic|\bsbp\b/i], ['dbp', /diastolic|\bdbp\b/i], ['ht', /^height/i], ['wt', /body ?weight/i], ['vo2', /vo2/i], ['six', /6-?min walk/i]];
 function xpDb() { db.xp = db.xp || {}; const X = db.xp; X.folders = X.folders || {}; X.hidden = X.hidden || []; X.cases = X.cases || []; X.logs = X.logs || []; return X; }
 const xpClone = o =>JSON.parse(JSON.stringify(o == null ? null : o));
-function xpF(id) { const X = xpDb(); const f = X.folders[id] || XPLIB[id]; return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
+function xpF(id) { const X = xpDb(); let f = X.folders[id] || XPLIB[id]; if (X.folders[id] && XPLIB[id]) { const L = XPLIB[id], add = ['battery', 'sci', 'research'].filter(k => L[k] && !X.folders[id][k]); if (add.length) { f = Object.assign({}, f); add.forEach(k => { f[k] = L[k]; }); } } return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
 function xpIds() { const X = xpDb(); return [...Object.keys(XPLIB).filter(k => !X.hidden.includes(k)), ...Object.keys(X.folders).filter(k => !XPLIB[k])]; }
 function xpDaily(f) { return [...(f.daily || []), ...XP_GEN_DAILY.filter(g => !(f.daily || []).some(d =>d.k === g.k))]; }
 const xpRefs = f => [...(f.refs || []), ...XP_REF_BASE];
-const xpTpls = f => [...(f.templates || []), ...XP_GEN_TPL];
+const xpBatN = b => `${b.code} – ${b.name}`;
+const xpBatTpls = f => (f.battery || []).filter(b => b && b.code && (b.f || []).length).map(b => ({ n: xpBatN(b), f: b.f, bat: 1 }));
+const xpTpls = f => { const T = f.templates || []; return [...T, ...xpBatTpls(f).filter(b => !T.some(t => t.n === b.n)), ...XP_GEN_TPL]; };
 const xpCase = id =>xpCaseInit(xpDb().cases.find(c =>c.id === id));
 const xpAth = c =>c && c.aid ? byId('athletes', c.aid) : null;
 const xpCaseName = c =>c ? ((xpAth(c) || {}).name || c.name || 'Patient') : '';
@@ -10309,7 +10311,7 @@ function xpSecProgram(T, f, part) { const tg = xpTg(T), c = T.c && xpCase(T.c), 
   return part === 'rx' ? rx : part === 'per' ? per : part === 'wo' ? wo : jump + rx + per + wo; }
 function xpSecTesting(f) { const tg = xpTg({ f: f.id });
   return xpCard('① Testing protocols', xpShView(tg, 'tests', f.tests)) +
-    xpCard('② Test templates (forms)', '<p class="muted" style="font-size:12.5px">Each template is the form you fill for a patient in the patient’s <b>Tests</b>tab. Fields like resting HR, max HR, weight and height feed the prescription zones automatically.</p>' + xpTpls(f).map((tp, i) => `<div class="card" style="margin-top:10px"><div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b> ${esc(tp.n)}${tp.std ? ' <span class="pill">all folders</span>' : ''}</b>${xpBtn('Blank form PDF', `xpPdfTpl('${f.id}',${i})`)}</div>${xpUl(tp.f)}</div>`).join(''), xpBtn('✎ Edit templates', `xpEdTpl('${f.id}')`) + xpBtn('All forms PDF', `xpPdfTpl('${f.id}',-1)`)); }
+    xpCard('② Test templates (forms)', '<p class="muted" style="font-size:12.5px">Each template is the form you fill for a patient in the patient’s <b>Tests</b>tab. Fields like resting HR, max HR, weight and height feed the prescription zones automatically.</p>' + xpTpls(f).map((tp, i) => tp.bat ? '' : `<div class="card" style="margin-top:10px"><div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b> ${esc(tp.n)}${tp.std ? ' <span class="pill">all folders</span>' : ''}</b>${xpBtn('Blank form PDF', `xpPdfTpl('${f.id}',${i})`)}</div>${xpUl(tp.f)}</div>`).join(''), xpBtn('✎ Edit templates', `xpEdTpl('${f.id}')`) + xpBtn('All forms PDF', `xpPdfTpl('${f.id}',-1)`)); }
 
 function xpPatientsTable(L, showFolder) { const X = xpDb();
   return L.length ? `<div class="tbl" style="overflow:auto"><table><tr><th>Patient</th>${showFolder ? '<th>Folder</th>' : ''}<th>Week · phase</th><th>Last check</th><th>Tests</th><th></th></tr>${L.map(c => { const lg = X.logs.filter(l =>l.cid === c.id).sort((a, b) =>String(b.date).localeCompare(a.date))[0], cp = xpCurPh(c), f = xpF(c.fid) || { name: '?' };
@@ -10324,6 +10326,7 @@ function xpHome() { const X = xpDb(), q = XP.q.toLowerCase(), pq = XP.pq.toLower
    ${xpCard(` All patients (${X.cases.length})`, `<input placeholder="Search patient, diagnosis, folder…" value="${esc(XP.pq)}" id="xpPQ" oninput="XP.pq=this.value;clearTimeout(XP.qt);XP.qt=setTimeout(()=>{render();const e=document.getElementById('xpPQ');e&&(e.focus(),e.setSelectionRange(99,99))},300)" style="max-width:360px;margin:8px 0">` + xpPatientsTable(P, 1), xpBtn('+ Add patient', 'xpAddCase()', 'pri sm'))}`; }
 function xpFolderView(f) { const X = xpDb(), t = XP.tab, T = { f: f.id }; let body = '';
   if (t === 'over') body = xpCard('Overview', `<p style="line-height:1.6;white-space:pre-line">${esc(f.overview || '')}</p>`, xpBtn('✎ Edit', `xpEdFolderInfo('${f.id}')`)) + (f.sci && f.sci.length ? `<div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')};background:linear-gradient(0deg,rgba(124,58,237,.06),rgba(124,58,237,.06)),var(--card)"><h3 style="margin-top:0">🔬 Scientific information</h3>${xpUl(f.sci)}<div class="muted" style="font-size:12px;margin-top:6px">Full references in the References tab.</div></div>` : '') + (f.research && f.research.length ? xpCard('Research evidence', xpTbl(['Study', 'Design', 'Finding', 'Practical use'], f.research)) : '') + xpCard('Screening & medical clearance', xpUl(f.screening), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'screening','Screening & medical clearance','Item')`));
+  else if (t === 'bat' && f.battery && typeof xpBatView === 'function') body = xpBatView(f);
   else if (t === 'test') body = xpSecTesting(f);
   else if (t === 'norm' && f.norms) body = xpSecNorms(f);
   else if (t === 'prog') body = xpSecProgDesign(T, f);
@@ -10331,7 +10334,7 @@ function xpFolderView(f) { const X = xpDb(), t = XP.tab, T = { f: f.id }; let bo
   else if (t === 'safe') body = xpCard('Guidelines & safety', xpUl(f.safety), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'safety','Guidelines & safety','Guideline')`));
   else if (t === 'refs') body = xpCard('References', xpUl(f.refs) + (XP_REF_BASE.length ? '<div class="muted" style="font-size:12px;margin-top:8px">Always included:</div>' + xpUl(XP_REF_BASE) : ''), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'refs','References','Reference')`));
   else if (t === 'pts') body = xpCard(`Patients – ${esc(f.name)}`, xpPatientsTable(X.cases.filter(c =>c.fid === f.id).map(c =>xpCaseInit(c)), 0), xpBtn('+ Add patient', `xpAddCase('${f.id}')`, 'pri sm'));
-  const tabs = `<div class="tabs" style="flex-wrap:wrap">${(f.norms ? XP_TABS.flatMap(x => x[0] === 'test' ? [x, ['norm', 'Normative data & calculator']] : [x]) : XP_TABS).map(([k, l]) => `<button class="tab ${t === k ? 'on' : ''}" onclick="XP.tab='${k}';render()">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs" style="flex-wrap:wrap">${XP_TABS.flatMap(x => x[0] === 'over' && f.battery ? [x, ['bat', 'Assessment battery']] : x[0] === 'test' && f.norms ? [x, ['norm', 'Normative data & calculator']] : [x]).map(([k, l]) => `<button class="tab ${t === k ? 'on' : ''}" onclick="XP.tab='${k}';render()">${l}</button>`).join('')}</div>`;
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn" onclick="XP.fid='';XP.cid='';render()">‹ All folders</button><span class="sp"></span>
     <button class="btn" onclick="xpPdfFolder('${f.id}')">Protocol PDF</button><button class="btn" onclick="xpPdfTpl('${f.id}',-1)">Templates PDF</button><button class="btn" onclick="xpEdFolderInfo('${f.id}')">Folder settings</button></div>
     <div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')}"><div style="font-size:13px" class="muted">EX.PX Clinical folder · changes here are the default for new patients</div><h2 style="margin:2px 0">${esc(f.name)}</h2></div>${tabs}${body}`; }
@@ -10368,7 +10371,7 @@ function xpSecTests(c) { const f = xpF(c.fid), by = {}; c.tests.forEach(t => (by
   const P = xpPhases({ c: c.id }), due = P.map(p =>xpWk(p.w)[1]).filter(b =>b < 1e9).map(b =>xpAddDays(xpWkDate(c, b), 6)).find(d =>d >= today());
   const groups = Object.entries(by).map(([n, L]) => { L.sort((a, b) =>String(a.date).localeCompare(b.date)); const S = L.slice(-6), fields = [...new Set(S.flatMap(t =>Object.keys(t.vals)))];
     return `<div class="card" style="margin-top:10px"><b> ${esc(n)}</b><div class="tbl" style="overflow:auto"><table><tr><th>Field</th>${S.map(t => `<th style="white-space:nowrap">${fmtDate(t.date)}<div class="row" style="gap:2px;margin-top:3px"><button class="btn sm ghost" onclick="xpTestForm('${c.id}','${t.id}')">✎</button><button class="btn sm ghost danger" onclick="xpTestDel('${c.id}','${t.id}')">✕</button></div></th>`).join('')}</tr>${fields.map(fl => `<tr><td><b>${esc(fl)}</b></td>${S.map(t => `<td style="white-space:pre-line">${esc(t.vals[fl] || '')}</td>`).join('')}</tr>`).join('')}${S.some(t =>t.notes) ? `<tr><td><b>Notes</b></td>${S.map(t => `<td>${esc(t.notes || '')}</td>`).join('')}</tr>` : ''}</table></div></div>`; }).join('');
-  return xpCard('Tests & assessments', `<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><select id="xpTT" style="width:auto;max-width:100%">${xpTpls(f).map(t => `<option>${esc(t.n)}</option>`).join('')}<option value="__custom">Custom test (my own fields)</option></select>${xpBtn('+ New test', `xpTestForm('${c.id}','',document.getElementById('xpTT').value)`, 'pri')}</div>
+  return (f.battery && typeof xpBatProgress === 'function' ? xpBatProgress(c, f) : '') + xpCard('Tests & assessments', `<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><select id="xpTT" style="width:auto;max-width:100%">${xpTpls(f).filter(t => !t.bat).map(t => `<option>${esc(t.n)}</option>`).join('')}${xpTpls(f).some(t => t.bat) ? `<optgroup label="Assessment battery">${xpTpls(f).filter(t => t.bat).map(t => `<option>${esc(t.n)}</option>`).join('')}</optgroup>` : ''}<option value="__custom">Custom test (my own fields)</option></select>${xpBtn('+ New test', `xpTestForm('${c.id}','',document.getElementById('xpTT').value)`, 'pri')}</div>
     ${due ? `<p style="font-size:13px"> <b>Next re-test due:</b> ${fmtDate(due)} (end of phase) – compare with the baseline below.</p>` : ''}${groups || '<p class="muted">No tests recorded yet – start with the baseline.</p>'}`) +
     xpCard('Testing protocols (reference)', `<details><summary style="cursor:pointer">Show the ${esc(f.name)} protocols</summary>${xpShRO(f.tests)}</details>`); }
 function xpTestForm(cid, tid, tpl) { const c = xpCase(cid), f = xpF(c.fid); const t = tid ? c.tests.find(x =>x.id === tid) : { id: '', date: today(), tpl: tpl === '__custom' ? 'Custom test' : tpl, vals: {}, notes: '' };
@@ -10439,7 +10442,7 @@ function xpCaseView(c) { const f = xpF(c.fid); if (!f) return '<p>Folder missing
    <div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')}"><div class="muted" style="font-size:13px"> ${esc(f.name)} · patient${c.closed ? ' · closed' : ''}</div><h2 style="margin:2px 0">${esc(xpCaseName(c))}</h2><div class="muted" style="font-size:13px">Start ${fmtDate(c.start)} · week ${xpWeekOf(c)}${c.info.dx ? ' · ' + esc(c.info.dx) : ''}${c.info.meds ? ' · Meds: ' + esc(c.info.meds) : ''}</div><div class="muted" style="font-size:12px;margin-top:4px">Linked flow: Tests → Prescription zones → Periodisation → Workouts → Daily check → History & report</div></div>${tabs}${body}`; }
 P.expx = () => { xpDb(); if (!xpStaff()) return head('Clinical', 'EX.PX Clinical', '') + '<p class="muted">Available to coaches and staff.</p>';
   const c = XP.cid && xpCase(XP.cid), f = XP.fid && xpF(XP.fid); if (XP.cid && !c) XP.cid = '';
-  if (!XP_TABS.some(x =>x[0] === XP.tab) && !(XP.tab === 'norm' && f && f.norms)) XP.tab = 'over'; if (!XP_CTABS.some(x =>x[0] === XP.ctab)) XP.ctab = 'prog'; setTimeout(xpFitAll, 0);
+  if (!XP_TABS.some(x =>x[0] === XP.tab) && !(XP.tab === 'norm' && f && f.norms) && !(XP.tab === 'bat' && f && f.battery)) XP.tab = 'over'; if (!XP_CTABS.some(x =>x[0] === XP.ctab)) XP.ctab = 'prog'; setTimeout(xpFitAll, 0);
   const body = XP_SHCSS + (c ? xpCaseView(c) : f ? xpFolderView(f) : xpHome());
   return head('Clinical', 'EX.PX Clinical', 'Exercise prescription for clinical populations – one folder per condition. Tests, prescription, periodisation, workouts and daily checks are linked for every patient, and everything exports to PDF.', c || f ? '' : `<button class="btn" onclick="xpAddCase()">+ Add patient</button> <button class="btn pri" onclick="xpNewFolder()">+ New folder</button>`) + body; };
 /* ================= PDF ================= */
@@ -10474,6 +10477,7 @@ function xpPerPdf(T, c) { const P = xpPhases(T), B = [xpShPdf(T.c ? c.per : xpF(
 function xpFolderBlocks(f) { const T = { f: f.id }, B = [{ h: 'Overview' }, { p: f.overview || '—' }, { h: 'Screening & medical clearance' }, { ul: f.screening || [] }];
   if (f.sci && f.sci.length) B.push({ h: 'Scientific information' }, { ul: f.sci });
   if (f.research && f.research.length) B.push({ h: 'Research evidence' }, { table: { head: ['Study', 'Design', 'Finding', 'Practical use'], rows: f.research, w: [1.3, 1.1, 2.2, 1.6] } });
+  if (f.battery && f.battery.length && typeof xpBatPdf === 'function') B.push(...xpBatPdf(f));
   if (f.tests.rows.length) B.push({ h: 'Testing protocols' }, xpShPdf(f.tests));
   if (f.norms) B.push(...(f.id === 'resp' ? xprPdfBlocks() : f.id === 'autism' && typeof xpaPdfBlocks === 'function' ? xpaPdfBlocks() : xpnPdfBlocks()));
   B.push({ h: 'Exercise prescription (FITT-VP)' }, xpShPdf(f.fitt));
