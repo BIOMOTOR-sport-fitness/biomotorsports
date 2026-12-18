@@ -343,26 +343,45 @@ function showClip(blob,g){const box=$('vbtn'),v=$('clip');if(CLIPURL){URL.revoke
 const TOP=(()=>{try{return window.parent&&window.parent!==window&&window.parent.document?window.parent:window}catch(e){return window}})();
 const CAP=(()=>{try{const c=window.Capacitor||TOP.Capacitor;return c&&c.isNativePlatform&&c.isNativePlatform()?c:null}catch(e){return null}})();
 const vnote=t=>{const n=$('vnote');if(n)n.textContent=t};
-/* Android / iPhone app: write the video in pieces (a long video is too big for one go), then save or open the share sheet */
-async function capWrite(blob,name,dir){const F=CAP.Plugins.Filesystem,CH=4.5*1024*1024;let uri='';
+/* progress bar at the very top of the phone screen (on the BIOMOTOR page itself, so it is always in view) */
+function banner(t,p){try{const D=TOP.document||document;let b=D.getElementById('bmDlBar');
+ if(!b){b=D.createElement('div');b.id='bmDlBar';b.setAttribute('role','status');b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483000;background:#16181f;color:#fff;padding:10px 16px calc(10px + 0px);font:800 15px/1.3 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);padding-top:max(10px,env(safe-area-inset-top))';
+  b.innerHTML='<div class="t"></div><div style="height:6px;background:rgba(255,255,255,.2);border-radius:3px;margin-top:7px;overflow:hidden"><i style="display:block;height:100%;width:0;background:'+(ACC||'#f26a1b')+';transition:width .2s"></i></div>';D.body.appendChild(b)}
+ clearTimeout(b._h);b.style.display=t?'block':'none';if(!t)return;b.querySelector('.t').textContent=t;b.querySelector('i').style.width=Math.round(Math.max(0,Math.min(1,p==null?1:p))*100)+'%'}catch(e){}}
+const later=(f,ms)=>{try{const b=(TOP.document||document).getElementById('bmDlBar');if(b)b._h=setTimeout(f,ms)}catch(e){}};
+const limit=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' took too long')),ms))]);
+/* Android / iPhone app: write the video into the app's own folder in small pieces (no permission needed, nothing gets stuck),
+   then copy it to Documents › BIOMOTOR, or open the share menu */
+async function capWrite(blob,name,onp){const F=CAP.Plugins.Filesystem,CH=786432,path='BIOMOTOR/'+name;let uri='';
  const b64=part=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(part)});
- for(let i=0;i<blob.size;i+=CH){const data=await b64(blob.slice(i,i+CH));vnote(`Saving… ${Math.min(100,Math.round((i+CH)/blob.size*100))}%`);
-  if(!i){const r=await F.writeFile({path:'BIOMOTOR/'+name,data,directory:dir,recursive:true});uri=r.uri}else await F.appendFile({path:'BIOMOTOR/'+name,data,directory:dir})}
- return uri}
+ try{await limit(F.deleteFile({path,directory:'CACHE'}),3000,'Cleaning')}catch(e){}
+ for(let i=0;i<blob.size;i+=CH){const data=await b64(blob.slice(i,i+CH));
+  if(!i){const r=await limit(F.writeFile({path,data,directory:'CACHE',recursive:true}),20000,'Writing the video');uri=r.uri}
+  else await limit(F.appendFile({path,data,directory:'CACHE'}),20000,'Writing the video');
+  onp(Math.min(1,(i+CH)/blob.size))}
+ if(!uri)try{uri=(await F.getUri({path,directory:'CACHE'})).uri}catch(e){}
+ return{uri,path}}
 async function vidSave(blob,name,share){const file=(()=>{try{return new File([blob],name,{type:blob.type})}catch(e){return null}})();
+ const btn=$(share?'shr':'dl'),lbl=btn?btn.textContent:'';const busy=on=>{['dl','shr'].forEach(i=>{const x=$(i);if(x)x.disabled=on})};
  try{
-  if(CAP&&CAP.Plugins&&CAP.Plugins.Filesystem){
-   /* share: the app's own cache folder (quick, and every app can receive it); save: Documents › BIOMOTOR, else the app's storage */
-   if(share&&CAP.Plugins.Share){const uri=await capWrite(blob,name,'CACHE');vnote('Opening share…');await CAP.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});vnote('Ready to share again any time.');return}
-   for(const[dir,where]of[['DOCUMENTS','Documents › BIOMOTOR'],['EXTERNAL','Android › data › BIOMOTOR app › files › BIOMOTOR'],['CACHE','the app (use Share to send it)']]){
-    try{await capWrite(blob,name,dir);vnote('Saved in '+where+' › '+name);return}catch(e){}}
-   throw new Error('save failed')}
+  if(CAP&&CAP.Plugins&&CAP.Plugins.Filesystem){busy(true);const F=CAP.Plugins.Filesystem,act=share?'Getting the video ready to share':'Downloading video';
+   const pr=p=>{const t=`${share?'↗':'⬇'} ${act}… ${Math.round(p*100)}%`;banner(t,p);vnote(t);if(btn)btn.textContent=`${share?'↗':'⬇'} ${Math.round(p*100)}%`};
+   pr(0);const{uri,path}=await capWrite(blob,name,pr);
+   if(share&&CAP.Plugins.Share){banner('↗ Opening share…',1);await CAP.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});banner('');vnote('You can share it again any time.');return}
+   /* download: copy (inside the phone, fast) to Documents › BIOMOTOR – the phone's Files app shows it there */
+   try{await limit(F.copy({from:path,directory:'CACHE',to:'BIOMOTOR/'+name,toDirectory:'DOCUMENTS'}),15000,'Saving to Documents');
+    banner('✓ Video saved: Files › Documents › BIOMOTOR',1);vnote('✓ Saved in Files › Documents › BIOMOTOR › '+name);later(()=>banner(''),6000);return}catch(e){}
+   /* this phone does not let the app write to Documents: let the person choose where to keep it */
+   banner('Choose "Save to device", Files or Drive to keep the video',1);
+   if(CAP.Plugins.Share)await CAP.Plugins.Share.share({title:'Save the BIOMOTOR game video',files:[uri],dialogTitle:'Save or send the game video'}).catch(()=>{});
+   banner('');vnote('Pick "Save to device", Files or Drive in the menu to keep the video.');return}
   if(share){const N=TOP.navigator||navigator;if(file&&N.canShare&&N.canShare({files:[file]})){await N.share({files:[file],title:'BIOMOTOR game video'});return}
    vnote('Sharing is not available here – the video is downloaded instead; share it from your gallery or files.')}
   /* download from the main page (some phones block downloads that start inside an embedded page) */
   const D=TOP.document||document,url=(TOP.URL||URL).createObjectURL(blob),a=D.createElement('a');a.href=url;a.download=name;a.style.display='none';D.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>{try{(TOP.URL||URL).revokeObjectURL(url)}catch(e){}},120000);if(!share)vnote('Downloaded: '+name)
- }catch(e){if(e&&e.name==='AbortError')return;vnote('Could not save the video here. Long-press the video above and choose Save, or try again.')}}
+ }catch(e){if(e&&e.name==='AbortError')return;banner('');vnote('⚠ Could not save the video ('+(e&&e.message||'unknown')+'). Try Share, or try again.')}
+ finally{busy(false);if(btn&&lbl)btn.textContent=lbl}}
 
 /* ---------- target poses for Mirror Pose: [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] in degrees ---------- */
 /* Mirror Pose: target joint angles [L shoulder, R shoulder, L elbow, R elbow, L knee, R knee] and a clear icon (points: head, shoulders, elbows, wrists, hips, knees, ankles; screen left = player's left, as in a mirror) */
