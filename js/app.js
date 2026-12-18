@@ -1503,6 +1503,17 @@ function spPlayTap(){const v=document.getElementById('spVid'),b=document.getElem
  if(!ptap.on){ptap.on=true;ptap.stage=0;v.currentTime=0;v.playbackRate=0.5;v.play();b.textContent='Tap at first movement';b.classList.add('danger');return}
  if(ptap.stage===0){spv.a=v.currentTime;ptap.stage=1;b.textContent='Tap at the finish line';return}
  v.pause();spv.b=v.currentTime;ptap.on=false;const t=v.currentTime;render();const nv=document.getElementById('spVid');if(nv)nv.addEventListener('loadedmetadata',()=>nv.currentTime=t,{once:true});spBtns();toast(spv.b>spv.a?`Tapped ${(spv.b-spv.a).toFixed(2)} s — fine-tune with the frame buttons, then save`:'Finish must be after start — try again')}
+/* ===== shared live camera: HD, 60 fps, sharp =====
+   Asks for 1080p at 60 fps (falls back step by step on phones that cannot), then turns on continuous
+   auto-focus, exposure and white balance where the camera allows it. Without width/height many phones open
+   the camera at 640×480, which looks blurred. */
+async function camHD(o={}){const fac={ideal:o.facing||'environment'},W=o.w||1920,H=o.h||1080;
+ const tries=[{facingMode:fac,width:{ideal:W},height:{ideal:H},frameRate:{ideal:60}},{facingMode:fac,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},{facingMode:fac,frameRate:{ideal:30}},{facingMode:fac}];
+ let last;for(const v of tries){try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:v});await camSharpen(st.getVideoTracks()[0]);return st}catch(e){last=e;if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e}}throw last}
+async function camSharpen(tr){try{const c=tr&&tr.getCapabilities?tr.getCapabilities():{},a={};['focusMode','exposureMode','whiteBalanceMode'].forEach(k=>{if(c[k]&&c[k].includes('continuous'))a[k]='continuous'});
+ if(Object.keys(a).length)await tr.applyConstraints({advanced:[a]})}catch(e){}}
+/* recording bitrate from the real picture size: about 0.12 bit per pixel per frame, 6–16 Mbps */
+function camBitrate(st){try{const g=st.getVideoTracks()[0].getSettings();return Math.round(Math.min(16e6,Math.max(6e6,(g.width||1280)*(g.height||720)*(g.frameRate||30)*.12)))}catch(e){return 8e6}}
 /* ===== live sprint camera ===== */
 let LR={stream:null,rec:null,chunks:[],t0:0,ta:null,tb:null,stage:'idle',raf:0,stopT:0};
 function lrEl(){let o=document.getElementById('lrOv');if(!o){o=document.createElement('div');o.id='lrOv';document.body.appendChild(o)}return o}
@@ -1512,14 +1523,14 @@ async function liveRec(){const a=byId('athletes',sl.ath);if(!a){toast('Pick the 
  <div class="lrbox lrclock"><span id="lrClock">0.00</span><small> s</small></div><div class="lrstat" id="lrStat"></div>
  <div class="lrbot"><button class="lrbtn" id="lrBtn" onclick="lrTap()" disabled>Opening camera…</button><p>Your taps run the clock on screen and point to the right frames. The saved time comes from the frames you confirm next.</p></div>`;
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw new Error('unsupported');
-  LR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},frameRate:{ideal:60},width:{ideal:1280}},audio:false});
+  LR.stream=await camHD();if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}
   const v=document.getElementById('lrV');v.srcObject=LR.stream;LR.stage='ready';const b=document.getElementById('lrBtn');b.disabled=false;b.textContent='Start recording';
   const fr=LR.stream.getVideoTracks()[0].getSettings().frameRate;if(fr)document.getElementById('lrStat').textContent=`Camera ${Math.round(fr)} fps`}
  catch(e){LR.stage='idle';document.querySelector('#lrOv .lrbot').innerHTML=`<div class="lrbox" style="margin-bottom:12px"><b>Record with the phone camera</b><br>Tap the button below → record the sprint → tap <b>Use video</b>. The clip comes straight back here, plays in slow motion, and you tap <b>first movement</b> and <b>finish</b> exactly like live recording.<div style="opacity:.7;font-size:13px;margin-top:6px">The live preview inside the camera screen only works when the app runs on its own web address (not inside the Claude app).</div></div>
   <label class="lrbtn" style="display:block;text-align:center;cursor:pointer">● Open phone camera<input type="file" accept="video/*" capture="environment" style="display:none" onchange="lrClose();spLoadVid(this,true)"></label>`}}
 function lrTap(){const b=document.getElementById('lrBtn');const now=()=>(performance.now()-LR.t0)/1000;
  if(LR.stage==='ready'){LR.chunks=[];const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];const mt=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
-  LR.rec=new MediaRecorder(LR.stream,mt?{mimeType:mt,videoBitsPerSecond:4e6}:{});LR.rec.ondataavailable=e=>{if(e.data&&e.data.size)LR.chunks.push(e.data)};LR.rec.onstop=lrDone;LR.rec.start(250);LR.t0=performance.now();LR.ta=LR.tb=null;LR.stage='rec';
+  LR.rec=new MediaRecorder(LR.stream,mt?{mimeType:mt,videoBitsPerSecond:camBitrate(LR.stream)}:{});LR.rec.ondataavailable=e=>{if(e.data&&e.data.size)LR.chunks.push(e.data)};LR.rec.onstop=lrDone;LR.rec.start(250);LR.t0=performance.now();LR.ta=LR.tb=null;LR.stage='rec';
   b.textContent='Tap at first movement';b.classList.add('rec');document.getElementById('lrStat').innerHTML='<span class="lrdot"></span> Recording';lrTick();return}
  if(LR.stage==='rec'){LR.ta=now();LR.stage='run';b.textContent='Tap at the finish line';return}
  if(LR.stage==='run'){LR.tb=now();LR.stage='after';b.textContent='Stop recording';b.classList.remove('rec');clearTimeout(LR.stopT);LR.stopT=setTimeout(()=>{if(LR.stage==='after')lrTap()},1500);return}
@@ -1986,8 +1997,8 @@ async function vjClipShow(id){try{const b=await clipGet(id);if(!b){toast('Clip n
 async function vjRecord(){if(!byId('athletes',vj.ath)){toast('Pick the athlete first');return}const a=byId('athletes',vj.ath);const o=lrEl();o.className='lrov';
  o.innerHTML=`<video id="lrV" autoplay playsinline muted></video><div class="lrtop"><div class="lrbox"><b>${esc(a.name)}</b><div style="opacity:.8">${vj.kind==='cmj'?'Hands on hips (CMJ)':'Arm swing'}</div></div><button class="lrcancel" onclick="lrClose()">Cancel</button></div><div class="lrstat" id="lrStat"></div>
  <div class="lrbot"><button class="lrbtn" id="lrBtn" disabled>Opening camera…</button><p>Side-on, whole body and a little floor in frame. Start recording, jump, land, then stop.</p></div>`;
- try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw 0;LR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},frameRate:{ideal:60}},audio:false});document.getElementById('lrV').srcObject=LR.stream;
-  const b=document.getElementById('lrBtn');b.disabled=false;b.textContent='Start recording';b.onclick=()=>{if(!LR.rec||LR.rec.state==='inactive'){LR.chunks=[];const mt=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';LR.rec=new MediaRecorder(LR.stream,mt?{mimeType:mt,videoBitsPerSecond:5e6}:{});LR.rec.ondataavailable=e=>{if(e.data.size)LR.chunks.push(e.data)};
+ try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw 0;LR.stream=await camHD();if(!document.getElementById('lrOv')){LR.stream.getTracks().forEach(t=>t.stop());LR.stream=null;return}document.getElementById('lrV').srcObject=LR.stream;
+  const b=document.getElementById('lrBtn');b.disabled=false;b.textContent='Start recording';b.onclick=()=>{if(!LR.rec||LR.rec.state==='inactive'){LR.chunks=[];const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';LR.rec=new MediaRecorder(LR.stream,mt?{mimeType:mt,videoBitsPerSecond:camBitrate(LR.stream)}:{});LR.rec.ondataavailable=e=>{if(e.data.size)LR.chunks.push(e.data)};
    LR.rec.onstop=()=>{const type=LR.rec.mimeType||'video/webm';const blob=new Blob(LR.chunks,{type});LR.rec=null;lrClose(true);if(blob.size)vjLoad(new File([blob],'jump'+(type.includes('mp4')?'.mp4':'.webm'),{type}));else toast('Nothing recorded')};LR.rec.start(250);b.textContent='■ Stop recording';b.classList.add('rec');document.getElementById('lrStat').innerHTML='<span class="lrdot"></span> Recording'}else{b.disabled=true;b.textContent='Saving…';LR.rec.stop()}}}
  catch(e){document.querySelector('#lrOv .lrbot').innerHTML=`<div class="lrbox" style="margin-bottom:12px"><b>Record with the phone camera</b><br>Tap below → record the jump → tap <b>Use video</b>. It comes straight back here and the app finds takeoff and landing for you.<div style="opacity:.7;font-size:13px;margin-top:6px">The live preview only works when the app runs on its own web address (not inside the Claude app).</div></div><label class="lrbtn" style="display:block;text-align:center;cursor:pointer">● Open phone camera<input type="file" accept="video/*" capture="environment" style="display:none" onchange="lrClose();vjLoad(this.files[0])"></label>`}}
 
@@ -2069,9 +2080,9 @@ async function mlOpen(mode){const aid=mode==='cmj'?vj.ath:sl.ath;if(!byId('athle
  <div class="mltog">${[['showAng','Angles'],['showLab','Joint labels'],['showTrail','Hip trail']].map(([k,l])=>`<label><input type="checkbox" ${ML[k]?'checked':''} onchange="ML.${k}=this.checked"> ${l}</label>`).join('')}<label>Tracking <select onchange="ML.cx=+this.value;mlStatus('Loading the '+['lite','full','heavy'][ML.cx]+' model…')"><option value="0" ${ML.cx===0?'selected':''}>Fast</option><option value="1" ${ML.cx===1?'selected':''}>Balanced</option><option value="2" ${ML.cx===2?'selected':''}>Accurate</option></select></label></div></aside>`;
  mlCtl();mlRepList();
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser cannot open the camera here. Open the platform on its own web address (https) or use Record / video file.');
-  ML.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},frameRate:{ideal:60},width:{ideal:1280},height:{ideal:720}},audio:false});
+  ML.stream=await camHD();if(!document.getElementById('mlV')){ML.stream.getTracks().forEach(t=>t.stop());ML.stream=null;return}
   const v=document.getElementById('mlV');v.srcObject=ML.stream;await new Promise(r=>{if(v.readyState>=2)r();else v.onloadeddata=r});
-  try{const mt=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));if(window.MediaRecorder){ML.chunks=[];ML.rec=new MediaRecorder(ML.stream,mt?{mimeType:mt,videoBitsPerSecond:3e6}:{});ML.rec.ondataavailable=e=>{if(e.data.size)ML.chunks.push(e.data)};ML.rec.start(500)}}catch(e){ML.rec=null}
+  try{const mt=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));if(window.MediaRecorder){ML.chunks=[];ML.rec=new MediaRecorder(ML.stream,mt?{mimeType:mt,videoBitsPerSecond:camBitrate(ML.stream)}:{});ML.rec.ondataavailable=e=>{if(e.data.size)ML.chunks.push(e.data)};ML.rec.start(500)}}catch(e){ML.rec=null}
   mlStatus('Loading Google MediaPipe body tracking…');await poseLive(ML.cx);{const f=document.getElementById('mlFps');if(f)f.textContent=`${BT.info.engine.replace('MediaPipe ','MediaPipe · ')} · ${BT.info.delegate} · ${BT.info.model}`}ML.run=true;ML.t0=performance.now();mlStatus(mode==='cmj'?'Stand still, whole body in view…':'Ready — athlete in view');mlLoop()}
  catch(e){ML.err=e.message||String(e);mlStatus('⚠ '+ML.err,true);document.getElementById('mlBig').innerHTML=`<div class="mlerr">${esc(ML.err)}<br><br>${mode==='cmj'?`<label class="btn pri" style="cursor:pointer">Analyse a video instead<input type="file" accept="video/*" style="display:none" onchange="mlClose();vjLoad(this.files[0])"></label>`:`<label class="btn pri" style="cursor:pointer">Use a video instead<input type="file" accept="video/*" style="display:none" onchange="mlClose();spLoadVid(this)"></label>`}</div>`}}
 function mlStatus(t,bad){const e=document.getElementById('mlSt');if(e){e.textContent=t;e.classList.toggle('bad',!!bad)}}
@@ -2085,10 +2096,13 @@ function mlCtl(){const e=document.getElementById('mlCtl');if(!e)return;const a=b
 function mlRepList(){const e=document.getElementById('mlReps');if(!e)return;const R=ML.reps;if(!R.length){e.innerHTML=`<div class="mlmut" style="padding:10px 0">No reps yet.</div>`;return}
  const best=ML.mode==='cmj'?Math.max(...R.map(r=>r.height)):Math.min(...R.map(r=>r.time));
  e.innerHTML=R.map((r,i)=>`<div class="mlrep ${(ML.mode==='cmj'?r.height:r.time)===best?'best':''}"><b>#${i+1}</b>${ML.mode==='cmj'?`<span><b>${r.height} cm</b> · ${r.flight} ms · depth ${r.depth??'—'} cm</span>`:`<span><b>${r.time} s</b> · ${r.speed??'—'} m/s · ${r.steps??'—'} steps</span>`}<button class="btn sm ghost" onclick="ML.reps.splice(${i},1);mlRepList()">✕</button></div>`).join('')}
+/* body tracking reads a 640 px copy of the frame (landmarks are 0–1, so nothing else changes) */
+let ML_SC=null;function mlSmall(v){const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return v;const k=Math.min(1,640/Math.max(w,h));if(k>=1)return v;
+ const c=ML_SC||(ML_SC=document.createElement('canvas')),W=Math.round(w*k),H=Math.round(h*k);if(c.width!==W||c.height!==H){c.width=W;c.height=H}c.getContext('2d').drawImage(v,0,0,W,H);return c}
 async function mlLoop(){const v=document.getElementById('mlV');if(!v)return;let last=-1;
  while(ML.stream&&document.getElementById('mlV')===v){const meta=await new Promise(r=>{let done=false;const go=(n,m)=>{if(!done){done=true;r(m||null)}};try{if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(go)}catch(e){}setTimeout(()=>go(0,null),70)});
   if(!ML.run||!ML.stream)continue;const t=((meta&&meta.captureTime)||performance.now())/1000-ML.t0/1000;if(t-last<.004)continue;last=t;
-  try{const P=await poseLive(ML.cx);const lm=mlNorm(await P.send(v,t*1000));mlFrame(v,t,lm)}catch(e){console.warn('pose frame',e)}}}
+  try{const P=await poseLive(ML.cx);const lm=mlNorm(await P.send(mlSmall(v),t*1000));mlFrame(v,t,lm)}catch(e){console.warn('pose frame',e)}}}
 function mlFrame(v,t,lm){ML.lastT=t;ML.lastLm=lm;ML.fpsN++;const n=performance.now();if(n-ML.fpsT>1000){ML.fps=Math.round(ML.fpsN*1000/(n-ML.fpsT));ML.fpsN=0;ML.fpsT=n;const e=document.getElementById('mlFps');if(e){e.textContent=`${ML.fps} fps · ${BT.info.delegate||''} · ${BT.info.model||''}`;e.classList.toggle('bad',ML.fps<20)}}
  ML.fr.push({t,lm});const keep=ML.mode==='cmj'?8:14;while(ML.fr.length&&t-ML.fr[0].t>keep)ML.fr.shift();
  const h=lm&&mlHip(lm);if(h){ML.trail.push([h.x,h.y]);if(ML.trail.length>45)ML.trail.shift()}
@@ -9257,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v225-2026-12-18';
+const BM_APP_VER='biomotor-v226-2026-12-18';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
