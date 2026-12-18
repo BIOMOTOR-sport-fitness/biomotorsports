@@ -65,6 +65,7 @@ th:first-child,td:first-child{text-align:left} th{color:var(--ink2);font-weight:
 .tools button.pathoff{opacity:.6}.tools button.pathoff small{color:#aaa}
 .panel{position:absolute;left:72px;top:8px;width:min(330px,calc(100% - 82px));background:rgba(24,24,22,.95);border:1px solid var(--line);border-radius:14px;padding:12px;z-index:5;display:none;backdrop-filter:blur(8px)}
 .panel.on{display:block}
+.panel{max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .panel .pr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
 .panel .pr > span{font-size:13px;color:var(--ink2)}
 .stepper{display:flex;align-items:center;gap:8px}
@@ -144,6 +145,12 @@ details summary{cursor:pointer;font-weight:600} details ol{padding-left:20px;mar
 .ind.ok{background:rgba(12,163,12,.85);color:#fff;border-color:transparent}.ind.warn{background:rgba(201,133,0,.9);color:#fff;border-color:transparent}.ind.bad{background:rgba(208,59,59,.88);color:#fff;border-color:transparent}
 .inds{position:absolute;right:8px;top:8px;z-index:4;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
 .vwrap{position:relative} .vwrap video{width:100%;max-height:62vh;display:block;background:#000;border-radius:10px} .vwrap canvas.ov{position:absolute;left:0;top:0;pointer-events:none}
+/* full screen of the video WITH the tracking drawing (the phone's own video full screen shows the plain video only) */
+.vfsBtn{position:absolute;right:8px;top:8px;z-index:3;border:0;border-radius:10px;padding:6px 10px;font:600 13px system-ui;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.vwrap:fullscreen,.vwrap.vfs{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+.vwrap:-webkit-full-screen{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+.vwrap:fullscreen video,.vwrap.vfs video{width:100%;height:100%;max-height:none;border-radius:0;object-fit:contain}
+.vwrap:-webkit-full-screen video{width:100%;height:100%;max-height:none;border-radius:0;object-fit:contain}
 .warn-item{padding:9px 10px;border-radius:10px;background:#2a1f14;border:1px solid #5a4422;margin-bottom:6px;font-size:13px}
 .warn-item b{color:#ffc27a;display:block} .warn-item.info{background:#14202a;border-color:#22405a} .warn-item.info b{color:#8cc8ff} .warn-item.okk{background:#132a14;border-color:#225a2a} .warn-item.okk b{color:#8fe39a}
 .guide h3{color:var(--brand)!important;font-size:15px!important} .guide li{margin:5px 0;color:var(--ink2)} .guide b{color:var(--ink)}
@@ -4623,8 +4630,30 @@ function attachOverlay(vEl, cv, rec) {
   const onEv = e => { if (e.type === 'play') return loop(); if (e.type === 'timeupdate' && !vEl.paused) return; draw(); };
   ['play', 'seeked', 'loadeddata', 'pause', 'timeupdate'].forEach(ev => vEl.addEventListener(ev, onEv));
   const onBp = () => draw(); window.addEventListener('bp-change', onBp);
-  return () => { on = false; window.removeEventListener('bp-change', onBp); };
+  // bigger screen, turning the phone or full screen: draw again at the new size, also while paused
+  let ro = null; try { ro = new ResizeObserver(() => draw()); ro.observe(vEl); } catch (e) {}
+  const onFs = () => setTimeout(draw, 60); document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+  return () => { on = false; window.removeEventListener('bp-change', onBp); try { ro && ro.disconnect(); } catch (e) {} document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); };
 }
+/* own full-screen button on every video with a tracking drawing: the wrapper (video + drawing) goes full screen.
+   Where a page element cannot go full screen (iPhone), the wrapper fills the screen instead. */
+function vfsSetup(w) {
+  if (!w || w._vfs) return; w._vfs = true; const v = w.querySelector('video'); if (!v) return;
+  v.setAttribute('controlslist', 'nofullscreen nodownload noremoteplayback'); v.disablePictureInPicture = true; v.setAttribute('disablepictureinpicture', '');
+  const b = document.createElement('button'); b.className = 'vfsBtn'; b.type = 'button'; b.textContent = '⛶ Full screen'; w.appendChild(b);
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const label = () => { b.textContent = fsEl() === w || w.classList.contains('vfs') ? '✕ Exit full screen' : '⛶ Full screen'; };
+  const enter = () => { const rq = w.requestFullscreen || w.webkitRequestFullscreen; let p = null; try { p = rq && rq.call(w); } catch (e) { p = null; }
+    if (p && p.catch) p.catch(() => { w.classList.add('vfs'); label(); }); else if (!rq) w.classList.add('vfs'); setTimeout(label, 80); };
+  const leave = () => { if (fsEl() === w) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } w.classList.remove('vfs'); setTimeout(label, 80); };
+  b.onclick = e => { e.stopPropagation(); (fsEl() === w || w.classList.contains('vfs')) ? leave() : enter(); };
+  // the video's own full screen (iPhone / iPad button, double tap): bring it back and show ours, with the drawing
+  v.addEventListener('webkitbeginfullscreen', () => { try { v.webkitExitFullscreen(); } catch (e) {} w.classList.add('vfs'); label(); });
+  const onCh = () => { if (fsEl() === v) { const x = document.exitFullscreen || document.webkitExitFullscreen; try { x.call(document); } catch (e) {} w.classList.add('vfs'); } label(); };
+  document.addEventListener('fullscreenchange', onCh); document.addEventListener('webkitfullscreenchange', onCh);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && w.classList.contains('vfs')) leave(); });
+}
+document.querySelectorAll('.vwrap').forEach(vfsSetup);
 async function exportWithOverlay(blob, rec, name) {
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.style.cssText = VCSS; document.body.appendChild(v); v.src = URL.createObjectURL(blob);
   try {
