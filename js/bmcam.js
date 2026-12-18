@@ -114,7 +114,10 @@
     let sh = 0; for (let i = 0; i < 3; i++) { await frame(v); sh += sharpness(v); }
     return { width: s.width || v.videoWidth, height: s.height || v.videoHeight, fps: fps || s.frameRate || 0, set: s.frameRate || 0, sharp: sh / 3 };
   }
-  async function setMode(tr, W, H, F, rn) {
+  async function setMode(tr, W, H, F, rn, strict) {
+    // strict: insist on the frame rate (some browsers, e.g. Safari, otherwise stay at 30 fps when 60 is asked)
+    if (strict) { const c = { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: F, min: Math.floor(F * 0.9) } }; if (rn) c.resizeMode = 'none';
+      try { await tr.applyConstraints(c); return; } catch (e) {} }
     const c = { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: F } }; if (rn) c.resizeMode = 'none';
     await tr.applyConstraints(c);
   }
@@ -140,7 +143,7 @@
   async function openOne(o, job) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser does not expose the camera here.');
     const facing = o.facing || 'environment', purpose = CAP[o.purpose] ? o.purpose : 'track', say = o.onStatus || (() => {}), dev = device();
-    const st = await first(facing), tr = st.getVideoTracks()[0];
+    let st = await first(facing), tr = st.getVideoTracks()[0];
     const quit = () => { if (job.dead) { st.getTracks().forEach(t => t.stop()); throw gone(); } };
     await sharpen(tr);
     const c = (tr.getCapabilities && safe(() => tr.getCapabilities())) || {};
@@ -154,7 +157,7 @@
     const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, fpsFirst ? 'fps-first' : target].join('|');
     let shut = null;
     const finish = async (m, how) => {
-      quit(); try { await setMode(tr, m.w, m.h, m.f, rn); } catch (e) {}
+      quit(); try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {}
       await sharpen(tr);
       const s = tr.getSettings ? tr.getSettings() : {}, got = { width: s.width || m.w, height: s.height || m.h }, fps = Math.round(s.frameRate || m.f || 30);
       if (o.shutter !== false && (fpsFirst || o.shutter)) {
@@ -172,15 +175,27 @@
     if (o.manual) {
       // exactly the size and frame rate chosen, opened the same way as Auto; then check whether this camera's fast picture
       // is soft (some cameras reach 60 fps by blurring), so the screen can say so instead of just looking blurred
-      const m = { w: o.manual.w, h: o.manual.h, f: o.manual.f }, r = await finish(m, 'manual');
-      if (m.f >= 50 && o.checkSoft !== false) {
+      const m = { w: o.manual.w, h: o.manual.h, f: o.manual.f };
+      // the camera stays slower than chosen although it offers that speed: open it again asking for the speed outright
+      const ensure = async () => {
+        try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {}
+        const s1 = tr.getSettings ? tr.getSettings() : {};
+        if ((s1.frameRate || 0) >= m.f * 0.9 || maxF < m.f * 0.9) return;
+        try { quit(); const st2 = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: m.w }, height: { ideal: m.h }, frameRate: { ideal: m.f, min: Math.floor(m.f * 0.9) } } });
+          st.getTracks().forEach(t => t.stop()); st = st2; tr = st.getVideoTracks()[0]; await sharpen(tr); } catch (e) { if (e && e.superseded) throw e; } };
+      await ensure();
+      const r = await finish(m, 'manual');
+      // iPhone / iPad: switching the speed down and up again can leave Safari at 30 fps, so the sharpness check is skipped there
+      if (m.f >= 50 && o.checkSoft !== false && !dev.ios) {
         const hv = hiddenVideo(st); try { await hv.play(); } catch (e) {}
         try { say('Checking the picture sharpness…');
           const a = await sharpOnly(hv); quit(); await setMode(tr, m.w, m.h, 30, rn); const b = await sharpOnly(hv); quit(); await setMode(tr, m.w, m.h, m.f, rn);
           if (a && b) { r.info.sharpRatio = +(a / b).toFixed(2); r.info.soft = a < b * 0.65; }
         } catch (e) { if (e && e.superseded) throw e; } finally { try { hv.pause(); hv.srcObject = null; hv.remove(); } catch (e) {} }
-        const s2 = tr.getSettings ? tr.getSettings() : {}; r.info.fps = Math.round(s2.frameRate || r.info.fps);
+        await ensure(); r.stream = st;
       }
+      const s2 = tr.getSettings ? tr.getSettings() : {}; r.info.fps = Math.round(s2.frameRate || r.info.fps);
+      r.info.label = r.info.label.replace(/· \d+ fps/, '· ' + r.info.fps + ' fps');
       return r;
     }
     if (!ladder.length) return finish({ w: 1280, h: 720, f: target }, 'auto');
