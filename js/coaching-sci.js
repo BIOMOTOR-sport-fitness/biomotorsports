@@ -182,5 +182,5 @@ function coTrkWire() { const S = document.getElementById('ctrS'); if (!S) return
 window.coTrkNew = sid => { const n = prompt('Session name (e.g. vs City FC, or Practice 18 Dec)', 'Session ' + fmtDate(today())); if (n == null) return; const m = { id: uid('tk'), n: n || 'Session', d: today(), ev: [] }; trk(sid).push(m); CTR.mid = m.id; save(); render(); };
 window.coTrkUndo = () => { const m = trk(CTR.sid).find(x => x.id === CTR.mid); if (m && m.ev.length) { m.ev.pop(); save(); render(); } };
 window.coTrkDel = () => { if (!confirm('Delete this tracking session?')) return; coDb().track[CTR.sid] = trk(CTR.sid).filter(x => x.id !== CTR.mid); CTR.mid = ''; save(); render(); };
-window.coSciData = { SCI, R, scoreArrow };
+window.coSciData = { SCI, R, scoreArrow }; window.coBody = body;
 })();
