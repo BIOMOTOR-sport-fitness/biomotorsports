@@ -249,7 +249,7 @@ function dsArea(series,labels){const W=700,H=230,pl=32,pr=28,pt=14,pb=28,n=label
 function pdPlansFor(aid){return (db.pdPrograms||[]).filter(r=>r.status==='Active'&&((r.assign&&(r.assign.aids||[]).includes(aid))||(r.goal&&r.goal.aid===aid&&!(r.assign&&(r.assign.aids||[]).length))))}
 function pdActivePlans(){return (db.pdPrograms||[]).filter(r=>r.status==='Active')}
 function pdPlanAths(){const S=new Set();pdActivePlans().forEach(r=>{const A=(r.assign&&r.assign.aids||[]).length?r.assign.aids:(r.goal&&r.goal.aid?[r.goal.aid]:[]);A.forEach(a=>S.add(a))});return S}
-function pdPlanOpen(id){try{closeModal()}catch(e){}go('periodisation');let n=0;const t=setInterval(()=>{if(window.PPD&&typeof window.ppdNew==='function'){clearInterval(t);try{PPD.id=id;PPD.nav='wiz';PPD.step=8;render();window.scrollTo(0,0)}catch(e){}}else if(++n>40)clearInterval(t)},75)}
+function pdPlanOpen(id){try{closeModal()}catch(e){}go('periodisation');let n=0;const t=setInterval(()=>{if(window.PPD&&typeof window.ppdNew==='function'){clearInterval(t);try{PPD.id=id;PPD.nav='wiz';PPD.step=(window.PPD&&PPD.NSTEP)||7;render();window.scrollTo(0,0)}catch(e){}}else if(++n>40)clearInterval(t)},75)}
 const DSICO={athletes:'👥',users:'🧑‍🏫',sessions:'🧪',results:'📈',programs:'🏋️',assignments:'🎯'};
 P.dashboard=()=>{
  const it=todayItems(),cl=checklist(),me=authUser()||{},h=new Date().getHours();const nm=[me.name,db.profile.name].map(x=>String(x||'').trim()).find(x=>x&&!x.includes('@'))||'';const first=nm.split(' ')[0];
@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v244-2026-12-18';
+const BM_APP_VER='biomotor-v245-2026-12-19';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
