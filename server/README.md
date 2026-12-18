@@ -43,6 +43,14 @@ The owner's login can always start or stop machines. When you grant a coach onli
 email to the function's `STAFF_EMAILS` setting (comma separated) so their ON/OFF switch can start the machine:
 `gcloud functions deploy gpu-control ... --update-env-vars=STAFF_EMAILS=coach1@mail.com,coach2@mail.com`.
 
+**Platform rules (v242):** leaving the platform (closing it, switching app/tab, logging out) switches the GPU off; the person presses ON again.
+A green "NVIDIA GPU ON" chip shows next to the bell on every page. At a person's monthly limit (₹500 / ₹1000 or any amount, the owner's own
+limit too) the GPU stops and the person is told to contact the owner, who can approve +₹500 or +₹1000 for that month.
+
+**Idle self-stop:** while the GPU is on, the platform sends `POST /beat` every minute. With `-e IDLE_STOP_MINUTES=10` (default) the
+server stops its own VM after 10 minutes without a heartbeat or analysis (phone died, network lost). Give the VM's service account
+"Compute Instance Admin (v1)" (or create the VM with the `compute-rw` scope) so it can stop itself. `0` turns this off.
+
 **Safety net:** add a nightly stop in Compute Engine → Instance schedules. The platform's auto-off and schedule only run while a staff
 device has the platform open.
 
