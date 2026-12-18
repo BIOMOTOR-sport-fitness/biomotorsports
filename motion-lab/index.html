@@ -153,7 +153,7 @@ textarea{width:100%;height:120px;font:13px ui-monospace,monospace;border:1px sol
     <label class="fld">Height (cm)<input id="ht" type="number" value="175" min="100" max="230" inputmode="numeric"></label>
     <label class="fld">Body mass (kg)<input id="ms" type="number" value="70" min="25" max="200" inputmode="numeric"></label>
     <label class="fld" data-owner>Camera FOV (°)<input id="fov" type="number" value="" placeholder="Auto" min="30" max="120" inputmode="numeric" title="Leave empty: read automatically from each video (lens data), 64° main camera if the video has none. Type a value only to override."></label>
-    <div class="fld" id="modeF">Processing<div class="seg"><button type="button" id="mOff" class="on">📱 Offline · this device</button><button type="button" id="mOn">☁️ Online · NVIDIA</button></div><select id="pmode" hidden><option value="device-auto">Offline</option><option value="online-gpu">Online</option></select></div>
+    <div class="fld" id="modeF">Processing<div class="seg"><button type="button" id="mOff" class="on">📱 Offline · this device</button><button type="button" id="mOn">☁️ Online · BIOMOTOR GPU</button></div><select id="pmode" hidden><option value="device-auto">Offline</option><option value="online-gpu">Online</option></select></div>
     <label class="fld" id="storeF" hidden>Storage<select id="smode"><option value="device">This device</option><option value="online">Online</option></select></label>
     <label class="fld">Accuracy<select id="mq"><option value="full">Standard (fast)</option><option value="heavy">High (heavy model, slower)</option></select></label>
     <label class="fld">Analysis fps<select id="afps"><option value="auto">Auto (from video)</option><option value="30">30 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps</option><option value="240">240 fps</option></select></label>
@@ -364,7 +364,7 @@ const DEV=deviceInfo();
 function useGpu(){return DEV.gpuOk} // offline: GPU when the device has one, CPU always as fallback (MediaPipe picks automatically)
 function showDevice(){$('mOff').title=`${DEV.gpuOk?'GPU '+DEV.gpu+' + CPU':'CPU'} of this device, free`;
   $('dinfo').textContent=`This device: ${DEV.gpuOk?'GPU '+DEV.gpu+' + CPU':'CPU only (no usable GPU)'}${DEV.cores?' · '+DEV.cores+' CPU cores':''}${DEV.mem?' · '+DEV.mem+' GB memory':''}${DEV.gpuOk?' — GPU and CPU used together automatically':''}.`}
-/* online is used only when chosen AND the NVIDIA server is on AND this account has access; otherwise everything runs on this device for free */
+/* online is used only when chosen AND the BIOMOTOR GPU server is on AND this account has access; otherwise everything runs on this device for free */
 function onlineNow(){return !!BMP&&$('pmode').value==='online-gpu'&&mcState('gpu').ok}
 function setMode(online,quiet){if(online&&BMP){const al=BMP.motionAllowed?BMP.motionAllowed():{ok:true};if(!al.ok){stat('Online: '+al.why+' (3D Motion Lab → Processing & Access).');return}}
   $('pmode').value=online?'online-gpu':'device-auto';$('smode').value=online?'online':'device';landmarker=null;
@@ -391,7 +391,7 @@ async function poseLocal(file,tag){
   $('bar').style.display='none';
   return{data:Object.assign({source:file.name,fps,aspect:v.videoWidth/v.videoHeight,frames},await videoFov(file,v.videoWidth,v.videoHeight)),videoSec:v.duration||0}
 }
-/* one video -> pose JSON on the owner's NVIDIA GPU / CPU server */
+/* one video -> pose JSON on the owner's BIOMOTOR GPU / CPU server */
 async function poseRemote(file,mode,tag){
   const st=mcState(mode);if(!st.ok){stat(`${mode==='gpu'?'GPU':'CPU'} server is not available: ${st.why}`);return null}
   const v=$('v');if(videoURL)URL.revokeObjectURL(videoURL);videoURL=URL.createObjectURL(file);v.src=videoURL;$('vempty').style.display='none';
@@ -841,7 +841,7 @@ async function goto(i){cur=Math.max(0,Math.min(D.frames.length-1,i));$('tl').val
 /* ---------- accuracy & limitations (what is solved, what is estimated) ---------- */
 function limits(){const q=A.qc,pc=v=>Math.round(v*100)+'%';
   const L=[
-   ['3D pose model','WHAM cannot run in the browser (it needs a GPU server). MediaPipe is used instead, so angles can be off by ±5–10°.',`Now: fixed segment lengths (OpenSim-style constraint), "High" accuracy model option${$('mq').value==='heavy'?' (on)':''}, online NVIDIA GPU processing when the owner allows it. Raw segment-length variation in this session: ${(A.boneCV*100).toFixed(1)}%.`],
+   ['3D pose model','WHAM cannot run in the browser (it needs a GPU server). MediaPipe is used instead, so angles can be off by ±5–10°.',`Now: fixed segment lengths (OpenSim-style constraint), "High" accuracy model option${$('mq').value==='heavy'?' (on)':''}, online BIOMOTOR GPU processing when the owner allows it. Raw segment-length variation in this session: ${(A.boneCV*100).toFixed(1)}%.`],
    ['Depth (single camera)','Depth from a single camera is noisy, so the knee adduction moment can move by about ±1%; it is labelled "experimental".',`Now: depth outlier rejection (${A.depthRejected} frames removed), 2 Hz depth smoothing, planted feet pinned to the floor from the camera image (no drifting), landing on the take-off spot when the image shows it, slow-only accelerations on the camera's depth axis${A.roll?`, camera tilt corrected by ${Math.abs(A.roll).toFixed(1)}°`:''}${A.calib?', standing calibration':''}. Depth solved: ${Math.round(A.depthPct)}%.`],
    ['Ground reaction force','The total GRF follows from physics, but the left/right split and the centre of pressure are estimates.','Total = body mass × centre-of-mass acceleration (Newton). The centre of pressure lies under the centre of mass, shifted by its acceleration (zero-moment point), inside the foot on the ground. The left/right split comes from where the centre of mass lies between the feet (from the image in a front or back view). Not yet compared with force plates.'],
    ['Muscle forces','Muscle forces need a muscle-driven simulation.','Now: estimated quadriceps (patellar tendon), Achilles and hip extensor forces = joint moment ÷ tendon moment arm (single-muscle model). Co-contraction is ignored; this is not a full muscle-driven simulation.'],
@@ -899,7 +899,7 @@ if(BMP){document.body.classList.add('embed');const R=bmRole();if(R.owner)documen
       jumps:A.jumps.slice(0,8),series:E.seriesFor(A,['knee_L','knee_R','grf_L','grf_R','knee_mom_L','knee_mom_R'],120)};
     const done=where=>{try{BMP.db.motionLog=BMP.db.motionLog||[];BMP.db.motionLog.unshift(e);BMP.save();D.savedId=e.id;trials();stat('✓ Saved to '+(bmAthletes().find(a=>a.id===aid)?.name||'athlete')+where+' — it appears in 3D Motion Results and in the athlete profile.')}catch(err){stat('Could not save: '+(err.message||err))}};
     const toDevice=async note=>{try{const mine=lastFile&&(String(D.source||'').startsWith(lastFile.name)||!!D.liveT0);await idbPut(e.id,{pose:D,video:mine?(lastFiles[0]||null):null,videos:mine&&lastFiles.length>1?lastFiles:null,videoLags:mine?vidLags:null});e.store='device'}catch(err){e.store=''}done(note||(e.store?' (video and pose data stored on this device)':''))};
-    if(!onlineNow())return toDevice($('pmode').value==='online-gpu'?' (NVIDIA is off — stored on this device)':'');
+    if(!onlineNow())return toDevice($('pmode').value==='online-gpu'?' (BIOMOTOR GPU is off — stored on this device)':'');
     storeOnline(e).then(r=>{if(r.ok){e.store='online';e.storeKey=r.key;e.storeUrl=r.url;done(' (video and pose data stored online)')}else toDevice(' (online storage failed: '+r.why+' — stored on this device instead)')})};
 }
 
@@ -915,7 +915,7 @@ let idbMoved=null;function idbMove(){if(idbMoved)return idbMoved;return idbMoved
 async function idb(){await idbMove();return new Promise((ok,no)=>{const r=indexedDB.open('bm-motion-lab',1);r.onupgradeneeded=()=>r.result.createObjectStore('runs');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function idbPut(k,v){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('runs','readwrite');t.objectStore('runs').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
 async function idbGet(k){const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('runs').objectStore('runs').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
-async function storeOnline(e){const st=mcState('gpu');if(!st.ok)return{ok:false,why:'the NVIDIA server is off'};
+async function storeOnline(e){const st=mcState('gpu');if(!st.ok)return{ok:false,why:'the BIOMOTOR GPU server is off'};
   const url=st.m.url.replace(/\/+$/,'');let tok='';try{tok=BMP.token?await BMP.token():''}catch(err){}
   const fd=new FormData();fd.append('id',e.id);fd.append('pose',new Blob([JSON.stringify(D)],{type:'application/json'}),'pose.json');if(lastFile&&String(D.source||'').startsWith(lastFile.name))fd.append('video',lastFile);
   try{const r=await fetch(url+'/store',{method:'POST',headers:tok?{Authorization:'Bearer '+tok}:{},body:fd});if(!r.ok)throw Error('server '+r.status);const j=await r.json();
@@ -939,19 +939,19 @@ function mcState(mode){try{const al=BMP.motionAllowed?BMP.motionAllowed():{ok:tr
 function inr(v){return '₹'+(+v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function refreshModes(){const on=$('pmode').value==='online-gpu';$('mOff').classList.toggle('on',!on);if($('mOn'))$('mOn').classList.toggle('on',on);
   if(!BMP){$('pinfo').textContent=`Offline: processing and storage on this device (${DEV.gpuOk?'GPU + CPU':'CPU'}, free).`;return}
-  const al=BMP.motionAllowed?BMP.motionAllowed():{ok:true},st=mcState('gpu'),c=BMP.db.motionCompute||{},m=c.gpu||{},name=m.label||'NVIDIA GPU';
-  $('mOn').classList.toggle('lock',!al.ok);$('mOn').textContent=(al.ok?'':'🔒 ')+'☁️ Online · NVIDIA';
+  const al=BMP.motionAllowed?BMP.motionAllowed():{ok:true},st=mcState('gpu'),c=BMP.db.motionCompute||{},m=c.gpu||{},name=m.label||'BIOMOTOR GPU';
+  $('mOn').classList.toggle('lock',!al.ok);$('mOn').textContent=(al.ok?'':'🔒 ')+'☁️ Online · BIOMOTOR GPU';
   if(!al.ok&&on)setMode(false,true);
   const price=st.ok?(st.sess&&BMP.mcServer&&BMP.mcServer()&&!st.sess.byOwner?'the academy pays for its running time — processing is included':st.sess&&BMP.motionUid&&st.sess.byUid===BMP.motionUid()?'you switched it on — processing is included in your running time':inr(st.rate*(1+st.markup/100)/60)+' per processing-minute'+(st.fee?' + '+inr(st.fee)+' per analysis':'')):'';
   $('pinfo').textContent=!on?`Offline: processing and storage on this device (${DEV.gpuOk?'GPU + CPU':'CPU'}, free).`
     :st.ok?`Online: ${name} is ON · ${price}${m.until?' · auto-off '+new Date(m.until).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):''} · storage online.`
-    :`Online chosen, but ${name} is OFF — this device is used for now (free). Switch NVIDIA on to process online.`;
-  /* NVIDIA ON / OFF switch, for the owner and for staff with approved access */
+    :`Online chosen, but ${name} is OFF — this device is used for now (free). Switch BIOMOTOR GPU on to process online.`;
+  /* BIOMOTOR GPU ON / OFF switch, for the owner and for staff with approved access */
   const box=$('nvBox');box.hidden=!al.ok||!m.url&&!m.on;if(box.hidden)return;
   const can=m.on?(BMP.nvCanStop&&BMP.nvCanStop()):true;$('nvState').innerHTML=`<span class="dot ${m.on?'on':''}"></span><b>${esc(name)}: ${m.on?'ON':'OFF'}</b>`;
   const mx=BMP.nvMaxH?BMP.nvMaxH():0,H=[['0.5','30 min'],['1','1 hour'],['2','2 hours'],['4','4 hours'],['8','8 hours']].filter(([v])=>!mx||+v<=mx).concat(mx?[]:[['0','Until switched off']]),sel=$('nvH'),cur=sel.value;
   if(sel.options.length!==H.length)sel.innerHTML=H.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');if(H.some(([v])=>v===cur))sel.value=cur;sel.hidden=!!m.on;
-  const b=$('nvBtn');b.hidden=m.on&&!can;b.textContent=m.on?'Switch NVIDIA off':'Switch NVIDIA on';b.className=m.on?'ghost':''}
+  const b=$('nvBtn');b.hidden=m.on&&!can;b.textContent=m.on?'Switch BIOMOTOR GPU off':'Switch BIOMOTOR GPU on';b.className=m.on?'ghost':''}
 function logUsage(mode,videoSec,procSec){try{const u=BMP.user()||{},uid=BMP.motionUid?BMP.motionUid():(u.id||''),st=mode==='device'?null:mcState(mode),own=st&&st.sess&&(st.sess.byUid===uid||(BMP.mcServer&&BMP.mcServer()&&!st.sess.byOwner));
   const amount=st&&st.ok&&!own?procSec/3600*st.rate*(1+st.markup/100)+st.fee:0;
   const r={id:'mu'+Date.now().toString(36),ts:Date.now(),date:todayStr(),uid,uname:u.name||'—',role:u.owner?'Owner':(u.role||''),email:u.email||'',aid:$('ath').value||'',mode,
@@ -1091,7 +1091,7 @@ function modeTab(t){['tabUp','tabLive','tabJoin'].forEach(id=>$(id).classList.to
 $('vid').onchange=e=>{const f=e.target.files;if(f&&f.length)processVideo(f);e.target.value=''};
 showDevice();if(!BMP)$('mOn').remove();refreshModes();
 $('mOff').onclick=()=>setMode(false);if($('mOn'))$('mOn').onclick=()=>setMode(true);
-$('nvBtn').onclick=()=>{const m=(BMP.db.motionCompute||{}).gpu||{};try{if(m.on){BMP.nvOff();stat('NVIDIA switched off — new videos are processed on this device.')}else{BMP.nvOn($('nvH').value);setMode(true);stat('NVIDIA switched on — new videos are processed online.')}}catch(e){stat('Could not switch NVIDIA: '+(e.message||e))}refreshModes()};
+$('nvBtn').onclick=()=>{const m=(BMP.db.motionCompute||{}).gpu||{};try{if(m.on){BMP.nvOff();stat('BIOMOTOR GPU switched off — new videos are processed on this device.')}else{BMP.nvOn($('nvH').value);setMode(true);stat('BIOMOTOR GPU switched on — new videos are processed online.')}}catch(e){stat('Could not switch BIOMOTOR GPU: '+(e.message||e))}refreshModes()};
 if(BMP){$('lvGuide').hidden=false;$('lvGuide').onclick=e=>{e.preventDefault();try{window.parent.motionTab('guide')}catch(err){}}}
 $('tabUp').onclick=()=>modeTab('up');$('tabLive').onclick=()=>modeTab('live');$('tabJoin').onclick=()=>modeTab('join');
 document.querySelectorAll('.setup button[data-n]').forEach(b=>b.onclick=()=>lvSetup(+b.dataset.n));lvSetup(2);
