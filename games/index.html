@@ -364,17 +364,27 @@ async function capWrite(blob,name,onp){const F=CAP.Plugins.Filesystem,CH=786432,
 async function vidSave(blob,name,share){const file=(()=>{try{return new File([blob],name,{type:blob.type})}catch(e){return null}})();
  const btn=$(share?'shr':'dl'),lbl=btn?btn.textContent:'';const busy=on=>{['dl','shr'].forEach(i=>{const x=$(i);if(x)x.disabled=on})};
  try{
-  if(CAP&&CAP.Plugins&&CAP.Plugins.Filesystem){busy(true);const F=CAP.Plugins.Filesystem,act=share?'Getting the video ready to share':'Downloading video';
+  if(CAP&&CAP.Plugins&&CAP.Plugins.Filesystem){busy(true);const act=share?'Getting the video ready to share':'Downloading video';
    const pr=p=>{const t=`${share?'↗':'⬇'} ${act}… ${Math.round(p*100)}%`;banner(t,p);vnote(t);if(btn)btn.textContent=`${share?'↗':'⬇'} ${Math.round(p*100)}%`};
-   pr(0);const{uri,path}=await capWrite(blob,name,pr);
-   if(share&&CAP.Plugins.Share){banner('↗ Opening share…',1);await CAP.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});banner('');vnote('You can share it again any time.');return}
-   /* download: copy (inside the phone, fast) to Documents › BIOMOTOR – the phone's Files app shows it there */
-   try{await limit(F.copy({from:path,directory:'CACHE',to:'BIOMOTOR/'+name,toDirectory:'DOCUMENTS'}),15000,'Saving to Documents');
-    banner('✓ Video saved: Files › Documents › BIOMOTOR',1);vnote('✓ Saved in Files › Documents › BIOMOTOR › '+name);later(()=>banner(''),6000);return}catch(e){}
-   /* this phone does not let the app write to Documents: let the person choose where to keep it */
-   banner('Choose "Save to device", Files or Drive to keep the video',1);
-   if(CAP.Plugins.Share)await CAP.Plugins.Share.share({title:'Save the BIOMOTOR game video',files:[uri],dialogTitle:'Save or send the game video'}).catch(()=>{});
-   banner('');vnote('Pick "Save to device", Files or Drive in the menu to keep the video.');return}
+   pr(0);
+   /* the app's file and share plugins only answer the main BIOMOTOR page, so the video is handed to it */
+   const r=await new Promise(res=>{const id=Math.random().toString(36).slice(2);let seen=false,idle;
+    const kick=ms=>{clearTimeout(idle);idle=setTimeout(()=>{removeEventListener('message',on);res(seen?{error:'The app stopped answering'}:{none:true})},ms)};
+    const on=e=>{const m=e.data;if(e.origin!==location.origin||!m||m.type!=='bm-video-status'||m.id!==id)return;seen=true;kick(45000);
+     if(m.p!=null)pr(m.p);if(m.step==='share')banner('↗ Opening share…',1);if(m.step==='pick')banner('Choose "Save to device", Files or Drive to keep the video',1);
+     if(m.done||m.error){clearTimeout(idle);removeEventListener('message',on);res(m)}};
+    addEventListener('message',on);kick(6000);
+    try{TOP.postMessage({type:'bm-video',id,blob,name,share},location.origin)}catch(e){clearTimeout(idle);removeEventListener('message',on);res({none:true})}});
+   if(r.done){banner(r.done==='documents'?'✓ Video saved: Files › Documents › BIOMOTOR':'',1);
+    vnote(r.done==='documents'?'✓ Saved in Files › Documents › BIOMOTOR › '+name:r.done==='shared'?'You can share it again any time.':'Pick "Save to device", Files or Drive in the menu to keep the video.');
+    if(r.done==='documents')later(()=>banner(''),6000);else banner('');return}
+   if(r.error&&r.error!=='no-app')throw new Error(r.error);
+   if(r.none){/* an older BIOMOTOR page without the helper: try the plugins directly */
+    const F=CAP.Plugins.Filesystem,{uri,path}=await capWrite(blob,name,pr);
+    if(share&&CAP.Plugins.Share){banner('↗ Opening share…',1);await CAP.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});banner('');return}
+    try{await limit(F.copy({from:path,directory:'CACHE',to:'BIOMOTOR/'+name,toDirectory:'DOCUMENTS'}),15000,'Saving to Documents');banner('✓ Video saved: Files › Documents › BIOMOTOR',1);vnote('✓ Saved in Files › Documents › BIOMOTOR › '+name);later(()=>banner(''),6000);return}catch(e){}
+    if(CAP.Plugins.Share)await CAP.Plugins.Share.share({title:'Save the BIOMOTOR game video',files:[uri],dialogTitle:'Save or send the game video'}).catch(()=>{});banner('');return}
+   banner('')}
   if(share){const N=TOP.navigator||navigator;if(file&&N.canShare&&N.canShare({files:[file]})){await N.share({files:[file],title:'BIOMOTOR game video'});return}
    vnote('Sharing is not available here – the video is downloaded instead; share it from your gallery or files.')}
   /* download from the main page (some phones block downloads that start inside an embedded page) */

@@ -4560,6 +4560,26 @@ async function fcPdf(id){if(FC.busy)return;const r=byId('fitConsults',id);if(!r)
  try{const L=await fcLib();const bytes=await fcBuild(L,r);const C=fcCalc(r);
   const name=('Fitness-Consultation_'+C.client+'_'+(r.date||today())).replace(/[^\w.-]+/g,'_')+'.pdf';await fcDownload(bytes,name);toast('PDF ready: '+name)}
  catch(e){console.error(e);toast('PDF failed: '+(e.message||e))}FC.busy=false}
+/* ===== Game videos in the Android / iPhone app =====
+   The games run inside a frame, and the app's file and share plugins only answer this main page.
+   So the games page sends the finished video here; this page writes it in small pieces to the app's cache,
+   reports progress back, then copies it to Documents › BIOMOTOR or opens the share menu. */
+(function(){const lim=(p,ms,w)=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n(new Error(w+' took too long')),ms))]);
+ const b64=part=>new Promise((y,n)=>{const r=new FileReader();r.onload=()=>y(String(r.result).split(',')[1]||'');r.onerror=()=>n(r.error);r.readAsDataURL(part)});
+ window.addEventListener('message',async e=>{const d=e.data;if(e.origin!==location.origin||!d||d.type!=='bm-video')return;
+  const say=m=>{try{e.source.postMessage(Object.assign({type:'bm-video-status',id:d.id},m),location.origin)}catch(_){}};
+  const cap=window.Capacitor;if(!(cap&&cap.isNativePlatform&&cap.isNativePlatform()&&cap.Plugins&&cap.Plugins.Filesystem))return say({error:'no-app'});
+  const F=cap.Plugins.Filesystem,blob=d.blob,path='BIOMOTOR/'+d.name,CH=393216;let uri='';say({p:0});
+  try{try{await lim(F.deleteFile({path,directory:'CACHE'}),4000,'Cleaning')}catch(_){}
+   for(let i=0;i<blob.size;i+=CH){const data=await b64(blob.slice(i,i+CH));
+    if(!i)uri=(await lim(F.writeFile({path,data,directory:'CACHE',recursive:true}),30000,'Writing the video')).uri;
+    else await lim(F.appendFile({path,data,directory:'CACHE'}),30000,'Writing the video');
+    say({p:Math.min(1,(i+CH)/blob.size)})}
+   if(!uri)try{uri=(await F.getUri({path,directory:'CACHE'})).uri}catch(_){}
+   if(d.share){say({step:'share'});if(cap.Plugins.Share)await cap.Plugins.Share.share({title:'BIOMOTOR game video',files:[uri],dialogTitle:'Share the game video'}).catch(()=>{});return say({done:'shared'})}
+   try{await lim(F.copy({from:path,directory:'CACHE',to:path,toDirectory:'DOCUMENTS'}),15000,'Saving to Documents');return say({done:'documents'})}catch(_){}
+   say({step:'pick'});if(cap.Plugins.Share)await cap.Plugins.Share.share({title:'Save the BIOMOTOR game video',files:[uri],dialogTitle:'Save or send the game video'}).catch(()=>{});say({done:'picked'})
+  }catch(err){say({error:(err&&err.message)||String(err)})}})})();
 async function fcDownload(bytes,name){const cap=window.Capacitor;
  if(cap&&cap.isNativePlatform&&cap.isNativePlatform()&&cap.Plugins&&cap.Plugins.Filesystem){let b='';for(let i=0;i<bytes.length;i+=0x8000)b+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
   const F=cap.Plugins.Filesystem;let res;try{res=await F.writeFile({path:name,data:btoa(b),directory:'DOCUMENTS',recursive:true})}catch(e){res=await F.writeFile({path:name,data:btoa(b),directory:'CACHE'})}
@@ -9237,7 +9257,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v224-2026-12-18';
+const BM_APP_VER='biomotor-v225-2026-12-18';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
