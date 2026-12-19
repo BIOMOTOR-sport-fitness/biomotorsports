@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>BIOMOTOR Games on TV</title>
+<link rel="icon" href="assets/bm-fav.png">
+<!-- BIOMOTOR – TV screen for Games (v251)
+     Open this page on a TV browser (Android TV, Google TV, Fire TV, smart TV) or a laptop connected to a TV.
+     It shows a 6-character code. The player types the code in BIOMOTOR → Games → Connect to TV on the phone, tablet or laptop that
+     has the camera. The game picture then comes to this screen as live video (WebRTC, device to device).
+     The code only lives on this screen; the pairing messages use a Supabase broadcast channel named after it (no database, no login
+     on the TV). "Play on this TV" opens the games here for a TV or laptop that has its own camera. -->
+<style>
+:root{--or:#f26a1b;--navy:#121650;--ink:#fff;--mut:#b9bcdc}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b0d2a;color:var(--ink);font:2.2vh/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.6vh;padding:4vh 6vw;text-align:center;background:var(--navy)}
+#wait img{height:11vh;width:auto;background:#fff;border-radius:1.2vh;padding:1vh 1.6vh}
+h1{margin:0;font-size:5vh;line-height:1.1;font-weight:800}
+.code{font:800 15vh/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:2.2vh;color:#fff;background:#1e2468;border:.4vh solid var(--or);border-radius:2vh;padding:2vh 3vh 2vh 5.2vh}
+ol{margin:0;padding:0;list-style:none;display:flex;gap:2.4vw;flex-wrap:wrap;justify-content:center;max-width:150vh}
+ol li{flex:1 1 30vh;background:#1a1f5e;border-radius:1.6vh;padding:1.8vh 2vh;text-align:left;font-size:2.4vh;color:var(--mut)}
+ol li b{display:block;color:#fff;font-size:2.7vh;margin-bottom:.4vh}
+ol li span.n{display:inline-block;color:var(--or);font-weight:900;font-size:3.6vh;margin-right:.6vh}
+.btn{font:inherit;font-size:2.6vh;font-weight:800;color:#fff;background:transparent;border:.3vh solid #8f94c8;border-radius:1.2vh;padding:1.4vh 3vh;cursor:pointer}
+.btn:focus,.btn:hover{outline:.5vh solid var(--or);outline-offset:.4vh;border-color:var(--or)}
+.note{font-size:2vh;color:var(--mut);max-width:120vh}
+#st{font-size:2.6vh;font-weight:700;color:#ffb27a;min-height:3.4vh}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+#ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,10,34,.82);text-align:center;padding:5vh}
+#ov .box{background:#141a5a;border:.3vh solid #2c3380;border-radius:2.4vh;padding:4vh 6vh;max-width:120vh}
+#ov .big{font-size:16vh;font-weight:900;color:var(--or);line-height:1}
+#ov .stars{font-size:7vh;color:#f5b301;letter-spacing:1vh}
+#tag{position:fixed;right:2vh;bottom:2vh;display:none;font-size:1.8vh;font-weight:700;background:rgba(0,0,0,.55);border-radius:99px;padding:.6vh 1.6vh;color:#fff}
+body.live{cursor:none}
+</style>
+</head>
+<body>
+<section id="wait">
+ <img src="games/logo.png" alt="BIOMOTOR Sport and Fitness">
+ <h1>Play BIOMOTOR Games on this TV</h1>
+ <div class="code" id="code" aria-live="polite">······</div>
+ <div id="st">Getting a code…</div>
+ <ol>
+  <li><span class="n">1</span><b>On your phone</b>Open BIOMOTOR → Games → <i>Connect to TV</i></li>
+  <li><span class="n">2</span><b>Type this code</b>Phone and TV on the same Wi-Fi</li>
+  <li><span class="n">3</span><b>Place the phone</b>At waist height below the TV, facing you. Step back 2–3 m.</li>
+ </ol>
+ <button class="btn" id="here">This TV has a camera – play on this TV</button>
+ <div class="note">The camera and the game run on the phone; this screen only shows the picture. Sound plays on the phone. Children play with an adult watching.</div>
+</section>
+<video id="v" autoplay muted playsinline></video>
+<div id="ov" role="status"><div class="box" id="ovb"></div></div>
+<div id="tag"></div>
+<script>
+(function(){
+'use strict';
+const $=i=>document.getElementById(i);
+const ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
+const S={sb:null,ch:null,code:'',ph:'',pc:null,ice:[],codeT:null,lock:null};
+const st=t=>{$('st').textContent=t};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const newCode=()=>{const a=new Uint32Array(6);crypto.getRandomValues(a);return Array.from(a,x=>ABC[x%ABC.length]).join('')};
+const send=m=>{try{S.ch&&S.ch.send({type:'broadcast',event:'tv',payload:Object.assign({from:'tv',to:S.ph},m)})}catch(e){}};
+$('here').onclick=()=>{location.href='games/?tv=1'};
+$('here').focus();
+
+function parseCfg(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
+function lib(){return window.supabase&&window.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=ok;s.onerror=()=>no(new Error('lib'));document.head.appendChild(s)})}
+async function boot(){
+ try{const r=await fetch('sk/config.sk',{cache:'no-store'});const c=parseCfg(r.ok?await r.text():'');if(!c.url||!c.key)throw new Error('cfg');
+  await lib();S.sb=window.supabase.createClient(c.url.replace(/\/+$/,''),c.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})}
+ catch(e){st('No internet connection to BIOMOTOR. Check the TV\'s Wi-Fi, then reload this page.');$('code').textContent='------';setTimeout(boot,15000);return}
+ fresh()}
+/* a new code: on start, after a game session ends, and every 10 minutes while nobody connects */
+function fresh(){
+ closePeer();if(S.ch){try{S.ch.unsubscribe()}catch(e){}S.ch=null}
+ S.code=newCode();S.ph='';$('code').textContent=S.code;st('Waiting for your phone…');showWait();
+ const ch=S.ch=S.sb.channel('bmtv-'+S.code,{config:{broadcast:{self:false,ack:false}}});
+ ch.on('broadcast',{event:'tv'},({payload:m})=>onMsg(m||{})).subscribe(x=>{if(x==='CHANNEL_ERROR'||x==='TIMED_OUT'){st('Lost the connection to BIOMOTOR – getting a new code…');setTimeout(fresh,5000)}});
+ clearTimeout(S.codeT);S.codeT=setTimeout(()=>{if(!S.pc)fresh()},600000)}
+async function onMsg(m){
+ if(!m||!m.ph||m.from==='tv')return;
+ if(m.t==='join'){
+  if(S.ph&&S.ph!==m.ph&&S.pc&&S.pc.connectionState==='connected'){const k=S.ph;S.ph=m.ph;send({t:'busy'});S.ph=k;return}
+  if(S.ph!==m.ph){closePeer();S.ph=m.ph}
+  st('Phone found – connecting…');send({t:'ready'});return}
+ if(m.ph!==S.ph)return;
+ try{
+  if(m.t==='offer'&&m.sdp){closePeer();const pc=S.pc=new RTCPeerConnection({iceServers:ICE});
+   pc.ontrack=e=>{const v=$('v');v.srcObject=e.streams&&e.streams[0]?e.streams[0]:new MediaStream([e.track]);v.play().catch(()=>{})};
+   pc.onicecandidate=e=>{if(e.candidate)send({t:'ice',c:e.candidate.toJSON()})};
+   pc.onconnectionstatechange=()=>{const c=pc.connectionState;if(c==='connected')showLive();else if(c==='failed'){st('The video could not reach this TV. Put the phone and the TV on the same Wi-Fi and try again.');setTimeout(fresh,4000)}};
+   await pc.setRemoteDescription({type:'offer',sdp:m.sdp});const a=await pc.createAnswer();await pc.setLocalDescription(a);send({t:'answer',sdp:pc.localDescription.sdp});
+   S.ice.splice(0).forEach(c=>pc.addIceCandidate(c).catch(()=>{}))}
+  else if(m.t==='ice'&&m.c){if(S.pc&&S.pc.remoteDescription)await S.pc.addIceCandidate(m.c).catch(()=>{});else S.ice.push(m.c)}
+  else if(m.t==='state')state(m);
+  else if(m.t==='bye'){st('The phone disconnected.');fresh()}
+ }catch(e){st('Connection problem – try again from the phone.')}}
+function closePeer(){try{S.pc&&S.pc.close()}catch(e){}S.pc=null;S.ice=[];const v=$('v');try{v.srcObject=null}catch(e){}}
+function showWait(){document.body.classList.remove('live');$('wait').style.display='flex';$('v').style.display='none';$('ov').style.display='none';$('tag').style.display='none';
+ if(S.lock){S.lock.release().catch(()=>{});S.lock=null}setTimeout(()=>$('here').focus(),50)}
+function showLive(){clearTimeout(S.codeT);document.body.classList.add('live');$('wait').style.display='none';$('v').style.display='block';$('tag').style.display='block';$('tag').textContent='BIOMOTOR · '+S.code;
+ try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{S.lock=l},()=>{})}catch(e){}
+ try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(()=>{})}catch(e){}}
+function state(m){const ov=$('ov'),b=$('ovb');
+ if(m.s==='play'){ov.style.display='none';return}
+ if(m.s==='result'){const n=Math.max(0,Math.min(3,+m.stars||0));b.innerHTML=`<div style="font-size:3.4vh;font-weight:800">${esc(m.title)}</div><div class="big">${esc(m.score)}</div><div class="stars">${'★'.repeat(n)}<span style="opacity:.25">${'★'.repeat(3-n)}</span></div><div style="font-size:2.8vh;color:#b9bcdc">${esc(m.unit)}</div><div style="font-size:2.2vh;color:#b9bcdc;margin-top:2vh">Play again or choose another game on the phone</div>`;ov.style.display='flex';return}
+ b.innerHTML='<div style="font-size:5vh;font-weight:800">📺 TV connected</div><div style="font-size:3vh;color:#b9bcdc;margin-top:1.4vh">Choose a game on the phone. Then step back 2–3 m so your whole body is in view.</div>';ov.style.display='flex'}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.pc&&S.pc.connectionState==='connected'&&!S.lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{S.lock=l},()=>{})});
+addEventListener('pagehide',()=>{if(S.ph)send({t:'bye'})});
+if(!window.RTCPeerConnection){st('This TV browser cannot show live video. Use screen mirroring from the phone instead (Cast / Smart View / AirPlay).');$('code').textContent='------'}
+else boot();
+})();
+</script>
+</body>
+</html>
