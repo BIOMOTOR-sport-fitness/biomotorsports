@@ -13,7 +13,7 @@ if (typeof P === 'undefined' || !P['games']) return;
 const E = typeof esc === 'function' ? esc : s => String(s == null ? '' : s);
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const TV = window.BMTV = { on: false, code: '', ph: '', ch: null, pc: null, cv: null, track: null, st: '', stAt: 0, msg: '', ok: false, joinT: null, failT: null };
+const TV = window.BMTV = { src: 'game', scr: null, on: false, code: '', ph: '', ch: null, pc: null, cv: null, track: null, st: '', stAt: 0, msg: '', ok: false, joinT: null, failT: null };
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, 6);
 const rid = () => Array.from({ length: 10 }, () => ABC[Math.random() * ABC.length | 0]).join('');
 const tvUrl = () => { try { return /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname) ? location.origin + '/tv' : 'https://app.biomotorsports.com/tv'; } catch (e) { return 'https://app.biomotorsports.com/tv'; } };
@@ -35,6 +35,7 @@ function gameState() {
 }
 function send(m) { try { if (TV.ch) TV.ch.send({ type: 'broadcast', event: 'tv', payload: Object.assign({ ph: TV.ph }, m) }); } catch (e) {} }
 function stream() {
+  if (TV.src === 'screen') { const t = TV.scr && TV.scr.getVideoTracks()[0]; TV.track = t || null; return t ? TV.scr : null; }
   const d = fdoc(), cv = d && d.getElementById('cv');
   if (!cv || !cv.captureStream) return null;
   const s = cv.captureStream(30), t = s.getVideoTracks()[0];
@@ -43,14 +44,20 @@ function stream() {
 }
 function say(msg, ok) { TV.msg = msg; TV.ok = !!ok; tvBarDraw(); const m = document.getElementById('tvMsg'); if (m) { m.textContent = msg; m.style.color = ok ? 'var(--green,#16a34a)' : ''; } }
 
-async function tvConnect(raw) {
+async function tvConnect(raw, src) {
   const code = cleanCode(raw);
   if (code.length !== 6) return say('Type the 6 letters / numbers shown on the TV.');
   if (TV.on) tvStop(true);
+  if (src === 'screen') {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return say('This device cannot share its screen from the browser. Use screen mirroring (Cast / Smart View / AirPlay).');
+    try { TV.scr = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: true }); }
+    catch (e) { return say('Screen sharing was not allowed. Press Share again and choose this tab, window or screen.'); }
+    const vt = TV.scr.getVideoTracks()[0]; if (vt) { try { vt.contentHint = 'detail'; } catch (e) {} vt.onended = () => { if (TV.on) tvStop(true); }; }
+  }
   if (!window.RTCPeerConnection) return say('This browser cannot send video to a TV. Use Chrome, Edge or Safari, or use screen mirroring.');
   const ch = window.BMP && BMP.channel ? BMP.channel('bmtv-' + code) : null;
   if (!ch) return say('Playing on a TV needs the internet and a signed-in BIOMOTOR account. Or use screen mirroring.');
-  Object.assign(TV, { on: true, code, ph: rid(), ch, pc: null, st: '', stAt: 0 });
+  Object.assign(TV, { on: true, src: src === 'screen' ? 'screen' : 'game', code, ph: rid(), ch, pc: null, st: '', stAt: 0 });
   try { localStorage.setItem('bm_tv_code', code); } catch (e) {}
   say('Looking for the TV…');
   ch.on('broadcast', { event: 'tv' }, ({ payload: m }) => onMsg(m || {})).subscribe(st => {
@@ -74,15 +81,16 @@ async function onMsg(m) {
 async function startPeer() {
   clearInterval(TV.joinT);
   const s = stream();
-  if (!s || !TV.track) { tvStop(true); return say('Open the Games page first, then connect the TV.'); }
+  if (!s || !TV.track) { tvStop(true); return say(TV.src === 'screen' ? 'Screen sharing stopped – press Share again.' : 'Open the Games page first, then connect the TV.'); }
   const pc = TV.pc = new RTCPeerConnection({ iceServers: ICE });
   const snd = pc.addTrack(TV.track, s);
+  if (TV.src === 'screen') s.getAudioTracks().forEach(a => pc.addTrack(a, s));
   try { const p = snd.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}]; p.encodings[0].maxBitrate = 4000000; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = 1; p.degradationPreference = 'maintain-resolution'; await snd.setParameters(p); } catch (e) {}
   TV.snd = snd;
   pc.onicecandidate = e => { if (e.candidate) send({ t: 'ice', c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
     const c = pc.connectionState;
-    if (c === 'connected') { clearTimeout(TV.failT); say('📺 TV connected – the game shows on the TV. Sound stays on this device.', true); sendState(true); }
+    if (c === 'connected') { clearTimeout(TV.failT); say(TV.src === 'screen' ? '📺 TV connected – this screen shows on the TV.' : '📺 TV connected – the game shows on the TV. Sound stays on this device.', true); sendState(true); }
     else if (c === 'failed') { tvStop(true); say('The video could not reach the TV. Put this device and the TV on the same Wi-Fi and try again, or use screen mirroring.'); }
     else if (c === 'disconnected') say('TV connection lost – trying again…');
   };
@@ -93,7 +101,7 @@ async function startPeer() {
   TV.failT = setTimeout(() => { if (TV.on && pc.connectionState !== 'connected') { tvStop(true); say('The video could not reach the TV. Put this device and the TV on the same Wi-Fi and try again, or use screen mirroring.'); } }, 30000);
 }
 function sendState(force) {
-  const g = gameState(), k = JSON.stringify(g);
+  const g = TV.src === 'screen' ? { s: 'play' } : gameState(), k = JSON.stringify(g);
   if (force || k !== TV.st || Date.now() - TV.stAt > 5000) { TV.st = k; TV.stAt = Date.now(); send(Object.assign({ t: 'state' }, g)); }
 }
 function tvStop(tell) {
@@ -101,13 +109,15 @@ function tvStop(tell) {
   clearInterval(TV.joinT); clearTimeout(TV.failT);
   try { TV.pc && TV.pc.close(); } catch (e) {}
   try { TV.track && TV.track.stop(); } catch (e) {}
+  try { TV.scr && TV.scr.getTracks().forEach(t => t.stop()); } catch (e) {}
   const ch = TV.ch; if (ch) setTimeout(() => { try { ch.unsubscribe(); } catch (e) {} }, tell ? 400 : 0);
-  Object.assign(TV, { on: false, pc: null, ch: null, cv: null, track: null, snd: null });
+  Object.assign(TV, { on: false, pc: null, ch: null, cv: null, track: null, snd: null, scr: null });
   say(''); tvBarDraw();
 }
 /* keep the TV in step: new game screen after the page redraws, the game state, leaving the Games page */
 setInterval(() => {
   if (!TV.on) return;
+  if (TV.src === 'screen') { if (TV.pc) sendState(false); return; }
   if (location.hash !== '#games') { tvStop(true); return; }
   if (!TV.pc) return;
   const d = fdoc(), cv = d && d.getElementById('cv');
@@ -118,6 +128,7 @@ addEventListener('pagehide', () => { if (TV.on) tvStop(true); });
 
 /* ---------- the bar above the games and the "Play on TV" window ---------- */
 function tvBarHtml() {
+  if (TV.src === 'screen' && TV.on) return `<span style="font-size:22px" aria-hidden="true">📺</span><div style="flex:1;min-width:180px"><b>This screen is on the TV</b><div class="muted" style="font-size:12.5px">Stop sharing to show the game alone</div></div><button class="btn" onclick="tvStop(true)">Stop sharing</button>`;
   const live = TV.on && TV.pc && TV.pc.connectionState === 'connected';
   return `<span style="font-size:22px" aria-hidden="true">📺</span><div style="flex:1;min-width:180px"><b>${live ? 'Playing on the TV' : 'Play on a TV'}</b><div class="muted" style="font-size:12.5px">${live ? 'Code ' + E(TV.code) + ' · stand 2–3 m from this device and watch the TV' : TV.on ? E(TV.msg) : 'Show the game on a big screen – the camera stays on this device'}</div></div>` +
     (TV.on ? `<button class="btn" onclick="tvStop(true)">Disconnect TV</button>` : `<button class="btn pri" onclick="tvOpen()">Connect to TV</button>`);

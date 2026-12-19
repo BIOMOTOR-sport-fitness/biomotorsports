@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>BIOMOTOR Games on TV</title>
+<title>BIOMOTOR on TV</title>
 <link rel="icon" href="assets/bm-fav.png">
 <!-- BIOMOTOR – TV screen for Games (v251)
      Open this page on a TV browser (Android TV, Google TV, Fire TV, smart TV) or a laptop connected to a TV.
@@ -40,16 +40,16 @@ body.live{cursor:none}
 <body>
 <section id="wait">
  <img src="games/logo.png" alt="BIOMOTOR Sport and Fitness">
- <h1>Play BIOMOTOR Games on this TV</h1>
+ <h1>BIOMOTOR on this TV</h1>
  <div class="code" id="code" aria-live="polite">······</div>
  <div id="st">Getting a code…</div>
  <ol>
-  <li><span class="n">1</span><b>On your phone</b>Open BIOMOTOR → Games → <i>Connect to TV</i></li>
+  <li><span class="n">1</span><b>On your phone or computer</b>BIOMOTOR → Games → <i>Connect to TV</i>, or 📺 → <i>Share to TV</i></li>
   <li><span class="n">2</span><b>Type this code</b>Phone and TV on the same Wi-Fi</li>
   <li><span class="n">3</span><b>Place the phone</b>At waist height below the TV, facing you. Step back 2–3 m.</li>
  </ol>
- <button class="btn" id="here">This TV has a camera – play on this TV</button>
- <div class="note">The camera and the game run on the phone; this screen only shows the picture. Sound plays on the phone. Children play with an adult watching.</div>
+ <div style="display:flex;gap:2vw;flex-wrap:wrap;justify-content:center"><button class="btn" id="full" style="background:var(--or);border-color:var(--or)">Open the full BIOMOTOR platform on this TV</button><button class="btn" id="here">This TV has a camera – play games here</button></div>
+ <div class="note">With a code, the phone or computer runs BIOMOTOR and this screen shows the picture. <b>Open the full platform</b> runs BIOMOTOR on the TV itself – sign in once; use the arrow keys, OK and Back on the remote. Children play games with an adult watching.</div>
 </section>
 <video id="v" autoplay muted playsinline></video>
 <div id="ov" role="status"><div class="box" id="ovb"></div></div>
@@ -66,7 +66,11 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const newCode=()=>{const a=new Uint32Array(6);crypto.getRandomValues(a);return Array.from(a,x=>ABC[x%ABC.length]).join('')};
 const send=m=>{try{S.ch&&S.ch.send({type:'broadcast',event:'tv',payload:Object.assign({from:'tv',to:S.ph},m)})}catch(e){}};
 $('here').onclick=()=>{location.href='games/?tv=1'};
-$('here').focus();
+$('full').onclick=()=>{location.href='./?tv=1'};
+$('full').focus();
+/* remote: left / right between the two buttons; OK on the live picture turns the sound on (shared screens can have sound) */
+addEventListener('keydown',e=>{if(/^Arrow(Left|Right|Up|Down)$/.test(e.key)&&$('wait').style.display!=='none'){const b=[$('full'),$('here')];const i=b.indexOf(document.activeElement);b[(i+(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)+2)%2].focus();e.preventDefault()}
+ if((e.key==='Enter'||e.key===' ')&&document.body.classList.contains('live')){const v=$('v');v.muted=false;v.play().catch(()=>{});$('tag').textContent='BIOMOTOR · '+S.code+' · sound on'}});
 
 function parseCfg(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
 function lib(){return window.supabase&&window.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=ok;s.onerror=()=>no(new Error('lib'));document.head.appendChild(s)})}
@@ -102,8 +106,8 @@ async function onMsg(m){
  }catch(e){st('Connection problem – try again from the phone.')}}
 function closePeer(){try{S.pc&&S.pc.close()}catch(e){}S.pc=null;S.ice=[];const v=$('v');try{v.srcObject=null}catch(e){}}
 function showWait(){document.body.classList.remove('live');$('wait').style.display='flex';$('v').style.display='none';$('ov').style.display='none';$('tag').style.display='none';
- if(S.lock){S.lock.release().catch(()=>{});S.lock=null}setTimeout(()=>$('here').focus(),50)}
-function showLive(){clearTimeout(S.codeT);document.body.classList.add('live');$('wait').style.display='none';$('v').style.display='block';$('tag').style.display='block';$('tag').textContent='BIOMOTOR · '+S.code;
+ if(S.lock){S.lock.release().catch(()=>{});S.lock=null}setTimeout(()=>$('full').focus(),50)}
+function showLive(){clearTimeout(S.codeT);setTimeout(()=>{const v=$('v');if(v.muted&&v.srcObject&&v.srcObject.getAudioTracks().length)$('tag').textContent='BIOMOTOR · '+S.code+' · press OK for sound'},1500);document.body.classList.add('live');$('wait').style.display='none';$('v').style.display='block';$('tag').style.display='block';$('tag').textContent='BIOMOTOR · '+S.code;
  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{S.lock=l},()=>{})}catch(e){}
  try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(()=>{})}catch(e){}}
 function state(m){const ov=$('ov'),b=$('ovb');

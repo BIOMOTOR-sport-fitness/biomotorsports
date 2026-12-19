@@ -671,6 +671,7 @@ addEventListener('keydown',e=>{
  L.forEach(x=>{if(x===a)return;const q=x.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy,along=dx*d[0]+dy*d[1];if(along<=4)return;
   const side=Math.abs(dx*d[1])+Math.abs(dy*d[0]),sc=along+side*2.5;if(sc<bs){bs=sc;best=x}});
  if(best){best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'})}
+ else if(window.parent!==window){try{parent.postMessage({type:'bm-tv-exit',key:k},location.origin)}catch(x){}}
 });
 })();
 </script>
