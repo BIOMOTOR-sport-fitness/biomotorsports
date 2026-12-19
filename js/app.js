@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v248-2026-12-19';
+const BM_APP_VER='biomotor-v249-2026-12-19';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -10128,7 +10128,7 @@ const XP_GEN_TPL = [{ n: 'Baseline vitals & fitness (standard)', std: 1, f: ['Re
 const XP_KEYS = [['hrrest', /resting (hr|heart)/i], ['hrmax', /(max(imum)?|peak) ?(hr|heart)|hr ?(max|peak)/i], ['sbp', /systolic|\bsbp\b/i], ['dbp', /diastolic|\bdbp\b/i], ['ht', /^height/i], ['wt', /body ?weight/i], ['vo2', /vo2/i], ['six', /6-?min walk/i]];
 function xpDb() { db.xp = db.xp || {}; const X = db.xp; X.folders = X.folders || {}; X.hidden = X.hidden || []; X.cases = X.cases || []; X.logs = X.logs || []; return X; }
 const xpClone = o =>JSON.parse(JSON.stringify(o == null ? null : o));
-function xpF(id) { const X = xpDb(); let f = X.folders[id] || XPLIB[id]; if (X.folders[id] && XPLIB[id]) { const L = XPLIB[id], add = ['battery', 'sci', 'research', 'exlib', 'xtabs', 'ctabs', 'crit'].filter(k => L[k] && !X.folders[id][k]); if (add.length) { f = Object.assign({}, f); add.forEach(k => { f[k] = L[k]; }); } } return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
+function xpF(id) { const X = xpDb(); let f = X.folders[id] || XPLIB[id]; if (X.folders[id] && XPLIB[id]) { const L = XPLIB[id], add = ['battery', 'sci', 'research', 'exlib', 'xtabs', 'ctabs', 'crit'].filter(k => L[k] && (!X.folders[id][k] || k === 'xtabs' || k === 'ctabs')); if (add.length) { f = Object.assign({}, f); add.forEach(k => { f[k] = L[k]; }); } } return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
 function xpIds() { const X = xpDb(); return [...Object.keys(XPLIB).filter(k => !X.hidden.includes(k)), ...Object.keys(X.folders).filter(k => !XPLIB[k])]; }
 function xpDaily(f) { return [...(f.daily || []), ...XP_GEN_DAILY.filter(g => !(f.daily || []).some(d =>d.k === g.k))]; }
 const xpRefs = f => [...(f.refs || []), ...XP_REF_BASE];
