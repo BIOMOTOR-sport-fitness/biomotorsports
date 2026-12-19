@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v247-2026-12-19';
+const BM_APP_VER='biomotor-v248-2026-12-19';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -10128,7 +10128,7 @@ const XP_GEN_TPL = [{ n: 'Baseline vitals & fitness (standard)', std: 1, f: ['Re
 const XP_KEYS = [['hrrest', /resting (hr|heart)/i], ['hrmax', /(max(imum)?|peak) ?(hr|heart)|hr ?(max|peak)/i], ['sbp', /systolic|\bsbp\b/i], ['dbp', /diastolic|\bdbp\b/i], ['ht', /^height/i], ['wt', /body ?weight/i], ['vo2', /vo2/i], ['six', /6-?min walk/i]];
 function xpDb() { db.xp = db.xp || {}; const X = db.xp; X.folders = X.folders || {}; X.hidden = X.hidden || []; X.cases = X.cases || []; X.logs = X.logs || []; return X; }
 const xpClone = o =>JSON.parse(JSON.stringify(o == null ? null : o));
-function xpF(id) { const X = xpDb(); let f = X.folders[id] || XPLIB[id]; if (X.folders[id] && XPLIB[id]) { const L = XPLIB[id], add = ['battery', 'sci', 'research', 'exlib'].filter(k => L[k] && !X.folders[id][k]); if (add.length) { f = Object.assign({}, f); add.forEach(k => { f[k] = L[k]; }); } } return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
+function xpF(id) { const X = xpDb(); let f = X.folders[id] || XPLIB[id]; if (X.folders[id] && XPLIB[id]) { const L = XPLIB[id], add = ['battery', 'sci', 'research', 'exlib', 'xtabs', 'ctabs', 'crit'].filter(k => L[k] && !X.folders[id][k]); if (add.length) { f = Object.assign({}, f); add.forEach(k => { f[k] = L[k]; }); } } return f ? Object.assign(xpFolderNorm(xpClone(f)), { id, custom: !XPLIB[id], edited: !!(X.folders[id] && XPLIB[id]) }) : null; }
 function xpIds() { const X = xpDb(); return [...Object.keys(XPLIB).filter(k => !X.hidden.includes(k)), ...Object.keys(X.folders).filter(k => !XPLIB[k])]; }
 function xpDaily(f) { return [...(f.daily || []), ...XP_GEN_DAILY.filter(g => !(f.daily || []).some(d =>d.k === g.k))]; }
 const xpRefs = f => [...(f.refs || []), ...XP_REF_BASE];
@@ -10328,6 +10328,7 @@ function xpFolderView(f) { const X = xpDb(), t = XP.tab, T = { f: f.id }; let bo
   if (t === 'over') body = xpCard('Overview', `<p style="line-height:1.6;white-space:pre-line">${esc(f.overview || '')}</p>`, xpBtn('✎ Edit', `xpEdFolderInfo('${f.id}')`)) + (f.sci && f.sci.length ? `<div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')};background:linear-gradient(0deg,rgba(124,58,237,.06),rgba(124,58,237,.06)),var(--card)"><h3 style="margin-top:0">🔬 Scientific information</h3>${xpUl(f.sci)}<div class="muted" style="font-size:12px;margin-top:6px">Full references in the References tab.</div></div>` : '') + (f.research && f.research.length ? xpCard('Research evidence', xpTbl(['Study', 'Design', 'Finding', 'Practical use'], f.research)) : '') + xpCard('Screening & medical clearance', xpUl(f.screening), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'screening','Screening & medical clearance','Item')`));
   else if (t === 'bat' && f.battery && typeof xpBatView === 'function') body = xpBatView(f);
   else if (t === 'exlib' && f.exlib && typeof xpExLibView === 'function') body = xpExLibView(f);
+  else if (f.xtabs && f.xtabs.some(x => x[0] === t) && typeof window['xpX_' + t] === 'function') body = window['xpX_' + t](f);
   else if (t === 'test') body = xpSecTesting(f);
   else if (t === 'norm' && f.norms) body = xpSecNorms(f);
   else if (t === 'prog') body = xpSecProgDesign(T, f);
@@ -10335,7 +10336,7 @@ function xpFolderView(f) { const X = xpDb(), t = XP.tab, T = { f: f.id }; let bo
   else if (t === 'safe') body = xpCard('Guidelines & safety', xpUl(f.safety), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'safety','Guidelines & safety','Guideline')`));
   else if (t === 'refs') body = xpCard('References', xpUl(f.refs) + (XP_REF_BASE.length ? '<div class="muted" style="font-size:12px;margin-top:8px">Always included:</div>' + xpUl(XP_REF_BASE) : ''), xpBtn('✎ Edit', `xpEdList(${xpTS(T)},'refs','References','Reference')`));
   else if (t === 'pts') body = xpCard(`Patients – ${esc(f.name)}`, xpPatientsTable(X.cases.filter(c =>c.fid === f.id).map(c =>xpCaseInit(c)), 0), xpBtn('+ Add patient', `xpAddCase('${f.id}')`, 'pri sm'));
-  const tabs = `<div class="tabs" style="flex-wrap:wrap">${XP_TABS.flatMap(x => x[0] === 'over' && f.battery ? [x, ['bat', 'Assessment battery'], ...(f.exlib ? [['exlib', 'Exercise library']] : [])] : x[0] === 'test' && f.norms ? [x, ['norm', 'Normative data & calculator']] : [x]).map(([k, l]) => `<button class="tab ${t === k ? 'on' : ''}" onclick="XP.tab='${k}';render()">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs" style="flex-wrap:wrap">${XP_TABS.flatMap(x => x[0] === 'over' && (f.battery || f.xtabs) ? [x, ...(f.battery ? [['bat', 'Assessment battery']] : []), ...(f.exlib ? [['exlib', 'Exercise library']] : []), ...(f.xtabs || [])] : x[0] === 'test' && f.norms ? [x, ['norm', 'Normative data & calculator']] : [x]).map(([k, l]) => `<button class="tab ${t === k ? 'on' : ''}" onclick="XP.tab='${k}';render()">${l}</button>`).join('')}</div>`;
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn" onclick="XP.fid='';XP.cid='';render()">‹ All folders</button><span class="sp"></span>
     <button class="btn" onclick="xpPdfFolder('${f.id}')">Protocol PDF</button><button class="btn" onclick="xpPdfTpl('${f.id}',-1)">Templates PDF</button><button class="btn" onclick="xpEdFolderInfo('${f.id}')">Folder settings</button></div>
     <div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')}"><div style="font-size:13px" class="muted">EX.PX Clinical folder · changes here are the default for new patients</div><h2 style="margin:2px 0">${esc(f.name)}</h2></div>${tabs}${body}`; }
@@ -10438,12 +10439,13 @@ function xpCaseView(c) { const f = xpF(c.fid); if (!f) return '<p>Folder missing
   else if (t === 'prog') body = xpSecProgram(T, f);
   else if (t === 'daily') body = xpSecDaily(c);
   else if (t === 'hist') body = xpSecHist(c);
-  const tabs = `<div class="tabs" style="flex-wrap:wrap;align-items:center">${XP_CTABS.map(([k, l], i) => `${i > 1 ? '<span class="muted" style="padding:0 1px">›</span>' : ''}<button class="tab ${t === k ? 'on' : ''}" onclick="XP.ctab='${k}';render()">${l}</button>`).join('')}</div>`;
+  else if (f.ctabs && f.ctabs.some(x => x[0] === t) && typeof window['xpCX_' + t] === 'function') body = window['xpCX_' + t](c, f);
+  const tabs = `<div class="tabs" style="flex-wrap:wrap;align-items:center">${[...XP_CTABS, ...(f.ctabs || [])].map(([k, l], i) => `${i > 1 ? '<span class="muted" style="padding:0 1px">›</span>' : ''}<button class="tab ${t === k ? 'on' : ''}" onclick="XP.ctab='${k}';render()">${l}</button>`).join('')}</div>`;
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn" onclick="XP.cid='';XP.tab='pts';render()">‹ ${esc(f.name)}</button><button class="btn" onclick="XP.cid='';XP.fid='';render()">All patients</button><span class="sp"></span><button class="btn pri" onclick="xpPdfCase('${c.id}')">Patient report PDF</button></div>
    <div class="card" style="border-left:6px solid ${esc(f.color || '#c8102e')}"><div class="muted" style="font-size:13px"> ${esc(f.name)} · patient${c.closed ? ' · closed' : ''}</div><h2 style="margin:2px 0">${esc(xpCaseName(c))}</h2><div class="muted" style="font-size:13px">Start ${fmtDate(c.start)} · week ${xpWeekOf(c)}${c.info.dx ? ' · ' + esc(c.info.dx) : ''}${c.info.meds ? ' · Meds: ' + esc(c.info.meds) : ''}</div><div class="muted" style="font-size:12px;margin-top:4px">Linked flow: Tests → Prescription zones → Periodisation → Workouts → Daily check → History & report</div></div>${tabs}${body}`; }
 P.expx = () => { xpDb(); if (!xpStaff()) return head('Clinical', 'EX.PX Clinical', '') + '<p class="muted">Available to coaches and staff.</p>';
   const c = XP.cid && xpCase(XP.cid), f = XP.fid && xpF(XP.fid); if (XP.cid && !c) XP.cid = '';
-  if (!XP_TABS.some(x =>x[0] === XP.tab) && !(XP.tab === 'norm' && f && f.norms) && !(XP.tab === 'bat' && f && f.battery) && !(XP.tab === 'exlib' && f && f.exlib)) XP.tab = 'over'; if (!XP_CTABS.some(x =>x[0] === XP.ctab)) XP.ctab = 'prog'; setTimeout(xpFitAll, 0);
+  if (!XP_TABS.some(x =>x[0] === XP.tab) && !(XP.tab === 'norm' && f && f.norms) && !(XP.tab === 'bat' && f && f.battery) && !(XP.tab === 'exlib' && f && f.exlib) && !(f && f.xtabs && f.xtabs.some(x => x[0] === XP.tab))) XP.tab = 'over'; if (!XP_CTABS.some(x =>x[0] === XP.ctab) && !(c && ((xpF(c.fid) || {}).ctabs || []).some(x => x[0] === XP.ctab))) XP.ctab = 'prog'; setTimeout(xpFitAll, 0);
   const body = XP_SHCSS + (c ? xpCaseView(c) : f ? xpFolderView(f) : xpHome());
   return head('Clinical', 'EX.PX Clinical', 'Exercise prescription for clinical populations – one folder per condition. Tests, prescription, periodisation, workouts and daily checks are linked for every patient, and everything exports to PDF.', c || f ? '' : `<button class="btn" onclick="xpAddCase()">+ Add patient</button> <button class="btn pri" onclick="xpNewFolder()">+ New folder</button>`) + body; };
 /* ================= PDF ================= */
