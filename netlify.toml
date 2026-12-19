@@ -16,6 +16,11 @@
     Service-Worker-Allowed = "/"
 
 [[redirects]]
+  from = "/tv"
+  to = "/tv.html"
+  status = 200
+
+[[redirects]]
   from = "/download"
   to = "/download.html"
   status = 200

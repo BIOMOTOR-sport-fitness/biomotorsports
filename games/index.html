@@ -57,13 +57,17 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
 #set .card{max-width:520px;width:100%}
 #set h3{margin:0 0 4px}#set .lbl{font-weight:800;margin:14px 0 6px}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* TV layout (games/?tv=1 from the TV page): bigger text, remote-control focus ring, no page chrome */
+.tvm body{font-size:19px}.tvm .wrap{max-width:none;padding:2vh 3vw}.tvm .top img{height:9vh}.tvm h1{font-size:4.4vh}
+.tvm .grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.tvm .btn{font-size:20px;padding:12px 18px}
+.tvm :focus{outline:4px solid var(--or)!important;outline-offset:3px}.tvm #tvBack{display:inline-block!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
  <section id="menu">
-  <div class="top"><img src="logo.png" alt="BIOMOTOR Sport and Fitness"><div><h1><span>Games</span></h1><p class="mut sm" style="margin:0">Move your body to play. Tracking runs on this device; video stays on this device unless you download it.</p></div></div>
+  <div class="top"><img src="logo.png" alt="BIOMOTOR Sport and Fitness"><div><h1><span>Games</span></h1><p class="mut sm" style="margin:0">Move your body to play. Tracking runs on this device; video stays on this device unless you download it.</p></div><a class="btn" id="tvBack" href="../tv" style="display:none;margin-left:auto">📺 TV code</a></div>
   <div class="row" id="flt" style="margin-top:14px"></div>
   <div class="grid" id="list"></div>
   <div class="card" style="margin-top:14px">
@@ -645,6 +649,30 @@ $('back').onclick=()=>{show('menu');drawMenu()};
 addEventListener('pagehide',stopAll);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.phase!=='done'){G=null;recStop();stopAll();show('menu');drawMenu()}});
 drawMenu();show('menu');
+</script>
+<script>
+/* TV and keyboard: ?tv=1 turns on the TV layout; the arrow keys move between buttons (TV remote D-pad), OK / Enter presses,
+   Back / Escape stops the game or goes back to the list. Arrow keys are not used by the games themselves. */
+(function(){
+if(/[?&]tv=1/.test(location.search))document.documentElement.classList.add('tvm');
+const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
+const items=()=>[...document.querySelectorAll('button,a[href],input,select,[tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&vis(e)&&!(document.getElementById('set').style.display==='flex'&&!e.closest('#set')));
+addEventListener('keydown',e=>{
+ const k=e.key,a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^Arrow(Up|Down)$/.test(k))return;
+ if(k==='Escape'||k==='GoBack'||k==='BrowserBack'||(k==='Backspace'&&!(a&&a.tagName==='INPUT'))){
+  const vs=id=>document.getElementById(id).style.display==='block';
+  if(document.getElementById('set').style.display==='flex'){document.getElementById('setNo').click();e.preventDefault();return}
+  if(vs('stage')){document.getElementById('stop').click();e.preventDefault();return}
+  if(vs('res')){document.getElementById('back').click();e.preventDefault();return}return}
+ const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[k];if(!d)return;
+ const L=items();if(!L.length)return;e.preventDefault();
+ if(!a||a===document.body||!L.includes(a)){(L.find(x=>x.matches('[data-g]'))||L[0]).focus();return}
+ const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bs=1e12;
+ L.forEach(x=>{if(x===a)return;const q=x.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy,along=dx*d[0]+dy*d[1];if(along<=4)return;
+  const side=Math.abs(dx*d[1])+Math.abs(dy*d[0]),sc=along+side*2.5;if(sc<bs){bs=sc;best=x}});
+ if(best){best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'})}
+});
+})();
 </script>
 </body>
 </html>
