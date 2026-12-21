@@ -4,7 +4,7 @@
 {
   "name": "biomotor",
   "productName": "BIOMOTOR",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "BIOMOTOR Sport and Fitness performance platform",
   "author": "Shubham kale <founder.shubhamkale@gmail.com>",
   "main": "main.js",

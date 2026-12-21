@@ -64,7 +64,7 @@ const fmtDate=d=>{if(!d)return '';const x=new Date(String(d).slice(0,10)+'T00:00
 
 function seed(){
  return {
-  org:{name:'Biomotor Sports and Fitness',tagline:'Powering the Future of Athlete Development.',sport:'Multi-sport',city:'',email:'',phone:'',address:''},
+  org:{name:'Biomotor Sports and Fitness',tagline:'NOT DONE YET. Har Mushkil Se Ladenge, Har Manzil Haasil Karenge',sport:'Multi-sport',city:'',email:'',phone:'',address:''},
   brand:{accent:'#f26a1b',logo:''},
   profile:{name:'Shubham kale',email:'',role:'Owner',phone:''},
   meta:{plan:'Starter',theme:'Dark',beta:{aiCoach:true,videoJump:true,payments:true,liveLift:true}},
@@ -1356,7 +1356,7 @@ function briefSlides(c){const p=byId('programs',c.prog);if(!p)return [];normP(p)
  if(p.kpis.length)sl.push({h:'Key performance indicators',sub:p.name,body:p.kpis.map(k=>{const t=byId('testlib',k.test);return t?`<div class="tvr"><span style="flex:1">${esc(t.name)}</span><b>${k.target||((k.pct>0?'+':'')+k.pct+'%')}</b></div>`:''}).join('')});
  sl.push({h:c.tagline||'Dominate the Day.',sub:'Finish every rep fast. Leaderboards are next.',body:'',last:1});return sl}
 function tvScreen(c,opt={}){const acc=tvAccent();const team=c.team?nameOf(byId('teams',c.team)):'All athletes';const now=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
- const brandH=c.brand?`<div class="row" style="flex-wrap:nowrap;gap:10px">${bmLogo()?`<img src="${bmLogo()}" style="height:40px;border-radius:6px;padding:2px">`:''}<div><div style="color:${acc};font-size:11px;letter-spacing:.15em;font-weight:700;text-transform:uppercase">${esc(db.org.name)}</div><b>${esc(team)}</b></div></div>`:`<b>${esc(team)}</b>`;
+ const brandH=c.brand?`<div class="row" style="flex-wrap:nowrap;gap:10px">${bmLogo()?`<img src="${bmLogo()}" style="height:40px;border-radius:6px;padding:2px">`:''}<div><div style="color:${acc};font-size:11px;letter-spacing:.15em;font-weight:700;text-transform:uppercase">${esc(db.org.name)}</div><b>${esc(team)}</b>${bmSlogan()?`<div class="bm-slogan" style="font-size:12px;font-weight:700;font-style:italic;line-height:1.3;opacity:.9">${bmSloganHTML()}</div>`:''}</div></div>`:`<b>${esc(team)}</b>`;
  if(c.mode==='briefing'){const S=briefSlides(c);if(S.length){const i=Math.min(c.step,S.length-1);const s=S[i];
   return `<div class="tvs" style="--ac:${acc}"><div class="tvh">${brandH}<div class="row"><span class="tvlive" style="background:${acc}">BRIEFING ${i+1}/${S.length}</span><b>${now}</b></div></div>
   <div class="tvslide ${s.last?'tvlast':''}"><div class="tvtoday" style="color:${acc}">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'})}</div><div class="tvtitle">${esc(s.h)}</div><div style="opacity:.7;margin-bottom:18px">${esc(s.sub)}</div>${s.body}</div>
@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v256-2026-12-22';
+const BM_APP_VER='biomotor-v257-2026-12-22';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -12000,8 +12000,8 @@ function vbReportsCard(){return `<div class="card"><h3 style="margin:0 0 4px">�
 
 /* ============ BIOMOTOR slogan: login screen, dashboard hero and the footer of every PDF report ============ */
 const BM_SLOGAN='NOT DONE YET. Har Mushkil Se Ladenge, Har Manzil Haasil Karenge';
-/* the earlier slogans ("Where limits don't exist …", "dil maange more"), also when an academy record still has one saved */
-function bmOldSlogan(t){return /where\s+limits?\s+(don.?t|do\s+not)\s+exist|dil\s+ma+n?ge?\s+more|jab\s+body\s+(bole|kahe)/i.test(String(t||''))}
+/* the earlier slogans and tagline ("Where limits don't exist …", "dil maange more", "Know your limit …"), also when an academy record still has one saved */
+function bmOldSlogan(t){return /where\s+limits?\s+(don.?t|do\s+not)\s+exist|dil\s+ma+n?ge?\s+more|jab\s+body\s+(bole|kahe)|know\s+your\s+limits?\W+then\s+break\s+it/i.test(String(t||''))}
 function bmSlogan(){const d=typeof db!=='undefined'&&db?db:null,b=d&&d.brand;if(d&&d.org&&bmOldSlogan(d.org.tagline))d.org.tagline=BM_SLOGAN;return b&&typeof b.slogan==='string'&&!bmOldSlogan(b.slogan)?b.slogan.trim():BM_SLOGAN}
 function bmSloganHTML(){return esc(bmSlogan()).replace(/^(NOT DONE YET\.)\s+/i,'$1<br>').replace(/\s*—\s*/,' —<br>')}
 (()=>{const _dl=fcDownload;fcDownload=async function(bytes,name){try{const t=bmSlogan();if(t&&String(name||'').toLowerCase().endsWith('.pdf')){const L=await fcLib();const d=await L.PDFDocument.load(bytes);const f=await d.embedFont(L.StandardFonts.HelveticaOblique);const tx=fcTx(t).replace(/[’‘]/g,"'");
@@ -12010,10 +12010,10 @@ function bmSloganHTML(){return esc(bmSlogan()).replace(/^(NOT DONE YET\.)\s+/i,'
 /* a tagline that repeats the slogan is shown only once */
 function bmSameAsSlogan(t){const n=x=>String(x||'').toLowerCase().replace(/[\u2018\u2019\u201c\u201d'"!.,\s]/g,'');return !!t&&!!bmSlogan()&&n(t)===n(bmSlogan())}
 
-/* final brand words (Dec 2026): name as on the logo, new tagline – applied once, can still be edited in Organization / Branding */
+/* final brand words (Dec 2026): name as on the logo, the slogan as tagline – applied once, can still be edited in Organization / Branding */
 (function bmBrand2026(){try{if(typeof db==='undefined'||!db||!db.org)return;db.meta=db.meta||{};if(db.meta.brand2026)return;
  if(/^biomotor sports? (and|&) fitness$/i.test(String(db.org.name||'').trim()))db.org.name='BIOMOTOR Sport & Fitness';
- if(!db.org.tagline||/^powering the future of athlete development\.?$/i.test(String(db.org.tagline).trim()))db.org.tagline='Know your limit. Then break it.';
+ if(!db.org.tagline||/^powering the future of athlete development\.?$/i.test(String(db.org.tagline).trim()))db.org.tagline=BM_SLOGAN;
  db.meta.brand2026=1;save()}catch(e){console.warn(e)}})();
 
 /* ============ SIDEBAR ORDER (Dec 2026): the way a sport scientist works – athletes → assess → develop → train → monitor → support → analyse → organise ============ */
