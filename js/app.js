@@ -3455,7 +3455,7 @@ function lwLaunch(){const D=lwDone();const left=LWS.slice(0,-1).filter(([k])=>!D
 /* ============ ORGANIZATION BRANDING ============ */
 const BRDEF={appearance:'Dark',allowChoice:true,company:'BIOMOTOR Sport and Fitness',platform:'Performance Platform',shortName:'Biomotor',accent:'#F26A1B',secondary:'#2828A8',accent2:'#8DC63F',bg:'#9E0D21',logoUrl:'',markUrl:'',favUrl:'',headerUrl:'',dashUrl:'',headerHtml:''};
 let BR={pv:{use:true,mode:'Dark',role:'Coach',vp:'Desktop'},email:'support',f:null};
-function brInit(){const b=db.brand;const oldApp=b.appearance;Object.keys(BRDEF).forEach(k=>{if(b[k]===undefined)b[k]=k==='accent'?b.accent||BRDEF.accent:BRDEF[k]});if(b.company==='Biomotor Sports and Fitness'||!b.company)b.company=BRDEF.company;return b}
+function brInit(){bmSlogan();const b=db.brand;const oldApp=b.appearance;Object.keys(BRDEF).forEach(k=>{if(b[k]===undefined)b[k]=k==='accent'?b.accent||BRDEF.accent:BRDEF[k]});if(b.company==='Biomotor Sports and Fitness'||!b.company)b.company=BRDEF.company;return b}
 /* colour maths */
 const hx=h=>{h=String(h||'').replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return isNaN(n)?[0,0,0]:[n>>16&255,n>>8&255,n&255]};
 const toHex=a=>'#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v255-2026-12-21';
+const BM_APP_VER='biomotor-v256-2026-12-22';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
@@ -11999,8 +11999,11 @@ function vbReportsCard(){return `<div class="card"><h3 style="margin:0 0 4px">�
 (()=>{const _s=P['speed-log'];P['speed-log']=function(){return _s.apply(this,arguments)+vbReportsCard()}})();
 
 /* ============ BIOMOTOR slogan: login screen, dashboard hero and the footer of every PDF report ============ */
-function bmSlogan(){const b=typeof db!=='undefined'&&db&&db.brand;return b&&typeof b.slogan==='string'?b.slogan.trim():'Where limits don\'t exist — jab body bole "stop", tab rooh bole "abhi nahi\u00a0!"'}
-function bmSloganHTML(){return esc(bmSlogan()).replace(/(kahe|bole|says?)\s+(&#39;|&quot;|')([^'&]+?)(&#39;|&quot;|')/gi,'<span style="white-space:nowrap">$1 $2$3$4</span>').replace(/\s*—\s*/,' —<br>').replace(/,\s*(kyunki|because)\b/i,',<br>$1')}
+const BM_SLOGAN='NOT DONE YET. Har Mushkil Se Ladenge, Har Manzil Haasil Karenge';
+/* the earlier slogans ("Where limits don't exist …", "dil maange more"), also when an academy record still has one saved */
+function bmOldSlogan(t){return /where\s+limits?\s+(don.?t|do\s+not)\s+exist|dil\s+ma+n?ge?\s+more|jab\s+body\s+(bole|kahe)/i.test(String(t||''))}
+function bmSlogan(){const d=typeof db!=='undefined'&&db?db:null,b=d&&d.brand;if(d&&d.org&&bmOldSlogan(d.org.tagline))d.org.tagline=BM_SLOGAN;return b&&typeof b.slogan==='string'&&!bmOldSlogan(b.slogan)?b.slogan.trim():BM_SLOGAN}
+function bmSloganHTML(){return esc(bmSlogan()).replace(/^(NOT DONE YET\.)\s+/i,'$1<br>').replace(/\s*—\s*/,' —<br>')}
 (()=>{const _dl=fcDownload;fcDownload=async function(bytes,name){try{const t=bmSlogan();if(t&&String(name||'').toLowerCase().endsWith('.pdf')){const L=await fcLib();const d=await L.PDFDocument.load(bytes);const f=await d.embedFont(L.StandardFonts.HelveticaOblique);const tx=fcTx(t).replace(/[’‘]/g,"'");
   d.getPages().forEach(p=>{const {width}=p.getSize(),z=7.5,w=f.widthOfTextAtSize(tx,z);p.drawText(tx,{x:(width-w)/2,y:12,size:z,font:f,color:L.rgb(.71,.07,.11)})});bytes=await d.save()}}catch(e){console.warn('slogan footer',e)}return _dl(bytes,name)}})();
 
