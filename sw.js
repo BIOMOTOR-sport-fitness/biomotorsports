@@ -1,5 +1,5 @@
 /* BIOMOTOR Sport and Fitness — offline support for the installed app */
-const VERSION = 'biomotor-v256-2026-12-22';
+const VERSION = 'biomotor-v257-2026-12-22';
 const SHELL = ['./', './index.html', './download.html', './css/styles.css', './js/cloud-tables.js', './js/app.js', './js/bmcam.js', './js/expx-autism.js', './js/expx-autism-lib.js', './js/expx-rtt.js', './js/expx-rtt-vis.js', './js/expx-rtt-inj.js', './js/coaching-data.js', './js/coaching.js', './js/coaching-sci.js', './js/coaching-venue.js', './js/gpu-guard.js', './js/tv-cast.js', './js/tv-mode.js', './tv.html', './js/ppd.js', './js/rpe.js', './sk/config.sk', './manifest.webmanifest',
   './assets/bm-logo.png', './assets/bm-mark.png', './assets/bm-fav.png', './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/vendor/pdf-lib.min.js', './vbt/index.html', './motion-lab/', './motion-lab/engine.js','./motion-lab/three.min.js','./motion-lab/bones.js','./motion-lab/mp4-muxer.min.js','./games/','./games/logo.png'];
 const CDN = /^(https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|storage\.googleapis\.com\/mediapipe-models))/;
