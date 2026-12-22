@@ -9280,7 +9280,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v262-2026-12-22';
+const BM_APP_VER='biomotor-v263-2026-12-22';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
@@ -11576,16 +11576,18 @@ function stxUnlink(id) { db.results = (db.results || []).filter(x => x.st !== id
 /* ============ SIDEBAR GROUPS: one item that opens to its sub-items ============ */
 var NAVG=[{id:'prog',label:'Programs',ico:'programs',items:[['periodisation','Periodisation (annual plan)'],['programs','Quick Programs']]},
  {id:'live',label:'Live Tracking',ico:'live-vbt',items:[['live-lift','Live Team Lift'],['live-vbt','Live VBT Track'],['speed-log','Live Speed Track']]}];
-function navGrpOpen(id){try{return localStorage.getItem('bm_nav_'+id)!=='0'}catch(e){return true}}
+/* v263: EX.PX Clinical and everything in it (Autism, its two folders) stay folded until they are opened */
+const NAVFOLD=['expx','autism','autism-speech','autism-games'],NAVSHUT={};
+function navGrpOpen(id){try{return NAVFOLD.includes(id)?localStorage.getItem('bm_nav2_'+id)==='1':localStorage.getItem('bm_nav_'+id)!=='0'}catch(e){return !NAVFOLD.includes(id)}}
 function navGroups(cur){const el=document.getElementById('nav');if(!el)return;NAVG.forEach(g=>{if(el.querySelector('.nav-sub[data-g="'+g.id+'"]'))return;
  const A=g.items.map(([k,l])=>[el.querySelector('a[href="#'+k+'"]'),l]).filter(x=>x[0]);if(A.length<(g.one?1:2))return;
  const first=A.map(x=>x[0]).reduce((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_PRECEDING?b:a);
- const inG=g.items.some(([k])=>k===cur),open=inG||navGrpOpen(g.id);
+ const inG=g.items.some(([k])=>k===cur),open=NAVSHUT[g.id]!==cur&&(inG||navGrpOpen(g.id));
  const h=document.createElement('a');h.href='#';h.className='nav-grp-h'+(inG?' sub-on':'');h.setAttribute('role','button');h.setAttribute('aria-expanded',open?'true':'false');h.title=g.label;
  h.innerHTML=(typeof skIco==='function'?skIco(g.ico):'<span class="ic">'+g.label[0]+'</span>')+'<span>'+g.label+'</span><span class="nav-caret">'+(open?'▾':'▸')+'</span>';
  const box=document.createElement('div');box.className='nav-sub'+(open?'':' closed');box.dataset.g=g.id;first.parentNode.insertBefore(h,first);h.after(box);
  A.forEach(([a,l])=>{const sp=a.querySelector('span:last-child');if(sp)sp.textContent=l;box.appendChild(a)});
- h.onclick=e=>{e.preventDefault();const o=box.classList.contains('closed');box.classList.toggle('closed',!o);h.setAttribute('aria-expanded',o?'true':'false');h.querySelector('.nav-caret').textContent=o?'▾':'▸';try{localStorage.setItem('bm_nav_'+g.id,o?'1':'0')}catch(x){}}})}
+ h.onclick=e=>{e.preventDefault();const o=box.classList.contains('closed');box.classList.toggle('closed',!o);h.setAttribute('aria-expanded',o?'true':'false');h.querySelector('.nav-caret').textContent=o?'▾':'▸';if(inG&&!o)NAVSHUT[g.id]=cur;else delete NAVSHUT[g.id];try{localStorage.setItem((NAVFOLD.includes(g.id)?'bm_nav2_':'bm_nav_')+g.id,o?'1':'0')}catch(x){}}})}
 drawNav=(function(f){return function(cur){f.apply(this,arguments);try{navGroups(cur)}catch(e){}}})(drawNav);
 (()=>{if(document.getElementById('pgNavCss'))return;const st=document.createElement('style');st.id='pgNavCss';st.textContent='#nav .nav-sub a{padding-left:30px!important;font-size:.95em}#nav .nav-sub.closed{display:none}#nav .nav-grp-h{cursor:pointer}#nav .nav-grp-h .nav-caret{margin-left:auto;opacity:.8;font-size:12px}#nav .nav-grp-h.sub-on{opacity:1;font-weight:700}';document.head.appendChild(st)})();
 

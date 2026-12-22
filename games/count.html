@@ -23,7 +23,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 @media(max-width:560px){.steps{grid-template-columns:repeat(6,minmax(0,1fr))}.steps button{grid-column:span 2}.steps button:nth-child(n+4){grid-column:span 3}h1{font-size:24px}header img{height:30px}}
 </style>
 <header><div class="w"><div><a id="menu" href="./" hidden style="padding:8px 0;color:var(--you);font-weight:700">← All games</a><h1>Count With Me (Autism)</h1><p>Numbers and alphabet. Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
-<div class="w" style="padding-top:0"><div class="steps" id="steps"></div></div>
+<div class="w" style="padding-top:0"><div class="steps" id="steps"></div><p id="stepNote" style="font-weight:700;margin-top:10px"></p></div>
 <style>
 .stage{background:var(--card);border-radius:26px;padding:16px 14px 18px}
 .top{display:flex;align-items:center;gap:14px;justify-content:center;min-height:104px}.top svg{width:96px;flex:none}.top p{font-size:clamp(22px,5vw,32px);font-weight:800;line-height:1.15;max-width:15em}
@@ -49,7 +49,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 </style>
 <section class="adult"><div class="w"><h2>For the adult: tap what the child said</h2>
 <div class="big"><button id="yes" disabled>✓ Said it</button><button id="skip" disabled>Skipped</button><button id="help" disabled>Say it again</button></div>
-<div class="row"><button id="go">Start</button><button id="demo">Watch a demo</button></div><p id="note" hidden></p>
+<div class="row"><button id="go">Start</button><button id="demo">Watch a demo</button><button id="vtest">🔊 Test Bio’s voice</button></div><p id="note" hidden></p>
 <p id="heard" aria-live="polite"></p>
 <div class="set">
 <div><p>What to practise</p><div class="row" id="sK"></div></div><div><p>Language and voice</p><div class="row" id="sL"></div></div>
@@ -64,7 +64,8 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 @media(max-width:480px){.bar{grid-template-columns:30px minmax(0,1fr) 8.2em}}
 </style>
 <section class="prog"><div class="w" style="padding-block:20px"><h2>What needs practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
-<section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio and the child say each one at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> Bio says nothing and the numbers are hidden.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Listening can mishear a child, above all with single letters. The adult’s tap always decides. Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
+<section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio says each one first, then Bio and the child say it at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> The numbers are hidden and the child starts. Bio speaks only when the child is silent.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Listening can mishear a child, above all with single letters. The adult’s tap always decides. Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
+<script src="voice.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),STEP=['Together','Repeat','Whole row','On my own','Take turns'],LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
@@ -77,7 +78,7 @@ const numW=n=>C.l==='en'?enW(n):n===0?'शून्य':n<=100?(C.l==='hi'?HI:MR
 const ALPHA={en:{abc:['A–Z','A B C D E F G H I J K L M N O P Q R S T U V W X Y Z']},hi:{sw:['स्वर','अ आ इ ई उ ऊ ऋ ए ऐ ओ औ अं अः'],vy:['व्यंजन','क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह क्ष त्र ज्ञ']},mr:{sw:['स्वर','अ आ इ ई उ ऊ ऋ ए ऐ ओ औ अं अः'],vy:['व्यंजन','क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ळ क्ष ज्ञ']}};
 const ENL={A:'a ay hey eh',B:'b be bee',C:'c see sea si',D:'d dee the',E:'e ee he',F:'f eff if',G:'g jee ji gee',H:'h edge age each',I:'i eye aye',J:'j jay',K:'k kay okay ok',L:'l el ell',M:'m em am',N:'n en and an',O:'o oh',P:'p pee pea',Q:'q queue cue',R:'r are our',S:'s ess yes as',T:'t tea tee',U:'u you',V:'v we vee',W:'w double',X:'x ex axe',Y:'y why',Z:'z zed zee said jed'};
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const C=Object.assign({s:1,k:'n',l:'en',f:1,t:3,inf:0,set:'',af:0,at:4,w:5,mic:0},get('bm_count_cfg2',{}));let LOG=get('bm_count_log',[]);
+const C=Object.assign({s:1,k:'n',l:'en',f:1,t:3,inf:0,set:'',af:0,at:4,w:5,mic:0},get('bm_count_cfg2',{}));if(C.v!==263){C.v=263;C.s=1}/* once: back to “Bio says it, then the child” */let LOG=get('bm_count_log',[]);
 let run=0,i=0,st={},turn=false,tm=0,demo=false,timers=[],reps=0,pg=-1,paused=false;
 const wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms)));
 /* inside the platform (EX.PX Clinical → Autism) staff can choose an athlete: that athlete's rounds are shown and each new round goes to the record */
@@ -91,8 +92,11 @@ const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0),pgEnd=()=>Math.
 /* ---- voice ---- */
 let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}};lv();if(S)S.onvoiceschanged=lv;
 const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
-function note(){const v=voice(),n=$('note');n.hidden=(!!S&&!VO.length)||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr'));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`}
-function speak(k){return new Promise(ok=>{const v=voice(),t0=spoken(k);mouth('o');let t;const end=()=>{clearTimeout(t);mouth('');ok()};t=setTimeout(end,v||(S&&!VO.length)?1900+Math.max(0,t0.length-8)*90:900);if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.8;u.onend=end;S.cancel();S.speak(u)}catch(e){}})}
+function note(bad){const v=voice(),n=$('note'),none=!!VO.length&&!v;n.hidden=!bad&&!none&&BMVoice.ok&&(!v||!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));
+ n.textContent=!BMVoice.ok?'This app cannot speak. Open app.biomotorsports.com in Chrome or Safari, or say Bio’s part yourself.':none?`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`:bad?'Bio could not speak on this device. Turn the volume up, switch silent mode off, then tap “Test Bio’s voice”.':'No Marathi voice on this device, so a Hindi voice reads the Marathi words.'}
+const vopt=()=>({lang:C.l+'-IN',voice:voice(),rate:.8,mic:C.mic});
+/* ends when the word has really been said; the child's turn opens only after that */
+async function speak(k){mouth('o');const r=run,t0=spoken(k),v=voice(),x=(!v&&VO.length)?'fail':await BMVoice.say(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0,vopt());if(r!==run)return;mouth('');if(x==='fail'){note(1);say(`Adult: say ${lab(k)}`);await wait(1600)}else if(x==='ok')note()}
 const mouth=m=>{$('mouth').setAttribute('d',m==='o'?'M43 64a7 8 0 1 0 14 0a7 8 0 1 0-14 0':m==='h'?'M33 60h34q-4 19-17 19t-17-19z':'M38 62q12 10 24 0');$('mouth').setAttribute('fill',m?'#7a1f0a':'none')};
 const say=t=>{$('say').textContent=t};
 /* ---- listening: the browser's own speech recognition (Safari, Chrome). It is only on during the child's turn ---- */
@@ -129,11 +133,11 @@ function pause(){shut();paused=true;$('go').textContent='Go on';say('A little br
 const ask=k=>C.s===2||C.s===3?'Your turn':`Your turn. Say ${lab(k)}`;
 async function next(r){while(i<total()&&r===run){
   if((i/10|0)!==pg){pg=i/10|0;st={};grid();if(C.s===2){say('Listen to Bio');for(let k=pg*10;k<pgEnd();k++){$('b'+k).classList.add('on');await speak(k);if(r!==run)return;await wait(250);if(r!==run)return}await wait(400);if(r!==run)return}}
-  if(bios(i)&&C.s!==2){say(C.s===0?'Together':'Bio’s turn');$('b'+i).classList.add('on');if(C.s===0){open(i,`Together: ${lab(i)}`);speak(i).then(()=>{if(r===run)listen()});return}await speak(i);if(r!==run)return;await wait(350)}
+  if(bios(i)&&C.s!==2){say(`Listen: ${lab(i)}`);$('b'+i).classList.add('on');if(C.s===0){await speak(i);if(r!==run)return;await wait(500);if(r!==run)return;reps=0;open(i,`Together: ${lab(i)}`);speak(i).then(()=>{if(r===run)listen()});return}await speak(i);if(r!==run)return;await wait(350)}
   if(r!==run)return;if(mine(i)){reps=0;open(i,ask(i));return}i++;if(i>=pgEnd())await page(r)}
  if(r===run)done()}
 function start(d){stop();demo=d;if(d)C.s=1;draw();const r=run;i=0;pg=-1;st={};$('go').textContent='Stop';next(r)}
-function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();paused=false;try{S&&S.cancel()}catch(e){}mouth('');$('go').textContent='Start'}
+function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();paused=false;BMVoice.stop();mouth('');$('go').textContent='Start'}
 async function yes(m=1){if(!turn)return;const r=run;shut();for(let c=0;c<m;c++){const e=$('y'+i);e.classList.remove('now','hide');e.classList.add('done');st[i]=st[i]||'own';i++}
  beepOk();await wait(C.s===2||C.s===3?120:450);if(r!==run)return;if(i>=pgEnd())await page(r);if(r===run)next(r)}
 /* skipped: nothing is wrong or lost, the empty circle simply still waits */
@@ -154,7 +158,7 @@ const changed=()=>{stop();demo=false;put('bm_count_cfg2',C);draw();pg=0;grid();s
 const chips=(id,L,on,f)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${on(v)?'on':''}" aria-pressed="${on(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach((b,x)=>b.onclick=()=>{f(L[x][0]);changed()})};
 const is=k=>v=>C[k]===v,to=k=>v=>{C[k]=v};
 function micNote(){$('micNote').textContent=!SR?'This device or app cannot listen. Safari on iPad and Chrome can. Until then, tap what the child said.':micBad||(C.mic?'On. The child’s voice goes to Apple or Google to be turned into text. BIOMOTOR does not record or keep it.':'Off. When it is on, Bio hears the answer and goes on by itself. The voice goes to Apple or Google for this, so ask the parent first.')}
-function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),is('s'),to('s'));chips('sK',[['n','1 2 3 Numbers'],['a',{en:'A B C',hi:'अ आ इ',mr:'अ आ इ'}[C.l]+' Alphabet']],is('k'),to('k'));
+function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),is('s'),to('s'));$('stepNote').textContent=['Bio says it first, then you both say it together.','Bio says it first, then the child says it.','Bio says the whole row first, then the child says the whole row.','The child says it alone. Bio stays quiet and helps only after the wait.','Bio says one, the child says the next one.'][C.s];chips('sK',[['n','1 2 3 Numbers'],['a',{en:'A B C',hi:'अ आ इ',mr:'अ आ इ'}[C.l]+' Alphabet']],is('k'),to('k'));
  chips('sL',Object.entries(LN),is('l'),v=>{C.l=v;C.set='';C.af=0;C.at=4;micBad=''});chips('sW',[[5,'5 s'],[10,'10 s'],[15,'15 s']],is('w'),to('w'));
  chips('sM',[[1,'🎤 On'],[0,'Off']],v=>(SR?C.mic:0)===v,v=>{C.mic=SR?v:0;micBad=''});if(!SR)$('sM').querySelector('button').disabled=true;micNote();
  $('numBox').hidden=C.k!=='n';$('abcBox').hidden=C.k==='n';$('nF').value=C.f;$('nT').value=C.inf?'':C.t;$('nT').disabled=!!C.inf;$('nI').className=C.inf?'on':'';$('nI').setAttribute('aria-pressed',!!C.inf);
@@ -170,6 +174,7 @@ $('yes').onclick=()=>yes();$('skip').onclick=()=>{reps=0;skip()};$('help').oncli
 $('go').onclick=()=>{if(!C.inf&&C.t<C.f){C.t=C.f+9;$('nT').value=C.t;nums()}if(paused){paused=false;reps=0;$('go').textContent='Stop';open(i,ask(i))}else if($('go').textContent==='Stop'){stop();demo=false;say('Press Start')}else{note();start(false)}};
 /* demo: the child says 1, skips 2, then says 2 and 3 */
 $('demo').onclick=async()=>{note();start(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,()=>yes());await my(1,skip,'The child skips 2 …');await my(1,()=>yes());await my(2,()=>yes())};
+$('vtest').onclick=async()=>{stop();demo=false;const r=run,b=$('vtest');b.disabled=true;say('Bio is speaking');mouth('o');const v=voice(),x=!v&&VO.length?'fail':await BMVoice.say([1,2,3].map(numW).join(', '),vopt());b.disabled=false;if(r!==run)return;mouth('');say(x==='fail'?'Bio could not speak':'Did you hear 1, 2, 3?');note(x==='fail');if(x!=='fail'&&$('note').hidden){$('note').hidden=false;$('note').textContent='If you did not hear it: turn the volume up and switch silent mode off.'}};
 $('wipe').onclick=()=>{LOG=[];put('bm_count_log',LOG);progress()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&turn&&!demo)pause()});
 draw();pg=0;grid();progress();

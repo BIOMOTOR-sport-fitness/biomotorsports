@@ -50,6 +50,7 @@ button.on{background:var(--ink);border-color:var(--ink);color:#fff}button.go{bac
 <h3>Spoken words an adult heard</h3><div class="row" style="margin:8px 0"><input id="sw" maxlength="24" placeholder="Word, e.g. paani" aria-label="Spoken word" style="flex:1 1 150px"><select id="sh" aria-label="How it was said"><option value="own">Said by himself / herself</option><option value="copy">Copied after an adult</option></select><button class="go" id="sa">Save</button></div><div id="spoken"></div>
 <div class="row" style="margin:16px 0"><button class="go" id="copy">Copy summary for the therapist</button><button id="clr">Clear on this device</button></div><p style="margin-bottom:16px">A record to talk about with a speech-language pathologist. It is not a test and gives no score.</p></div></section>
 <footer style="background:var(--card)"><div class="w" style="padding-block:16px"><p>For practice and everyday communication, not a treatment. A speech-language pathologist should choose the words and goals and check the Hindi and Marathi wording. The board is the child’s voice: keep it within reach all day and never take it away.</p></div></footer>
+<script src="voice.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -77,7 +78,7 @@ const word=w=>w[{en:3,hi:4,mr:5}[C.l]]||w[3],mine=()=>MY.map(m=>[m.id,'n',m.img?
 let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}vn()};
 const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
 function vn(){const v=voice(),n=$('vNote');n.hidden=!!S&&(!VO.length||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Say the word yourself when a picture is tapped.`}
-function speak(t){const v=voice();if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(t);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.85;S.cancel();S.speak(u)}catch(e){}}
+async function speak(t){const v=voice();if(!v&&VO.length)return;if(await BMVoice.say(t,{lang:C.l+'-IN',voice:v,rate:.85})==='fail'){const n=$('vNote');n.hidden=false;n.textContent=BMVoice.ok?'The device did not speak. Turn the volume up and switch silent mode off, then tap again.':'This app cannot speak. Open app.biomotorsports.com in Chrome or Safari.'}else vn()}
 /* board */
 const face=w=>w[2]&&w[2].img?`<img src="${esc(w[2].img)}" alt="">`:`<b aria-hidden="true">${esc(w[2])}</b>`;
 const pic=(w,off)=>`<button class="pic k-${w[1]} ${off?'off':''}" data-w="${esc(w[0])}">${face(w)}${esc(word(w))}</button>`;
