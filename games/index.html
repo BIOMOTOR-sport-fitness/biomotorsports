@@ -74,6 +74,8 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
    <h2>Before you play</h2>
    <ul class="sm" style="margin:0;padding-left:18px">
     <li>Put the phone, tablet or laptop at about waist height and step back 2–3 m so your <b>whole body</b> is in view. <b>Wide space</b> games need about 2 m of free floor to each side.</li>
+    <li><b>Autism games</b> need only your hands: sit or stand 0.5–1 m from the camera with the whole hand in view, and rest your elbow if you like.</li>
+    <li>Autism games are calm on purpose: soft colours, quiet sounds, steady speed and no lost lives. Sound can be switched off with ⚙. Show the child the game first, keep it short, and stop if the child is upset. They are for practice and play, not a treatment or a test.</li>
     <li>Use good light, clear the space around you and wear shoes with grip. Jumping games: land softly on a non-slip floor.</li>
     <li>Warm up first. Stop if you feel pain or dizziness. Children play with an adult watching.</li>
    </ul>
@@ -92,7 +94,7 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
   <div class="row"><button class="btn pri" id="again">Play again</button><button class="btn" id="back">All games</button></div>
  </section>
 </div>
-<div id="set" role="dialog" aria-modal="true"><div class="card"><h3 id="setT">Game settings</h3><p class="sm mut" style="margin:0">Auto keeps the normal game time and lets the speed follow the player: faster after hits, slower after misses.</p><div class="lbl">⏱ Game time</div><div class="row" id="setD"></div><div class="lbl">⚡ Speed</div><div class="row" id="setS"></div><div class="row" style="margin-top:16px"><button class="btn pri" id="setOk">Save</button><button class="btn" id="setNo">Cancel</button></div></div></div>
+<div id="set" role="dialog" aria-modal="true"><div class="card"><h3 id="setT">Game settings</h3><p class="sm mut" style="margin:0">Auto keeps the normal game time and lets the speed follow the player: faster after hits, slower after misses. Autism games keep one calm, steady speed.</p><div class="lbl">⏱ Game time</div><div class="row" id="setD"></div><div class="lbl">⚡ Speed</div><div class="row" id="setS"></div><div class="lbl">Sound</div><div class="row" id="setM"></div><div class="row" style="margin-top:16px"><button class="btn pri" id="setOk">Save</button><button class="btn" id="setNo">Cancel</button></div></div></div>
 <video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 
 <script src="../js/bmcam.js"></script>
@@ -102,6 +104,11 @@ const $=i=>document.getElementById(i);
 const GAMES=[
  {id:'reflex',duo:1,ico:'⚡',name:'Reflex Grid',sec:45,lvl:'b',sp:'Small space',what:'Targets light up around you. Touch each one before its ring runs out – the faster, the more points (up to +10).',meas:'Reaction time, hand speed',unit:'points'},
  {id:'popup',duo:1,feet:1,ico:'🐣',name:'Pop-Up Buddies',sec:60,lvl:'b',sp:'Small space',what:'Bio, the orange buddy, pops up from the holes at the top and bottom. Tap Bio with a hand or foot (+10). Do not touch Spiko, the purple spiky one – he costs a heart.',meas:'Reaction, whole-body coordination',unit:'points'},
+ {id:'lotus',hand:1,calm:1,ico:'🪷',name:'Lotus’s Pluck (Autism)',sec:60,lvl:'b',sp:'Seated or standing',what:'Your hand appears in the pond. Pinch a petal with thumb and finger, pull it off, carry it to the lily pad and open your fingers.',meas:'Pinch grip and release, finger control, hand-eye coordination',unit:'points'},
+ {id:'blocks',hand:1,calm:1,ico:'🧩',name:'Block Match (Autism)',sec:90,lvl:'b',sp:'Seated or standing',what:'Pinch a coloured shape, carry it to the outline that looks the same and open your fingers. Nothing is lost if it goes to the wrong place.',meas:'Matching shapes and colours, pinch grip, attention',unit:'shapes matched'},
+ {id:'feel',hand:1,calm:1,ico:'😊',name:'Feelings Match (Autism)',sec:90,lvl:'b',sp:'Seated or standing',what:'Something happens to Bio. Look at Bio’s face and hold your hand on the card with the same feeling.',meas:'Recognising and naming feelings, looking at faces',unit:'feelings matched'},
+ {id:'copy',hand:1,calm:1,ico:'✌️',name:'Copy My Hand (Autism)',sec:90,lvl:'b',sp:'Seated or standing',what:'My turn, your turn: Bio shows a hand shape, then you copy it and hold still.',meas:'Imitation, turn-taking, finger control',unit:'hand shapes copied'},
+ {id:'breathe',hand:1,calm:1,ico:'🎈',name:'Breathe with Bio (Autism)',sec:90,lvl:'b',sp:'Seated',what:'Bio grows as you breathe in and gets smaller as you breathe out. Open and close your hand slowly with him.',meas:'Slow breathing, calming down, hand opening',unit:'calm breaths'},
  {id:'trail',ico:'🔢',name:'Number Trail',sec:45,lvl:'b',sp:'Small space',what:'Five numbered dots appear. Touch them in order 1 → 5, then a new set comes.',meas:'Decision speed, coordination',unit:'dots in order'},
  {id:'bubble',duo:1,ico:'🫧',name:'Bubble Pop',sec:45,lvl:'b',sp:'Small space',what:'Blue bubbles float up – pop them with your hands. Do not touch Spiko, the purple spiky one.',meas:'Hand-eye coordination, selective attention',unit:'points'},
  {id:'star',duo:1,ico:'🧡',name:'Buddy Reach',sec:40,lvl:'b',sp:'Small space',what:'Bio pops up low, high and to the side. Reach a hand to Bio and hold steady until Bio is happy.',meas:'Balance, mobility, control',unit:'buddies reached'},
@@ -121,7 +128,7 @@ function theme(){try{const P=window.parent&&window.parent!==window?window.parent
  [['--or','--accent'],['--bg','--bg'],['--card','--card'],['--ink','--text'],['--mut','--muted'],['--line','--line']].forEach(([a,b])=>{const x=v(b);if(x)r.setProperty(a,x)});
  const acc=v('--accent');if(acc)r.setProperty('--or2',`color-mix(in srgb,${acc} 80%,#000)`)}catch(e){}}
 /* scores for 1, 2 and 3 stars on the result screen */
-const STARS={reflex:[60,150,260],popup:[80,200,350],trail:[10,25,40],bubble:[10,25,40],star:[4,8,12],pose:[3,6,9],rally:[5,15,30],tempo:[20,50,80],punch:[8,18,28],squat:[10,18,25],kick:[8,16,24],shuttle:[8,14,20],lanes:[10,25,40],hop:[8,16,24],duck:[8,16,24]};
+const STARS={reflex:[60,150,260],popup:[80,200,350],lotus:[50,120,220],blocks:[5,12,20],feel:[4,8,12],copy:[4,8,12],breathe:[3,6,9],trail:[10,25,40],bubble:[10,25,40],star:[4,8,12],pose:[3,6,9],rally:[5,15,30],tempo:[20,50,80],punch:[8,18,28],squat:[10,18,25],kick:[8,16,24],shuttle:[8,14,20],lanes:[10,25,40],hop:[8,16,24],duck:[8,16,24]};
 const starsFor=(id,v)=>(STARS[id]||[1e9,1e9,1e9]).filter(t=>v>=t).length;
 const BEST_KEY='bm_games_best';
 const best=()=>{try{return JSON.parse(localStorage.getItem(BEST_KEY)||'{}')}catch(e){return {}}};
@@ -129,20 +136,21 @@ const setBest=(id,v)=>{try{const b=best();if(!(b[id]>=v)){b[id]=v;localStorage.s
 let FLT='';
 const CFG_KEY='bm_games_cfg',DURS=[30,45,60,90,120],SPDS=[['Slow',.7],['Normal',1],['Fast',1.3],['Pro',1.6]];
 const cfgAll=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}catch(e){return {}}};
-const cfg=id=>Object.assign({dur:'auto',spd:'auto'},cfgAll()[id]||{});
-const cfgTxt=g=>{const c=cfg(g.id);return `⏱ ${c.dur==='auto'?g.sec+' s (auto)':c.dur+' s'} · ⚡ ${c.spd==='auto'?'Auto':(SPDS.find(x=>x[1]===c.spd)||['Normal'])[0]}`};
-function openSet(id){const g=GAMES.find(x=>x.id===id),c=cfg(id);let d=c.dur,sp=c.spd;$('setT').textContent=g.name+' – settings';
+const cfg=id=>Object.assign({dur:'auto',spd:'auto',snd:1},cfgAll()[id]||{});
+const cfgTxt=g=>{const c=cfg(g.id);return `⏱ ${c.dur==='auto'?g.sec+' s (auto)':c.dur+' s'} · ⚡ ${c.spd==='auto'?(g.calm?'Calm':'Auto'):(SPDS.find(x=>x[1]===c.spd)||['Normal'])[0]}${c.snd?'':' · 🔇'}`};
+function openSet(id){const g=GAMES.find(x=>x.id===id),c=cfg(id);let d=c.dur,sp=c.spd,sn=c.snd;$('setT').textContent=g.name+' – settings';
  const draw=()=>{$('setD').innerHTML=[['auto',`Auto (${g.sec} s)`]].concat(DURS.map(v=>[v,v+' s'])).map(([v,l])=>`<button class="chip ${d===v?'on':''}" data-d="${v}">${l}</button>`).join('');
-  $('setS').innerHTML=[['auto','Auto']].concat(SPDS.map(([l,v])=>[v,l])).map(([v,l])=>`<button class="chip ${sp===v?'on':''}" data-s="${v}">${l}</button>`).join('');
+  $('setS').innerHTML=[['auto',g.calm?'Calm':'Auto']].concat(SPDS.map(([l,v])=>[v,l])).map(([v,l])=>`<button class="chip ${sp===v?'on':''}" data-s="${v}">${l}</button>`).join('');
   $('setD').querySelectorAll('[data-d]').forEach(x=>x.onclick=()=>{d=x.dataset.d==='auto'?'auto':+x.dataset.d;draw()});
-  $('setS').querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{sp=x.dataset.s==='auto'?'auto':+x.dataset.s;draw()})};
+  $('setS').querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{sp=x.dataset.s==='auto'?'auto':+x.dataset.s;draw()});
+  $('setM').innerHTML=[[1,'On'],[0,'Off']].map(([v,l])=>`<button class="chip ${sn===v?'on':''}" data-m="${v}">${l}</button>`).join('');$('setM').querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{sn=+x.dataset.m;draw()})};
  draw();$('set').style.display='flex';
- $('setOk').onclick=()=>{const A=cfgAll();A[id]={dur:d,spd:sp};try{localStorage.setItem(CFG_KEY,JSON.stringify(A))}catch(e){}$('set').style.display='none';drawMenu()};
+ $('setOk').onclick=()=>{const A=cfgAll();A[id]={dur:d,spd:sp,snd:sn};try{localStorage.setItem(CFG_KEY,JSON.stringify(A))}catch(e){}$('set').style.display='none';drawMenu()};
  $('setNo').onclick=()=>{$('set').style.display='none'}}
 function drawMenu(){theme();try{ACC=getComputedStyle(document.documentElement).getPropertyValue('--or').trim()||ACC}catch(e){}const b=best();
- $('flt').innerHTML=[['','All'],['b','Beginner'],['i','Intermediate'],['a','Advanced']].map(([k,l])=>`<button class="btn ${FLT===k?'on':''}" data-f="${k}">${l}</button>`).join('');
+ $('flt').innerHTML=[['','All'],['b','Beginner'],['i','Intermediate'],['a','Advanced'],['calm','🧩 Autism']].map(([k,l])=>`<button class="btn ${FLT===k?'on':''}" data-f="${k}">${l}</button>`).join('');
  $('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
- $('list').innerHTML=GAMES.filter(g=>!FLT||g.lvl===FLT).map(g=>`<div class="card game"><div class="hero ${g.lvl}">${g.ico}</div><div class="bd"><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span>${g.duo?'<span class="tag">👥 2 players</span>':''}</div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 12px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="sm" style="margin:-6px 0 10px;font-weight:700">${cfgTxt(g)}</div><div class="row"><button class="btn pri" data-g="${g.id}">▶ Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}<button class="btn" data-set="${g.id}" title="Game time and speed">⚙</button></div></div></div>`).join('');
+ $('list').innerHTML=GAMES.filter(g=>!FLT||(FLT==='calm'?g.calm:g.lvl===FLT)).map(g=>`<div class="card game"><div class="hero ${g.lvl}">${g.ico}</div><div class="bd"><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span>${g.duo?'<span class="tag">👥 2 players</span>':''}</div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 12px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="sm" style="margin:-6px 0 10px;font-weight:700">${cfgTxt(g)}</div><div class="row"><button class="btn pri" data-g="${g.id}">▶ Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}<button class="btn" data-set="${g.id}" title="Game time and speed">⚙</button></div></div></div>`).join('');
  $('list').querySelectorAll('[data-set]').forEach(x=>x.onclick=()=>openSet(x.dataset.set));
  $('list').querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>start(x.dataset.g,+x.dataset.n||1))}
 const show=s=>{for(const k of['menu','stage','res'])$(k).style.display=k===s?'block':'none'};
@@ -161,6 +169,20 @@ async function engineLoad(){
   return landmarker}catch(e){err=e}}
  throw err}
 
+/* hand tracking (21 points per hand) for the hand games: same library, its own small model, loaded only when a hand game starts */
+let handmarker=null,HENG=null,HMODEL='';
+function handEngine(){if(handmarker)return Promise.resolve(handmarker);if(!HENG)HENG=handLoad().catch(e=>{HENG=null;throw e});return HENG}
+const handOpt=d=>({baseOptions:{modelAssetPath:HMODEL,delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+async function handLoad(){
+ const cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href;
+ const model='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+ const tries=[[loc('vision_bundle.mjs'),loc('wasm'),loc('hand_landmarker.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]];
+ let err=null;
+ for(const[b,w,m]of tries){try{const vis=await import(b),fs=await vis.FilesetResolver.forVisionTasks(w);VIS=VIS||vis;FS=FS||fs;HMODEL=m;
+  try{handmarker=await vis.HandLandmarker.createFromOptions(fs,handOpt('GPU'))}catch(e){handmarker=await vis.HandLandmarker.createFromOptions(fs,handOpt('CPU'))}
+  return handmarker}catch(e){err=e}}
+ throw err}
+
 /* ---------- camera + drawing helpers ---------- */
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
 let CAMINFO=null,stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
@@ -170,7 +192,7 @@ const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFreque
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
  if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
- cv.width=(vid.videoWidth||1280)&~1;cv.height=(vid.videoHeight||720)&~1;const ds=Math.min(1,(MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
+ cv.width=(vid.videoWidth||1280)&~1;cv.height=(vid.videoHeight||720)&~1;const ds=Math.min(1,(G&&G.g.hand?(MOBILE?512:640):MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
 /* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
@@ -264,7 +286,7 @@ const near=(pts,q)=>pts.reduce((m,h)=>Math.min(m,dist(h,q)),1e9);
 let SHOCK=[];const shock=(x,y,r,c)=>SHOCK.push({x,y,r,c,at:performance.now()});
 /* floating "+10" pop-ups and hit sparks */
 let POPS=[],PARTS=[];
-function fx(x,y,t,c='#fff'){if(G&&G.auto&&/^(\+|POW|Perfect)/.test(t))G.k=Math.min(1.6,G.k+.025);try{if(MOBILE&&navigator.vibrate)navigator.vibrate(/^[−✕-]/.test(t)?60:18)}catch(e){}shock(x,y,S()*.07,c);POPS.push({x,y,t,c,at:performance.now()});for(let k=0;k<14;k++){const a=Math.random()*7,v=S()*rnd(.25,.7);PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,at:performance.now()})}}
+function fx(x,y,t,c='#fff'){if(G&&G.auto&&/^(\+|POW|Perfect)/.test(t))G.k=Math.min(1.6,G.k+.025);try{if(MOBILE&&navigator.vibrate&&!(G&&G.g.calm))navigator.vibrate(/^[−✕-]/.test(t)?60:18)}catch(e){}shock(x,y,S()*.07,c);POPS.push({x,y,t,c,at:performance.now()});for(let k=0;k<(G&&G.g.calm?0:14);k++){const a=Math.random()*7,v=S()*rnd(.25,.7);PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,at:performance.now()})}}
 function drawFX(now,dt){const t=dt/1000;
  SHOCK=SHOCK.filter(w=>{const a=(now-w.at)/420;if(a>=1)return false;cx.globalAlpha=1-a;cx.strokeStyle=w.c;cx.lineWidth=Math.max(3,w.r*.18*(1-a));cx.beginPath();cx.arc(w.x,w.y,w.r*(1+a*1.6),0,7);cx.stroke();cx.globalAlpha=1;return true});
  PARTS=PARTS.filter(p=>{const a=(now-p.at)/500;if(a>=1)return false;p.x+=p.vx*t;p.y+=p.vy*t;p.vy+=S()*1.2*t;cx.globalAlpha=1-a;cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,S()*.012*(1-a)+2,0,7);cx.fill();return true});
@@ -287,7 +309,7 @@ const hipY=L=>mid(L,23,24)?.y,headY=L=>(pt(L,0)||mid(L,11,12))?.y;
 const air=L=>{const h=hipY(L);return h!=null&&G.base&&h<G.base.hip-G.base.span*.06};
 const low=L=>{const h=headY(L);return h!=null&&G.base&&h>G.base.head+G.base.span*.14};
 let RECDEST=null;
-function beep(f=880,d=.06,v=.25){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);if(RECDEST)g.connect(RECDEST);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d+.02)}catch(e){}if(REC&&REC.kind==='wc')BEEPS.push([performance.now()-REC.t0,f,d,v])}
+function beep(f=880,d=.06,v=.25){if(G&&!G.snd)v=.0002;else if(G&&G.g.calm)v*=.4;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);if(RECDEST)g.connect(RECDEST);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d+.02)}catch(e){}if(REC&&REC.kind==='wc')BEEPS.push([performance.now()-REC.t0,f,d,v])}
 /* ---------- game video: the canvas (camera + game + logo + sounds) is recorded in high quality while playing ---------- */
 let REC=null,BEEPS=[],VPREP=null;
 /* game video, made frame by frame: each picture keeps its real time stamp, so the MP4 plays at true speed (never fast or slow).
@@ -416,6 +438,118 @@ function drawPoseIcon(P,x,y,s){const [,,A,Lg,dn]=P,q=([a,b])=>[x+a*s,y+(b+dn)*s]
  ln(ls,rs);ln(ls,lh);ln(rs,rh);ln(lh,rh);ln(ls,A[0]);ln(A[0],A[1]);ln(rs,A[2]);ln(A[2],A[3]);
  const [lk,la,rk,ra]=Lg.map(([a,b])=>[a,b-dn]);ln(lhh,lk);ln(lk,la);ln(rhh,rk);ln(rk,ra);
  cx.beginPath();cx.arc(...q([0,-.78]),s*.14,0,7);cx.stroke()}
+/* ---------- hand games: tracked hands, a hand drawn in code, and the "show your hand" check ----------
+   HANDS = [{id, side 'L'/'R', p: 21 points in canvas pixels (mirrored like the picture), len: palm length, pinch, shut, at}] */
+let HANDS=[],HID=0;
+const d3=(a,b,k=1)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*k);
+function readHands(now){let R=null;
+ try{dcx.drawImage(vid,0,0,DC.width,DC.height);R=handmarker.detectForVideo(DC,now);BAD=0}
+ catch(e){if(++BAD===15&&VIS&&FS){const old=handmarker;VIS.HandLandmarker.createFromOptions(FS,handOpt('CPU')).then(l=>{handmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}
+ const used=new Set(),sd=(R&&(R.handednesses||R.handedness))||[];
+ ((R&&R.landmarks)||[]).forEach((L,i)=>{const p=L.map(q=>({x:(MIR()?1-q.x:q.x)*W(),y:q.y*H(),z:(q.z||0)*W()}));
+  const len=Math.max(d3(p[0],p[9]),1.2*d3(p[5],p[17]),1);
+  /* the model expects a mirrored picture; ours is not mirrored, so its left / right labels are swapped */
+  const lab=sd[i]&&sd[i][0]&&sd[i][0].categoryName==='Left'?1:-1;
+  let h=null,b=R.landmarks.length===1&&HANDS.length===1?1e9:S()*.4; /* one hand seen, one hand known: it is the same hand, however fast it moved */
+  for(const c of HANDS)if(!used.has(c)){const d=dist(c.p[9],p[9]);if(d<b){b=d;h=c}}
+  if(!h){h={id:++HID,p,len,v:0,shut:false};HANDS.push(h)}
+  else{h.p=p.map((q,k)=>{const o=h.p[k],a=Math.min(1,.45+dist(o,q)/S()*12);return{x:o.x+(q.x-o.x)*a,y:o.y+(q.y-o.y)*a,z:o.z+(q.z-o.z)*.5}});h.len+=(len-h.len)*.3}
+  used.add(h);h.at=now;h.v=Math.max(-10,Math.min(10,h.v+lab));h.side=h.v>=0?'R':'L';
+  /* pinch: gap from the thumb tip to the index or middle finger tip, in palm lengths (so distance to the camera does not matter) */
+  h.pinch=Math.min(d3(h.p[4],h.p[8],.5),d3(h.p[4],h.p[12],.5))/h.len;h.shut=h.shut?h.pinch<.48:h.pinch<.32});
+ HANDS=HANDS.filter(h=>now-h.at<280)}
+/* a glowing glove from the 21 hand points */
+const FING=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+const HL=document.createElement('canvas'),hlx=HL.getContext('2d');
+function drawHand(p,len,o={}){const c=o.c||'#ff8a1f',al=o.al||1,main=cv.getContext('2d');if(!o.flat)glow(p[9].x,p[9].y,len*1.7,c);
+ if(al<1){if(HL.width!==W()||HL.height!==H()){HL.width=W();HL.height=H()}hlx.clearRect(0,0,W(),H())}
+ const cx=al<1?hlx:main,w=len*.27,F=FING.map(f=>f.map(i=>p[i])).sort((a,b)=>b[3].z-a[3].z);
+ const palmP=()=>{cx.beginPath();[0,1,5,9,13,17].forEach((i,k)=>k?cx.lineTo(p[i].x,p[i].y):cx.moveTo(p[i].x,p[i].y));cx.closePath()};
+ const finger=(f,x,st)=>{cx.strokeStyle=st;for(let k=0;k<3;k++){cx.lineWidth=w*(1-.13*k)+x;cx.beginPath();cx.moveTo(f[k].x,f[k].y);cx.lineTo(f[k+1].x,f[k+1].y);cx.stroke()}};
+ cx.save();cx.lineCap=cx.lineJoin='round';
+ const ol=len*.1;palmP();cx.strokeStyle=c;cx.lineWidth=w+ol;cx.stroke();F.forEach(f=>finger(f,ol,c));
+ const g=cx.createLinearGradient(p[0].x,p[0].y,p[9].x,p[9].y);g.addColorStop(0,'#ffd9b3');g.addColorStop(1,'#fff8f0');
+ palmP();cx.fillStyle=g;cx.fill();cx.strokeStyle=g;cx.lineWidth=w;cx.stroke();
+ F.forEach(f=>{finger(f,len*.035,'rgba(190,80,20,.4)');finger(f,0,'#fff6ec');for(const k of[1,2]){cx.fillStyle='rgba(242,106,27,.45)';cx.beginPath();cx.arc(f[k].x,f[k].y,w*.16,0,7);cx.fill()}});
+ cx.restore();if(al<1){main.globalAlpha=al;main.drawImage(HL,0,0);main.globalAlpha=1}}
+function handGuide(now){let msg='Show one hand to the camera',col='#ff3b52';const h=HANDS[0];
+ if(h){const k=h.len/S(),e=h.p.some(q=>q.x<0||q.y<0||q.x>W()||q.y>H());
+  if(k>.42){msg='Move your hand back a little';col='#f59e0b'}else if(k<.07){msg='Bring your hand closer';col='#f59e0b'}else if(e){msg='Keep the whole hand in view';col='#f59e0b'}else{msg='Perfect – hold still';col='#22c55e'}}
+ note(msg,H()*.93,col);return col==='#22c55e'}
+function note(t,y,col='#fff'){let fs=Math.max(16,S()*.045);cx.font=`900 ${fs}px system-ui`;const mx=W()*.92-fs*1.6,m=cx.measureText(t).width;if(m>mx){fs*=mx/m;cx.font=`900 ${fs}px system-ui`}
+ const tw=cx.measureText(t).width+fs*1.6;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='rgba(11,16,48,.82)';rr(W()/2-tw/2,y-fs*.85,tw,fs*1.7,fs*.85);cx.fill();cx.fillStyle=col;cx.fillText(t,W()/2,y)}
+
+/* ---------- helpers for the calm (autism) games: soft colours, no penalties, quiet sounds, steady speed ---------- */
+/* tracked hand -> hand on the screen: always the same size, with a little extra reach. at: 'pinch' (between thumb and finger) or 'tip' (index finger tip) */
+function putHand(h,size,at='pinch'){const c=at==='tip'?h.p[8]:{x:(h.p[4].x+h.p[8].x)/2,y:(h.p[4].y+h.p[8].y)/2},f=size/h.len,m={x:W()/2+(c.x-W()/2)*1.3,y:H()/2+(c.y-H()/2)*1.3};
+ m.x=Math.max(W()*.03,Math.min(W()*.97,m.x));m.y=Math.max(H()*.1,Math.min(H()*.95,m.y));
+ return{m,p:h.p.map(q=>({x:m.x+(q.x-c.x)*f,y:m.y+(q.y-c.y)*f,z:q.z*f}))}}
+/* small camera picture, so the player can see that the hand is in view */
+function pip(){const r=S(),pw=W()*(H()>W()?.2:.12),ph=pw*H()/W(),px=r*.025,py=H()-ph-r*.025;cx.save();rr(px,py,pw,ph,r*.02);cx.clip();if(MIR()){cx.translate(px*2+pw,0);cx.scale(-1,1)}cx.drawImage(vid,px,py,pw,ph);cx.restore();cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=2;rr(px,py,pw,ph,r*.02);cx.stroke()}
+/* which of the four fingers are straight (index … little), and how open the hand is (0 fist … 1 open) */
+const fingersUp=h=>[5,9,13,17].map(i=>d3(h.p[i+3],h.p[0],.6)>d3(h.p[i+1],h.p[0],.6)*1.12);
+const openness=h=>avg([5,9,13,17].map(i=>Math.max(0,Math.min(1,(d3(h.p[i+3],h.p[i],.6)/h.len-.4)/.38))));
+let ROOM=null;
+function room(){if(ROOM&&ROOM.width===W()&&ROOM.height===H())return ROOM;const c=ROOM=document.createElement('canvas'),w=c.width=W(),h=c.height=H(),q=c.getContext('2d');
+ let g=q.createLinearGradient(0,0,0,h);g.addColorStop(0,'#8fb9bd');g.addColorStop(.6,'#cfe0d6');g.addColorStop(1,'#efe5d2');q.fillStyle=g;q.fillRect(0,0,w,h);
+ [['#a9c9b9',.8,.05],['#8db7a4',.88,.04]].forEach(([col,y,a],k)=>{q.fillStyle=col;q.beginPath();q.moveTo(0,h);for(let x=0;x<=w;x+=10)q.lineTo(x,h*(y+a*Math.sin(x/w*5+k*2)));q.lineTo(w,h);q.fill()});return c}
+const INK='#24364a';
+const text=(t,x,y,fs,c=INK,mx=W()*.9)=>{cx.font=`800 ${fs}px system-ui`;const m=cx.measureText(t).width;if(m>mx)cx.font=`800 ${fs*mx/m}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle=c;cx.fillText(t,x,y)};
+/* Bio with a clear feeling on his face */
+const FEEL={happy:['Happy',['Bio got a gift','Bio is playing with a friend']],sad:['Sad',['Bio dropped his ice cream','Bio lost his ball']],angry:['Angry',['Someone broke Bio’s toy','Someone pushed Bio']],scared:['Scared',['Bio heard loud thunder','A big dog barks at Bio']],surprised:['Surprised',['Pop! A balloon burst','A rabbit jumps out of a hat']],calm:['Calm',['Bio rests under a tree','Bio listens to soft music']]};
+function feelBio(x,y,r,e){cx.save();cx.translate(x,y);cx.lineCap=cx.lineJoin='round';
+ cx.fillStyle='rgba(30,50,60,.16)';cx.beginPath();cx.ellipse(0,r*1.06,r*.8,r*.13,0,0,7);cx.fill();
+ const g=cx.createRadialGradient(-r*.35,-r*.42,r*.1,0,0,r);g.addColorStop(0,'#ffe2bf');g.addColorStop(.5,'#ffa552');g.addColorStop(1,'#ee7a2b');cx.fillStyle=g;cx.beginPath();cx.arc(0,0,r,0,7);cx.fill();
+ cx.save();cx.clip();cx.fillStyle='#2f4b9b';cx.fillRect(-r,-r*.78,r*2,r*.2);cx.fillStyle='#fff';cx.fillRect(-r,-r*.7,r*2,r*.045);cx.restore();
+ const K='#23233a',ey=-r*.08,ln=(...a)=>{cx.beginPath();cx.moveTo(a[0]*r,a[1]*r);for(let k=2;k<a.length;k+=2)cx.lineTo(a[k]*r,a[k+1]*r);cx.stroke()};cx.strokeStyle=K;cx.lineWidth=r*.07;
+ for(const s of[-1,1]){const xx=s*r*.34;
+  if(e==='calm'||e==='happy'){cx.beginPath();if(e==='calm')cx.arc(xx,ey-r*.05,r*.13,.15*Math.PI,.85*Math.PI);else cx.arc(xx,ey+r*.05,r*.14,1.15*Math.PI,1.85*Math.PI);cx.stroke()}
+  else{const big=e==='surprised'||e==='scared';cx.fillStyle='#fff';cx.beginPath();cx.ellipse(xx,ey,r*(big?.19:.16),r*(big?.25:.18),0,0,7);cx.fill();cx.fillStyle=K;cx.beginPath();cx.arc(xx,ey+(e==='sad'?r*.05:0),r*(big?.075:.09),0,7);cx.fill()}
+  if(e==='angry')ln(s*.56,-.4,s*.16,-.24);if(e==='sad')ln(s*.54,-.26,s*.2,-.42);if(e==='scared')ln(s*.54,-.38,s*.22,-.5);if(e==='surprised'){cx.beginPath();cx.arc(xx,ey-r*.28,r*.16,1.2*Math.PI,1.8*Math.PI);cx.stroke()}}
+ cx.fillStyle='#7a1f0a';cx.beginPath();
+ if(e==='happy'){cx.arc(0,r*.28,r*.32,0,Math.PI);cx.closePath();cx.fill()}
+ else if(e==='surprised'){cx.ellipse(0,r*.46,r*.14,r*.2,0,0,7);cx.fill()}
+ else if(e==='scared'){ln(-.3,.5,-.18,.42,-.06,.5,.06,.42,.18,.5,.3,.42)}
+ else if(e==='calm'){cx.arc(0,r*.3,r*.2,.15*Math.PI,.85*Math.PI);cx.stroke()}
+ else if(e==='sad'){cx.arc(0,r*.66,r*.24,1.18*Math.PI,1.82*Math.PI);cx.stroke()}
+ else ln(-.24,.5,.24,.5);
+ if(e==='sad'){cx.fillStyle='#5aa9e6';cx.beginPath();cx.moveTo(-r*.4,r*.12);cx.quadraticCurveTo(-r*.52,r*.34,-r*.4,r*.36);cx.quadraticCurveTo(-r*.28,r*.34,-r*.4,r*.12);cx.fill()}
+ cx.restore()}
+/* hand shapes for Copy My Hand: [name, straight fingers index…little] */
+const SIGNS=[['Open hand',[1,1,1,1]],['Fist',[0,0,0,0]],['One finger',[1,0,0,0]],['Two fingers',[1,1,0,0]],['Three fingers',[1,1,1,0]]];
+function signHand(up,x,y,len){const o=up.every(Boolean),A=[[-.3,-.98],[0,-1.03],[.25,-.96],[.47,-.82]],D=[[-.13,-.99],[0,-1],[.12,-.99],[.26,-.96]],L=[.92,1.05,.95,.74];
+ const P=[[0,0,0]].concat(o?[[-.32,-.22,0],[-.6,-.5,0],[-.82,-.78,0],[-1,-1.02,0]]:[[-.32,-.22,-.5],[-.46,-.52,-1],[-.22,-.7,-1.4],[.06,-.7,-1.5]]);
+ A.forEach(([a,b],i)=>{P.push([a,b,0]);const[u,v]=D[i];if(up[i])for(const t of[.45,.75,1])P.push([a+u*L[i]*t,b+v*L[i]*t,0]);else P.push([a+u*.2,b-.24,-.4],[a+u*.1,b-.02,-.8],[a*.9,b+.2,-.9])});
+ return P.map(([a,b,z])=>({x:x+a*len,y:y+(b+.75)*len,z:z*len}))}
+/* coloured shapes for Block Match */
+const BLOCKS=[['circle','#e2695f'],['square','#4f8fd6'],['triangle','#e9b949'],['star','#8b78c9'],['heart','#5fae83']];
+function shapePath(t,x,y,r){cx.beginPath();if(t==='circle')cx.arc(x,y,r*.92,0,7);
+ else if(t==='square')rr(x-r*.84,y-r*.84,r*1.68,r*1.68,r*.16);
+ else if(t==='triangle'){cx.moveTo(x,y-r);cx.lineTo(x+r*1.02,y+r*.78);cx.lineTo(x-r*1.02,y+r*.78);cx.closePath()}
+ else if(t==='star'){for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,q=k%2?r*.5:r*1.1;cx.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}cx.closePath()}
+ else{cx.moveTo(x,y+r);cx.bezierCurveTo(x-r*1.7,y-r*.1,x-r*.8,y-r*1.35,x,y-r*.45);cx.bezierCurveTo(x+r*.8,y-r*1.35,x+r*1.7,y-r*.1,x,y+r);cx.closePath()}}
+function block(i,x,y,r,o={}){const[t,c]=BLOCKS[i];cx.save();cx.lineJoin='round';if(o.hole){shapePath(t,x,y,r);cx.fillStyle='rgba(255,255,255,.55)';cx.fill();cx.setLineDash([r*.22,r*.16]);cx.strokeStyle=c;cx.lineWidth=r*.1;cx.stroke()}
+ else{shapePath(t,x,y+r*.12,r);cx.fillStyle='rgba(30,50,60,.22)';cx.fill();shapePath(t,x,y,r);cx.fillStyle=c;cx.fill();cx.strokeStyle=o.hot?'#fff':'rgba(255,255,255,.55)';cx.lineWidth=r*(o.hot?.13:.06);cx.stroke()}cx.restore()}
+const sideTxt=s=>['Left hand · right hand',s.L+' · '+s.R];
+/* Lotus Pluck scenery: a pond at sunrise, painted once per picture size */
+let POND=null;
+function pond(){if(POND&&POND.width===W()&&POND.height===H())return POND;const c=POND=document.createElement('canvas');c.width=W();c.height=H();const q=c.getContext('2d'),w=W(),h=H(),hz=h*.4;
+ let g=q.createLinearGradient(0,0,0,hz);g.addColorStop(0,'#1d1b54');g.addColorStop(.45,'#7a3b7d');g.addColorStop(.8,'#f0713a');g.addColorStop(1,'#ffc46b');q.fillStyle=g;q.fillRect(0,0,w,hz+1);
+ const sx=w*.66;g=q.createRadialGradient(sx,hz,0,sx,hz,S()*.6);g.addColorStop(0,'rgba(255,244,205,.95)');g.addColorStop(.16,'rgba(255,214,130,.75)');g.addColorStop(1,'rgba(255,150,60,0)');q.fillStyle=g;q.fillRect(0,0,w,hz);
+ [['#69396f',.11,1.7,.6],['#3d2a62',.07,2.9,2.1]].forEach(([col,a,f,ph])=>{q.fillStyle=col;q.beginPath();q.moveTo(0,hz);for(let x=0;x<=w;x+=8){const u=x/w*Math.PI*f+ph;q.lineTo(x,hz-h*a*(.55+.45*Math.sin(u)*Math.cos(u*.6)))}q.lineTo(w,hz);q.fill()});
+ g=q.createLinearGradient(0,hz,0,h);g.addColorStop(0,'#e98a55');g.addColorStop(.14,'#8c4a80');g.addColorStop(.5,'#2c2f7c');g.addColorStop(1,'#0d1546');q.fillStyle=g;q.fillRect(0,hz,w,h-hz);
+ for(let k=0;k<26;k++){const y=hz+(h-hz)*Math.pow(k/26,1.5)*.9,ww=S()*(.05+k*.006)*(.6+.4*Math.sin(k*2.3));q.fillStyle=`rgba(255,214,140,${.5*(1-k/26)})`;q.fillRect(sx-ww+Math.sin(k*1.9)*S()*.02,y,ww*2,Math.max(2,h*.004))}
+ [[.07,.6,.035],[.2,.53,.022],[.9,.58,.035],[.8,.51,.02],[.95,.9,.07],[.42,.95,.06]].forEach(([x,y,r])=>leaf(q,x*w,y*h,r*S()*1.6,'#1f6a5a','#123f49'));
+ return c}
+function leaf(q,x,y,r,a,b){q.save();q.translate(x,y);q.scale(1,.34);q.fillStyle='rgba(0,0,20,.35)';q.beginPath();q.arc(0,r*.22,r*1.03,0,7);q.fill();
+ const g=q.createRadialGradient(-r*.3,-r*.3,r*.1,0,0,r);g.addColorStop(0,a);g.addColorStop(1,b);q.fillStyle=g;q.beginPath();q.moveTo(0,0);q.arc(0,0,r,-1.2,-1.2+Math.PI*2-.35);q.closePath();q.fill();
+ q.strokeStyle='rgba(255,255,255,.16)';q.lineWidth=Math.max(1,r*.025);for(let k=0;k<9;k++){const n=-1+k*.63;q.beginPath();q.moveTo(0,0);q.lineTo(Math.cos(n)*r*.9,Math.sin(n)*r*.9);q.stroke()}q.restore()}
+/* one petal: base at x,y, pointing along angle a (0 = straight up) */
+function petal(x,y,a,l,w,o={}){cx.save();cx.translate(x,y);cx.rotate(a);if(o.flat)cx.scale(1,o.flat);cx.globalAlpha=o.al==null?1:o.al;
+ const g=cx.createLinearGradient(0,0,0,-l);g.addColorStop(0,'#fff3c4');g.addColorStop(.35,o.back?'#f7a8c4':'#ffd3e2');g.addColorStop(1,o.back?'#d9487f':'#ff6fa3');cx.fillStyle=g;
+ cx.beginPath();cx.moveTo(0,0);cx.bezierCurveTo(-w*1.05,-l*.3,-w*.85,-l*.78,0,-l);cx.bezierCurveTo(w*.85,-l*.78,w*1.05,-l*.3,0,0);cx.fill();
+ cx.lineWidth=Math.max(1.5,l*.016);cx.strokeStyle=o.hot?'#fff':'rgba(150,30,90,.45)';if(o.hot)cx.lineWidth*=2.6;cx.stroke();
+ cx.strokeStyle='rgba(255,255,255,.4)';cx.lineWidth=Math.max(1,l*.012);cx.beginPath();cx.moveTo(0,-l*.12);cx.lineTo(0,-l*.8);cx.stroke();cx.restore()}
 const hudTxt=(P,f)=>P.length>1?P.map((s,i)=>`P${i+1} ${f(s)}`).join('  |  '):f(P[0]);
 /* one or two players: score = player 1 (or the winner's) points; stats per player */
 function duoResult(P,st){if(P.length<2)return{score:P[0].pts,stats:st(P[0])};const w=P[0].pts===P[1].pts?'Draw':P[0].pts>P[1].pts?'Player 1 wins':'Player 2 wins';
@@ -447,6 +581,127 @@ const MAKE={
     hitFlash(now);if(P.every(s=>s.lives<=0))G.end=true;
     return n>1?P.map((s,i)=>`P${i+1} ${s.pts} ${hearts(s.lives)}`).join('  |  '):`${P[0].pts} pts  ${hearts(P[0].lives)}`},
    result(){return duoResult(P,s=>[['Lights hit',s.hit],['Spikes touched',s.spk],['Lives left',Math.max(0,s.lives)]])}}},
+ /* Lotus Pluck: pinch a petal, pull it off, carry it to the lily pad, open the fingers.
+    +5 for each petal pulled off, +5 when it is let go over the pad, +10 when the whole flower is done. */
+ lotus(){const s={pts:0,got:0,pad:0,L:0,R:0,done:0,el:0,times:[],last:0,fl:null,fall:[],side:0,lean:0,hold:{},was:{},rip:[]};
+  const LEN=()=>S()*.19,WID=()=>S()*.046,PULL=()=>S()*.1,GRAB=()=>S()*.085,HAND=()=>S()*.155;
+  const bloom=now=>{const n=Math.min(10,6+s.done*2);s.side=1-s.side;s.fl={x:(s.side?.36:.64)*W(),n,at:now,pt:[...Array(n)].map((_,k)=>({k,on:true}))}};
+  const padAt=()=>({x:(s.side?.76:.24)*W(),y:H()*(H()>W()?.7:.79),r:S()*.17});
+  /* flower head: grows out of the water, sways (more as the game speeds up) and leans towards a pulled petal */
+  const head=now=>{const f=s.fl,g=Math.min(1,Math.max(0,(now-f.at)/900)),e=1-Math.pow(1-g,3);return{x:f.x+Math.sin(s.el*.9)*S()*.022+s.lean,y:H()*(.86-.31*e),g:e}};
+  const angle=k=>(-1+2*k/(s.fl.n-1))*1.32;
+  const rest=(k,hd)=>{const a=angle(k),l=LEN()*(k%2?1.06:.94)*hd.g;return{a,l,x:hd.x+Math.sin(a)*l*.68,y:hd.y-Math.cos(a)*l*.68}};
+  const put=h=>putHand(h,HAND());
+  const drop=(x,y,now)=>s.fall.push({x,y,a:rnd(-.6,.6),at:now,x0:x,ph:rnd(0,6),land:0,ty:Math.max(y+2,H()*rnd(.77,.86))});
+  let gt=0;
+  return{
+   tick(Hs,now,el,dt){s.el=el;gt=now;if(!s.fl)bloom(now);if(!s.last)s.last=now;const hd=head(now);let pull=0;
+    for(const id in s.hold)if(!Hs.some(h=>h.id==id)){const o=s.hold[id];if(o.free)drop(o.x,o.y,now);delete s.hold[id]}
+    for(const h of Hs){const{m}=put(h),o=s.hold[h.id];
+     if(o){o.x=m.x;o.y=m.y;
+      if(!h.shut){if(o.free){drop(m.x,m.y,now);beep(520,.05,.15)}delete s.hold[h.id]}
+      else if(!o.free){const q=rest(o.k,hd),d=dist(m,q);pull+=(m.x-q.x)*.35;
+       if(d>PULL()){o.free=true;s.fl.pt[o.k].on=false;s.got++;s.pts+=5;s[h.side]++;s.times.push((now-s.last)/G.k);s.last=now;beep(760+30*(s.got%8),.07);fx(m.x,m.y-S()*.05,'+5','#ff9cc2')}}}
+     else if(h.shut&&s.was[h.id]===false&&hd.g>=1){/* a new pinch: take the nearest petal */
+      let b=GRAB(),k=-1;s.fl.pt.forEach(p=>{if(!p.on||Object.values(s.hold).some(x=>!x.free&&x.k===p.k))return;const d=dist(m,rest(p.k,hd));if(d<b){b=d;k=p.k}});
+      if(k>=0){s.hold[h.id]={k,free:false,x:m.x,y:m.y};beep(420,.04,.15)}}
+     s.was[h.id]=h.shut}
+    pull=Math.max(-S()*.07,Math.min(S()*.07,pull));s.lean+=(pull-s.lean)*Math.min(1,dt/90);
+    const pd=padAt();
+    s.fall=s.fall.filter(f=>{if(f.land)return now-f.land<9000;f.y+=H()*.42*dt/1000;f.x=f.x0+Math.sin((now-f.at)/260+f.ph)*S()*.018-Math.sin(f.ph)*S()*.018;f.a+=Math.sin((now-f.at)/300)*dt*.0012;
+     const on=Math.abs(f.x-pd.x)<pd.r*1.05,ty=on?pd.y:f.ty;if(f.y>=ty){f.y=ty;f.land=now;s.rip.push({x:f.x,y:f.y,at:now});
+      if(on){s.pad++;s.pts+=5;f.y=pd.y+rnd(-.12,.12)*pd.r;beep(1150,.07);fx(f.x,f.y-S()*.05,'+5','#7CFC9A')}}return true});
+    if(s.fl.pt.every(p=>!p.on)&&!Object.values(s.hold).length&&!s.fall.some(f=>!f.land)){s.done++;s.pts+=10;beep(1320,.18);fx(hd.x,hd.y,'+10','#ffd400');bloom(now)}
+    return s.pts+' pts'},
+   paint(Hs,now){cx.drawImage(pond(),0,0);const t=now/1000;
+    cx.lineWidth=Math.max(1.5,S()*.003);for(let k=0;k<14;k++){const y=H()*(.45+.52*Math.pow(k/14,1.2)),x=((k*.377+t*.012*(k%2?1:-1))%1+1)%1*W(),w=S()*(.03+k*.008);cx.strokeStyle=`rgba(255,225,190,${.1+.1*Math.sin(t*1.4+k*2)})`;cx.beginPath();cx.moveTo(x-w,y);cx.quadraticCurveTo(x,y-S()*.008,x+w,y);cx.stroke()}
+    for(let k=0;k<12;k++)glow(((k*.191+Math.sin(t*.13+k)*.05)%1)*W(),H()*(.3+.4*((k*.37)%1)+.02*Math.sin(t+k*2)),S()*(.009+.005*Math.sin(t*2+k)),'#ffcf6b');
+    if(!s.fl)return;const hd=head(gt),pd=padAt(),r=S(),carry=Object.values(s.hold).some(o=>o.free);
+    leaf(cx,pd.x,pd.y,pd.r,'#4fc58a','#1a6b5c');
+    cx.save();cx.translate(pd.x,pd.y);cx.scale(1,.34);cx.strokeStyle=carry?'#7CFC9A':'rgba(255,255,255,.5)';cx.lineWidth=r*(carry?.012:.006);cx.setLineDash([r*.03,r*.02]);cx.lineDashOffset=-now/40;cx.beginPath();cx.arc(0,0,pd.r*1.12,0,7);cx.stroke();cx.restore();
+    s.rip=s.rip.filter(q=>{const a=(gt-q.at)/1100;if(a>=1)return false;cx.strokeStyle=`rgba(255,255,255,${.6*(1-a)})`;cx.lineWidth=2;cx.beginPath();cx.ellipse(q.x,q.y,r*.02+a*r*.09,(r*.02+a*r*.09)*.32,0,0,7);cx.stroke();return true});
+    s.fall.forEach(f=>{if(f.land)petal(f.x,f.y,1.3+f.a,LEN()*.62,WID()*.8,{flat:.6,al:Math.min(1,(9000-(gt-f.land))/2000)})});
+    /* stem and flower */
+    cx.strokeStyle='#2f8f63';cx.lineWidth=r*.016;cx.lineCap='round';cx.beginPath();cx.moveTo(s.fl.x,H()*.87);cx.quadraticCurveTo(s.fl.x+(hd.x-s.fl.x)*.1,(H()*.87+hd.y)/2,hd.x,hd.y);cx.stroke();
+    cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=2;cx.beginPath();cx.ellipse(s.fl.x,H()*.87,r*.04+r*.006*Math.sin(t*2),r*.013,0,0,7);cx.stroke();
+    const held=Object.values(s.hold).filter(o=>!o.free),V=Hs.map(h=>({h,v:put(h)}));let hot=-1,hb=GRAB();
+    V.forEach(({h,v})=>{if(!s.hold[h.id])s.fl.pt.forEach(p=>{if(p.on){const d=dist(v.m,rest(p.k,hd));if(d<hb){hb=d;hot=p.k}}})});
+    for(const back of[true,false])s.fl.pt.forEach(p=>{if(!p.on||(p.k%2===1)!==back)return;const q=rest(p.k,hd),o=held.find(x=>x.k===p.k);
+     if(o){const dx=o.x-hd.x,dy=o.y-hd.y,l=Math.min(q.l*1.5,Math.max(q.l*.8,Math.hypot(dx,dy)/.72));petal(hd.x,hd.y,Math.atan2(dx,-dy),l,WID()*.92,{back,hot:true})}
+     else petal(hd.x,hd.y,q.a+Math.sin(t*1.3+p.k)*.02,q.l,WID(),{back,hot:p.k===hot})});
+    cx.fillStyle='#f2b632';cx.beginPath();cx.ellipse(hd.x,hd.y-r*.006,r*.03*hd.g,r*.02*hd.g,0,0,7);cx.fill();cx.fillStyle='#8a5a12';for(let k=0;k<5;k++){cx.beginPath();cx.arc(hd.x+(k-2)*r*.01*hd.g,hd.y-r*.01+(k%2)*r*.007,r*.0028,0,7);cx.fill()}
+    s.fall.forEach(f=>{if(!f.land)petal(f.x,f.y,2.6+f.a,LEN()*.8,WID()*.9)});
+    V.forEach(({h,v})=>{const o=s.hold[h.id];drawHand(v.p,HAND(),{c:h.shut?'#ff5a1f':'#ff9a3c',al:.8});if(o&&o.free)petal(v.m.x,v.m.y-r*.02,Math.PI+Math.sin(t*3)*.12,LEN()*.9,WID());
+     if(!h.shut){cx.fillStyle='rgba(255,255,255,.9)';cx.beginPath();cx.arc(v.m.x,v.m.y,r*.008,0,7);cx.fill()}});
+    pip();
+    if(!(G&&G.phase==='play')||s.pad>=2)return;
+    note(carry?'Carry it over the lily pad and open your fingers':held.length?'Now pull the petal off':'Pinch a petal with thumb and finger',H()*.26)},
+   result(){return{score:s.pts,stats:[['Petals plucked',s.got],['Dropped on the lily pad',s.got?`${s.pad} (${Math.round(s.pad/s.got*100)}%)`:'0'],['Left hand · right hand',s.L+' · '+s.R],['Average time per petal',s.times.length?(avg(s.times)/1000).toFixed(1)+' s':'—'],['Flowers finished',s.done]]}}}},
+ /* Block Match: pinch a coloured shape, carry it to the outline that looks the same, open the fingers. A wrong place just sends it back. */
+ blocks(){const s={ok:0,first:0,L:0,R:0,sets:0,t:[],last:0,b:[],holes:[],hold:{},was:{},msg:''};let gt=0;const R=()=>S()*.085,HD=()=>S()*.15,port=()=>H()>W();
+  const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const deal=()=>{const n=Math.min(port()?4:5,3+s.sets),k=mix([0,1,2,3,4]).slice(0,n),x=i=>W()*(.5+(i-(n-1)/2)*(port()?.235:.17));
+   s.holes=mix([...k]).map((q,i)=>({k:q,x:x(i),y:H()*(port()?.4:.42),full:false}));s.b=mix([...k]).map((q,i)=>({k:q,hx:x(i),hy:H()*(port()?.64:.72),x:x(i),y:H()*(port()?.64:.72),done:false,tries:0}))};
+  return{tick(Hs,now,el,dt){gt=now;if(!s.last)s.last=now;if(!s.b.length)deal();
+    for(const id in s.hold)if(!Hs.some(h=>h.id==id))delete s.hold[id];
+    for(const h of Hs){const{m}=putHand(h,HD()),b=s.hold[h.id];
+     if(b){b.x=m.x;b.y=m.y;if(!h.shut){delete s.hold[h.id];const q=s.holes.reduce((a,c)=>dist(c,m)<dist(a,m)?c:a);
+       if(dist(q,m)<R()*1.7&&!q.full){if(q.k===b.k){q.full=b.done=true;b.x=q.x;b.y=q.y;s.ok++;if(!b.tries)s.first++;s[h.side]++;s.t.push((now-s.last)/G.k);s.last=now;beep(660,.18);fx(q.x,q.y-R(),'✓','#3f9a6b');s.msg='Well done!';s.msgAt=now}
+        else{b.tries++;s.msg='Look for the same shape';s.msgAt=now}}}}
+     else if(h.shut&&s.was[h.id]===false){const c=s.b.filter(b=>!b.done&&!Object.values(s.hold).includes(b)).sort((a,b)=>dist(a,m)-dist(b,m))[0];if(c&&dist(c,m)<R()*1.5){s.hold[h.id]=c;beep(440,.06,.15)}}
+     s.was[h.id]=h.shut}
+    s.b.forEach(b=>{if(!b.done&&!Object.values(s.hold).includes(b)){const a=Math.min(1,dt/160);b.x+=(b.hx-b.x)*a;b.y+=(b.hy-b.y)*a}});
+    if(s.b.every(b=>b.done)){if(!s.doneAt)s.doneAt=now;if(now-s.doneAt>1300){s.doneAt=0;s.sets++;s.last=now;deal()}}
+    return `Matched ${s.ok}`},
+   paint(Hs,now){cx.drawImage(room(),0,0);const r=R();s.holes.forEach(q=>{if(!q.full)block(q.k,q.x,q.y,r*1.08,{hole:true})});
+    const V=Hs.map(h=>({h,v:putHand(h,HD())}));s.b.forEach(b=>{const held=Object.values(s.hold).includes(b);if(!held)block(b.k,b.x,b.y,r,{hot:!b.done&&V.some(({h,v})=>!s.hold[h.id]&&dist(v.m,b)<r*1.5)})});
+    V.forEach(({h,v})=>{const b=s.hold[h.id];if(b)block(b.k,v.m.x,v.m.y,r,{hot:true})});V.forEach(({v})=>drawHand(v.p,HD(),{al:.85,flat:1}));
+    text(s.msg&&gt-s.msgAt<1600?s.msg:Object.keys(s.hold).length?'Put it on the same shape':'Pinch a shape',W()/2,H()*.27,S()*.055);pip()},
+   result(){return{score:s.ok,stats:[['Right on the first try',s.ok?`${s.first} (${Math.round(s.first/s.ok*100)}%)`:'0'],['Average time per shape',s.t.length?(avg(s.t)/1000).toFixed(1)+' s':'—'],sideTxt(s),['Boards finished',s.sets]]}}}},
+ /* Feelings Match: look at Bio, then hold the hand on the card with the same feeling */
+ feel(){const s={ok:0,first:0,tries:0,q:'',txt:'',cards:[],hold:0,on:-1,won:0,miss:{}};let gt=0;const K=Object.keys(FEEL),HD=()=>S()*.13,port=()=>H()>W();
+  const ask=()=>{const n=s.ok<4?2:3,old=s.q;do{s.q=K[Math.floor(Math.random()*K.length)]}while(s.q===old);s.txt=FEEL[s.q][1][Math.floor(Math.random()*2)];
+   const o=K.filter(k=>k!==s.q).sort(()=>Math.random()-.5).slice(0,n-1);o.splice(Math.floor(Math.random()*n),0,s.q);s.cards=o;s.tries=0;s.off={};s.hold=0;s.on=-1;s.won=0};
+  const card=i=>{const n=s.cards.length,w=Math.min(W()*(port()?.29:.2),S()*.36),h=S()*.31;return{x:W()*.5+(i-(n-1)/2)*(w*1.1),y:H()*(port()?.675:.74),w,h}};
+  return{tick(Hs,now,el,dt){gt=now;if(!s.q)ask();if(s.won){if(now-s.won>1700)ask();return `Matched ${s.ok}`}
+    const pts=Hs.map(h=>putHand(h,HD(),'tip').m),i=s.cards.findIndex((c,i)=>{const q=card(i);return !s.off[c]&&pts.some(p=>Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.y-q.y)<q.h/2)});
+    if(i!==s.on){s.on=i;s.hold=0}else if(i>=0)s.hold+=dt;
+    if(s.hold>1000){const c=s.cards[i];s.hold=0;s.tries++;if(c===s.q){s.ok++;if(s.tries===1)s.first++;s.won=now;beep(660,.18);fx(card(i).x,card(i).y-S()*.12,'✓','#3f9a6b')}else{s.off[c]=1;s.miss[s.q]=(s.miss[s.q]||0)+1;s.on=-1}}
+    return `Matched ${s.ok}`},
+   paint(Hs,now){cx.drawImage(room(),0,0);if(!s.q)return;const r=S()*(port()?.13:.125),Q=s.won?`Yes! Bio is ${FEEL[s.q][0].toLowerCase()}`:s.tries?'Look at Bio’s face and try another card':'How does Bio feel?',qc=s.won?'#1f6b46':INK;feelBio(W()/2,H()*(port()?.4:.43),r,s.q);
+    if(port()){text(s.txt,W()/2,H()*.265,S()*.052);text(Q,W()/2,H()*.53,S()*.045,qc)}else text(s.won||s.tries?Q:s.txt+' – how does he feel?',W()/2,H()*.265,S()*.05,qc);
+    s.cards.forEach((c,i)=>{const q=card(i),win=s.won&&c===s.q;cx.save();cx.globalAlpha=s.off[c]||(s.won&&!win)?.35:1;cx.fillStyle=win?'#dff3e6':'#fffdf7';rr(q.x-q.w/2,q.y-q.h/2,q.w,q.h,S()*.03);cx.fill();cx.strokeStyle=win?'#3f9a6b':s.on===i?'#f26a1b':'rgba(36,54,74,.3)';cx.lineWidth=S()*(win||s.on===i?.01:.005);cx.stroke();
+     feelBio(q.x,q.y-q.h*.12,Math.min(q.w*.3,q.h*.29),c);text(FEEL[c][0],q.x,q.y+q.h*.36,S()*.04,INK,q.w*.9);
+     if(s.on===i&&s.hold>0){cx.fillStyle='#f26a1b';rr(q.x-q.w*.4,q.y+q.h*.455,q.w*.8*Math.min(1,s.hold/1000),q.h*.03,2);cx.fill()}cx.restore()});
+    Hs.forEach(h=>drawHand(putHand(h,HD(),'tip').p,HD(),{al:.7,flat:1}));pip()},
+   result(){const w=Object.entries(s.miss).sort((a,b)=>b[1]-a[1])[0];return{score:s.ok,stats:[['Right on the first try',s.ok?`${s.first} (${Math.round(s.first/s.ok*100)}%)`:'0'],['Practise more',w?FEEL[w[0]][0]:'—']]}}}},
+ /* Copy My Hand: Bio shows a hand shape (my turn), then the player copies it and holds (your turn) */
+ copy(){const s={ok:0,i:-1,at:0,hold:0,won:0,t:[],L:0,R:0,by:{}};let gt=0;const port=()=>H()>W();
+  const next=now=>{const o=s.i;do{s.i=Math.floor(Math.random()*(s.ok<3?3:5))}while(s.i===o);s.at=now;s.hold=0;s.won=0};
+  const A=()=>port()?{x:W()*.5,y:H()*.415}:{x:W()*.27,y:H()*.57},B=()=>port()?{x:W()*.5,y:H()*.69}:{x:W()*.73,y:H()*.57};
+  return{tick(Hs,now,el,dt){gt=now;if(s.i<0)next(now);if(s.won){if(now-s.won>1300)next(now);return `Copied ${s.ok}`}
+    if(now-s.at<1600)return `Copied ${s.ok}`;const up=SIGNS[s.i][1],h=Hs.find(h=>fingersUp(h).every((u,k)=>u===!!up[k]));
+    s.hold=h?s.hold+dt:Math.max(0,s.hold-dt*2);
+    if(s.hold>900){s.ok++;s[h.side]++;s.t.push((now-s.at-1600-900)/G.k);s.won=now;beep(660,.18);const b=B();fx(b.x,b.y-S()*.25,'✓','#3f9a6b')}
+    else if(now-s.at>14000)next(now);return `Copied ${s.ok}`},
+   paint(Hs,now){cx.drawImage(room(),0,0);if(s.i<0)return;const a=A(),b=B(),sz=S()*(port()?.1:.15),mine=gt-s.at<1600&&!s.won,bw=S()*(port()?.52:.66),bh=S()*(port()?.33:.54);
+    for(const[q,on,t]of[[a,mine,'My turn'],[b,!mine,'Your turn']]){cx.fillStyle=on?'rgba(255,253,247,.92)':'rgba(255,253,247,.45)';rr(q.x-bw/2,q.y-bh/2,bw,bh,S()*.04);cx.fill();cx.strokeStyle=on?'#f26a1b':'rgba(36,54,74,.2)';cx.lineWidth=S()*.008;cx.stroke();text(t,q.x,q.y-bh/2+S()*.045,S()*.04,on?'#a8430c':INK)}
+    drawHand(signHand(SIGNS[s.i][1],a.x,a.y+S()*.07,sz),sz,{flat:1});feelBio(a.x-bw*.37,a.y+bh*.32,S()*.045,s.won?'happy':'calm');
+    const h=Hs[0];if(h){const f=sz/h.len,c=h.p[9];drawHand(h.p.map(q=>({x:b.x+(q.x-c.x)*f,y:b.y+S()*.045+(q.y-c.y)*f,z:q.z*f})),sz,{al:mine?.4:.95,flat:1})}
+    if(s.hold>0&&!s.won){cx.fillStyle='rgba(36,54,74,.15)';rr(b.x-bw*.4,b.y+bh*.43,bw*.8,S()*.018,4);cx.fill();cx.fillStyle='#3f9a6b';rr(b.x-bw*.4,b.y+bh*.43,bw*.8*Math.min(1,s.hold/900),S()*.018,4);cx.fill()}
+    text(s.won?'Well done!':mine?'Watch: '+SIGNS[s.i][0]:'Now you: '+SIGNS[s.i][0],W()/2,H()*(port()?.245:.26),S()*.055);pip()},
+   result(){return{score:s.ok,stats:[['Average time to copy',s.t.length?(avg(s.t.map(x=>Math.max(0,x)))/1000).toFixed(1)+' s':'—'],sideTxt(s)]}}}},
+ /* Breathe with Bio: open the hand slowly while breathing in, close it slowly while breathing out */
+ breathe(){const IN=4000,OUT=5000,s={ok:0,all:0,t:0,mx:0,mn:1,o:0,er:[]};
+  return{tick(Hs,now,el,dt){s.t+=dt;const h=Hs[0],a=s.t<IN?s.t/IN:1-(s.t-IN)/OUT;if(h){s.o+=(openness(h)-s.o)*Math.min(1,dt/120);s.mx=Math.max(s.mx,s.o);if(s.t>IN)s.mn=Math.min(s.mn,s.o);s.er.push(Math.abs(s.o-(.5-.5*Math.cos(Math.PI*a))))}
+    if(s.t>=IN+OUT){s.t-=IN+OUT;s.all++;if(s.mx>.6&&s.mn<.4){s.ok++;beep(520,.25,.15);fx(W()/2,H()*.32,'✓','#3f9a6b')}s.mx=0;s.mn=1}
+    return `Calm breaths ${s.ok}`},
+   paint(Hs,now){cx.drawImage(room(),0,0);const inn=s.t<IN,a=inn?s.t/IN:1-(s.t-IN)/OUT,e=.5-.5*Math.cos(Math.PI*a),x=W()/2,y=H()*.6,r=S()*(.09+.1*e);
+    for(const k of[1.75,1.45,1.2]){cx.fillStyle=`rgba(255,255,255,${.13+(1.75-k)*.16})`;cx.beginPath();cx.arc(x,y,r*k,0,7);cx.fill()}
+    feelBio(x,y,r,'calm');cx.strokeStyle='rgba(63,154,107,.8)';cx.lineWidth=S()*.012;cx.beginPath();cx.arc(x,y,S()*(.09+.1*s.o)*1.2,0,7);cx.stroke();
+    text(inn?'Breathe in …':'Breathe out …',x,H()*.255,S()*.06);text(inn?'Open your hand slowly':'Close your hand slowly',x,H()*.32,S()*.042);
+    const h=Hs[0];if(h){const z=S()*.09,f=z/h.len,c=h.p[9],hx=W()*(H()>W()?.84:.8),hy=H()*(H()>W()?.78:.62);drawHand(h.p.map(q=>({x:hx+(q.x-c.x)*f,y:hy+(q.y-c.y)*f,z:q.z*f})),z,{flat:1})}pip()},
+   result(){return{score:s.ok,stats:[['Breaths shown',s.all],['Hand followed Bio',s.er.length?Math.round(Math.max(0,1-avg(s.er))*100)+'%':'—'],['Pace','4 s in · 5 s out at 1× speed']]}}}},
  trail(){const s={n:0,sets:0,dots:[],i:0,times:[],at:0};
   const make=now=>{s.dots=[];for(let k=0;k<5;k++){let p,tries=0;do{p={x:rnd(.12,.88)*W(),y:rnd(BAND+.03,.66)*H()};tries++}while(tries<30&&s.dots.some(d=>dist(d,p)<S()*.2));s.dots.push(p)}s.i=0;s.at=now};
   return{tick(L,now){if(!s.dots.length)make(now);const r=S()*.065,d=s.dots[s.i];
@@ -565,13 +820,13 @@ const MAKE={
 /* ---------- flow ---------- */
 /* camera opening: a branded card with live steps, camera and body tracking load at the same time, and the camera picture shows while tracking finishes */
 function loadCard(steps){$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
-async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,auto:c.spd==='auto',k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];show('stage');hud('','');$('ht').textContent='';
+async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];show('stage');hud('','');$('ht').textContent='';
  beep(10,.01,.001); /* unlock sound on the Play tap */
- const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],['Loading body tracking',st.trk],['Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
- const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=engine().then(()=>{st.trk='done';draw()});
+ const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
+ const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=(g.hand?handEngine():engine()).then(()=>{st.trk='done';draw()});
  try{await pc}catch(e){$('msg').innerHTML='';say('Camera not available. Allow camera access for BIOMOTOR in the browser or app settings, then try again.');return}
- try{await pe}catch(e){$('msg').innerHTML='';say('Body tracking could not load. Check the internet connection and try again.');return}
- if(!G||G.g!==g)return;await poses(G.n);vfc();prepVideo().then(v=>{VPREP=v});await new Promise(r=>setTimeout(r,350));G.phase='intro';G.t0=performance.now()}
+ try{await pe}catch(e){$('msg').innerHTML='';say((g.hand?'Hand':'Body')+' tracking could not load. Check the internet connection and try again.');return}
+ if(!G||G.g!==g)return;if(!g.hand)await poses(G.n);vfc();prepVideo().then(v=>{VPREP=v});await new Promise(r=>setTimeout(r,350));G.phase='intro';G.t0=performance.now()}
 /* where to stand: a body outline per player that turns green when the player is in the right place */
 function guide(Ls,now){const n=G.n,out=[];
  for(let i=0;i<n;i++){const L=Ls[i],cxp=n>1?W()*(i?.75:.25):W()/2,h=H()*.78,w=h*.34,top=H()*.11;
@@ -606,28 +861,28 @@ async function poses(n){if(landmarker&&NP!==n){try{await landmarker.setOptions({
 /* every screen refresh: draw the game, then add the picture to the video while recording */
 function loop(){raf=requestAnimationFrame(loop);frame();if(REC)recFrame(performance.now())}
 function frame(){if(!G||vid.readyState<2)return;
- if(G.phase==='load'||!landmarker){drawFrame([]);return}
+ const HG=!!G.g.hand;if(G.phase==='load'||!(HG?handmarker:landmarker)){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
- let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
- const Ls=smooth(players(all)),L=Ls[0];
- drawFrame(Ls);
+ let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;if(HG)readHands(now);else try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
+ const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
+ if(HG&&G.game)G.game.paint(HANDS,now);else{drawFrame(Ls);if(HG)HANDS.forEach(h=>drawHand(h.p,h.len))}
  if(G.phase==='intro'||G.phase==='check'||G.phase==='count')topBar('','','');
- if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${G.sec} seconds · ${esc(g.sp)} · speed ${G.auto?'Auto':G.k+'×'}</div></div>`;
+ if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${G.sec} seconds · ${esc(g.sp)} · speed ${G.g.calm&&G.k===.9?'Calm':G.auto?'Auto':G.k+'×'}</div></div>`;
   if(now-G.t0>3200){G.phase='check';G.okSince=0}return}
- if(G.phase==='check'){$('msg').innerHTML='';const ok=guide(Ls,now);G.okT=ok?(G.okT||0)+dt:Math.max(0,(G.okT||0)-dt*1.5);if(G.okT>0)ring(W()/2,H()*.5,S()*.09,G.okT/800);if(G.okT>800){G.okT=0;G.phase='count';G.t0=now;G.bs={hip:[],head:[],span:[]};G.last=-1;recStart()}return}
- if(G.phase==='count'){const h=hipY(L),d=headY(L),f=mid(L,27,28)?.y;if(h!=null)G.bs.hip.push(h);if(d!=null)G.bs.head.push(d);if(f!=null&&d!=null)G.bs.span.push(f-d);
+ if(G.phase==='check'){$('msg').innerHTML='';const ok=HG?handGuide(now):guide(Ls,now);G.okT=ok?(G.okT||0)+dt:Math.max(0,(G.okT||0)-dt*1.5);if(G.okT>0)ring(W()/2,H()*.5,S()*.09,G.okT/800);if(G.okT>800){G.okT=0;G.phase='count';G.t0=now;G.bs={hip:[],head:[],span:[]};G.last=-1;recStart()}return}
+ if(G.phase==='count'){const B=HG?null:L,h=hipY(B),d=headY(B),f=mid(B,27,28)?.y;if(h!=null)G.bs.hip.push(h);if(d!=null)G.bs.head.push(d);if(f!=null&&d!=null)G.bs.span.push(f-d);
   const c=3-Math.floor((now-G.t0)/1000);if(c!==G.last){G.last=c;beep(c>0?600:1000,.12,.3)}
   if(c>0){big(String(c));return}if(now-G.t0<3600){big('GO!');return}
   G.base={hip:avg(G.bs.hip)||H()*.55,head:avg(G.bs.head)||H()*.2,span:avg(G.bs.span)||H()*.7};G.phase='play';G.t0=now;G.gt=0;G.rt=0;G.lost=0;G.game=MAKE[G.g.id]();say('')}
- if(G.phase==='play'){const seen=Ls.some(x=>x);
+ if(G.phase==='play'){const seen=HG?HANDS.length>0:Ls.some(x=>x);
   /* nobody in view: the game waits (the clock stops) until the player is back */
-  if(!seen){G.lost=G.lost||now;if(now-G.lost>400){big('Paused','Step back into view to carry on');topBar('',mmss(Math.max(0,G.sec-G.rt/1000)),'');return}}else if(G.lost){G.lost=0;say('')}
+  if(!seen){G.lost=G.lost||now;if(now-G.lost>400){big('Paused',HG?'Show your hand to the camera to carry on':'Step back into view to carry on');topBar('',mmss(Math.max(0,G.sec-G.rt/1000)),'');return}}else if(G.lost){G.lost=0;say('')}
   /* game time runs at the chosen speed (Slow 0.7× … Pro 1.6×, or Auto); the time limit is real seconds */
   G.rt+=dt;G.gt+=dt*G.k;const gnow=G.t0+G.gt,el=G.gt/1000,left=Math.max(0,G.sec-G.rt/1000),gdt=dt*G.k;
   const l=G.game.duo?G.game.tick(Ls,gnow,el,gdt,dt):G.game.tick(L,gnow,el,gdt,dt);drawFX(now,dt);
-  G.lastHud=l;topBar(l,mmss(left),(G.auto?'⚡ Auto ':'⚡ ')+G.k.toFixed(1)+'×',left<=5);
-  if(left<=5&&Math.ceil(left)!==G.tick){G.tick=Math.ceil(left);beep(500,.05,.15)}
-  if(left<=0||G.end){G.phase='end';G.t0=now;beep(1200,.35,.3);big(G.end&&left>0?'Game over':'Time!')}return}
+  G.lastHud=l;topBar(l,mmss(left),G.g.calm?'':(G.auto?'⚡ Auto ':'⚡ ')+G.k.toFixed(1)+'×',left<=5&&!G.g.calm);
+  if(left<=5&&!G.g.calm&&Math.ceil(left)!==G.tick){G.tick=Math.ceil(left);beep(500,.05,.15)}
+  if(left<=0||G.end){G.phase='end';G.t0=now;beep(G.g.calm?600:1200,.35,.3);big(G.g.calm?'Well done!':G.end&&left>0?'Game over':'Time!')}return}
  if(G.phase==='end'){drawFX(now,dt);topBar(G.lastHud||'','00:00','');if(now-G.t0>1100){G.phase='done';finish()}}}
 async function finish(){const g=G.g,r=G.game.result(),two=G.n>1;const vp=recStop();const nb=!two&&setBest(g.id,r.score);say('');$('ht').style.color='';
  const st=starsFor(g.id,r.score);
