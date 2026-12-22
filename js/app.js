@@ -7074,7 +7074,11 @@ function applyBrand(){brInit();applyPalette();const b=db.brand;document.document
  applyFonts();document.body.classList.remove('light');themeSel.value=themeMode();themeSel.style.display=''}
 function setTheme(t){t=thOk(t)||'Light';try{localStorage.setItem(thKey(),t);localStorage.setItem('bm_theme',t);localStorage.removeItem('bm_ws_theme')}catch(e){}applyBrand();render()}
 themeSel.onchange=e=>setTheme(e.target.value);
-refreshBtn.onclick=()=>{if(CLOUD&&CME){cloudPull(true);return}load();applyBrand();render();toast('Refreshed')};
+refreshBtn.onclick=async()=>{if(refreshBtn.disabled)return;
+ if(CLOUD&&CME){const t=refreshBtn.textContent;refreshBtn.disabled=true;refreshBtn.setAttribute('aria-busy','true');refreshBtn.textContent='Refreshing…';
+  try{if(bmT()&&await BMT.fresh()){render();toast('Up to date');setTimeout(()=>{if(!CDIRTY&&!cPulling&&!cBusy())cloudPull(false).catch(()=>{})},1500)}else await cloudPull(true)}
+  finally{refreshBtn.disabled=false;refreshBtn.removeAttribute('aria-busy');refreshBtn.textContent=t}return}
+ load();applyBrand();render();toast('Refreshed')};
 collapseBtn.onclick=()=>side.classList.toggle('mini');
 burger.onclick=()=>side.classList.toggle('show');
 bellBtn.onclick=()=>{const it=todayItems();notif.innerHTML=`<b>Notifications</b>${it.length?it.map(i=>`<div class="item" style="font-size:13px"><span>${esc(i.txt)}</span><span class="r" onclick="go('${i.go}');notif.classList.remove('open')">Open</span></div>`).join(''):'<p class="muted">You\'re all caught up.</p>'}`;notif.classList.toggle('open')};
@@ -8340,7 +8344,12 @@ async function lmCloudLoad(aid,force,since){if(!aid)return;const c=LM.cloud[aid]
   else rows=nutLocalLogs().filter(r=>r.athlete_id===aid&&['LOAD','WELL'].includes(r.meal));if(CLOUD)rows=bmObJoin(rows,bmObRows(aid,['LOAD','WELL']));LM.cloud[aid]={t:Date.now(),rows,busy:false,since:from};LM.err=''}
  catch(e){if(CLOUD&&bmObWait(e)){LM.err='';LM.cloud[aid]={t:Date.now(),rows:bmObJoin(c?c.rows:[],bmObRows(aid,['LOAD','WELL'])),busy:false,since:from}}else{   // v206: cloud down – keep what was shown (v213: since = what was asked, so no endless reload while offline)
   LM.cloud[aid]={t:Date.now(),rows:[],busy:false,since:from};LM.err=/meal_logs|42P01|PGRST20/.test((e.message||'')+(e.code||''))?'setup':(e.message||String(e));if(LM.err==='setup')NUT.logErr='setup'}}
- if(['#load','#my-load','#my-portal'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser())))render()}
+ lmRedraw()}
+/* v262: the team page loads every athlete at once. Each answer used to redraw the whole page (60 athletes = 60 redraws, the
+   page froze on slower laptops). Now the answers are collected: one redraw when all are in, or after 1.2 s at the latest. */
+function lmRedraw(){const on=()=>['#load','#my-load','#my-portal'].includes(location.hash)||(!location.hash&&typeof portalUser==='function'&&portalUser(authUser()));if(!on())return;
+ const now=Date.now();if(!lmRedraw.t)lmRedraw.t0=now;clearTimeout(lmRedraw.t);const busy=Object.values(LM.cloud).some(c=>c&&c.busy&&now-c.t<15000);
+ lmRedraw.t=setTimeout(()=>{lmRedraw.t=0;if(on())render()},busy?Math.max(0,1200-(now-lmRedraw.t0)):60)}
 // v213: true when the loaded rows reach back to since (or a load is running, or it failed – no endless retries)
 const lmCloudHas=(aid,since)=>{const c=LM.cloud[aid];return !!c&&(c.busy||!!c.since&&c.since<=(since&&since<daysAgo(120)?since:daysAgo(120)))};
 // all sessions + wellness of one athlete (staff + athlete self-reports)
@@ -9271,7 +9280,9 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v261-2026-12-22';
+const BM_APP_VER='biomotor-v262-2026-12-22';
+/* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
+try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
