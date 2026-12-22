@@ -1,6 +1,6 @@
 /* BIOMOTOR Games – body and hand tracking in the background (its own thread), so the game picture never waits for it.
    A classic worker on purpose: the tracking library loads its WASM file with importScripts, which module workers do not have.
-   in : {init:{kind:'hand'|'pose', n, tries:[[bundle,wasm,model],…], delegate}}   {frame:ImageBitmap, ts}
+   in : {init:{kind:'hand'|'pose', n, tries:[[bundle,wasm,model],…], delegate}}   {frame:ImageBitmap, ts, at, box, cut}
    out: {ready, delegate, ms}   {res:{landmarks, handednesses}, ms}   {fail}                                             */
 'use strict';
 let L = null, busy = false, bad = 0, last = 0;
@@ -33,7 +33,8 @@ onmessage = async e => {
   if (!m.frame) return;
   if (!L || busy) { m.frame.close(); return; }
   busy = true; const t = performance.now();
-  try { last = Math.max(last + 1, m.ts); const r = L.detectForVideo(m.frame, last); bad = 0; postMessage({ res: { landmarks: r.landmarks || [], handednesses: r.handednesses || r.handedness || [] }, ms: performance.now() - t, ts: m.ts, at: m.at }); }
+  try { last = Math.max(last + 1, m.ts); let r = L.detectForVideo(m.frame, last); if (m.cut && !(r.landmarks || []).length) { last += .4; r = L.detectForVideo(m.frame, last); }   // the cut-out jumped: the library still looks at the old place, the second run searches anew
+    bad = 0; postMessage({ res: { landmarks: r.landmarks || [], handednesses: r.handednesses || r.handedness || [] }, ms: performance.now() - t, ts: m.ts, at: m.at, box: m.box }); }
   catch (x) { if (++bad >= 10) postMessage({ fail: String(x && x.message || x) }); else postMessage({ res: null }); }
   m.frame.close(); busy = false;
 };
