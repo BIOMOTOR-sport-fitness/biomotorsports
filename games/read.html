@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speak, Read &amp; Write (Autism) – BIOMOTOR</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3ead9;--ink:#22324a;--card:#fffdf8;--line:#d8c9ab;--main:#1f5f78;--hot:#c4530f;--ok:#2c7d56;--you:#1f63a8;--sf:'Baloo 2'}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 'Baloo 2',var(--sf),system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.1;font-weight:800}h2{font-size:22px;font-weight:800;line-height:1.2}
+button,input{font:700 16px/1.25 'Baloo 2',var(--sf),system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;min-height:46px;padding:8px 14px}button{cursor:pointer}button:disabled{opacity:.42;cursor:default}
+button.on{background:var(--ink);border-color:var(--ink);color:#fff}.go{background:var(--hot);border-color:var(--hot);color:#fff}
+:focus-visible{outline:4px solid var(--you);outline-offset:2px}.w{max-width:980px;margin:0 auto;padding:12px 14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sml{font-size:15px}
+.nat{font-family:var(--sf),'Baloo 2',system-ui,sans-serif;line-height:1.6}
+header{background:var(--main);color:#fff}header .w{display:flex;justify-content:space-between;align-items:center;gap:12px}header img{height:42px;flex:none;filter:drop-shadow(0 0 1px #fff)}
+#lang{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;text-align:left;border:3px solid var(--main);font-size:18px}#lang b{font-size:23px}#lang i{margin-left:auto;font-style:normal;color:var(--main);white-space:nowrap}@media(max-width:560px){#lang i span{display:none}#lang b{font-size:21px}}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px}.steps button{padding:6px 4px;min-height:62px}.steps small{display:block;font-size:15px;opacity:.85;line-height:1.5}
+@media(max-width:560px){h1{font-size:23px}header img{height:30px}.steps{grid-template-columns:repeat(6,minmax(0,1fr))}.steps button{grid-column:span 2;font-size:15px}.steps button:nth-child(n+4){grid-column:span 3}}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 8px;scrollbar-width:thin}.strip button{flex:none;min-width:50px;font-size:21px;padding:4px 10px}.strip button.did{background:#dcefe2;border-color:#8fc3a4}.strip button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.stage{background:var(--card);border-radius:24px;padding:14px}
+.say{display:flex;gap:12px;align-items:center;min-height:72px}.say svg{width:68px;flex:none}.say p{font-size:clamp(20px,4.6vw,28px);font-weight:800;line-height:1.25}.say small{display:block;font-size:.72em;font-weight:700;color:var(--main)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:12px;margin-top:8px}
+.paper{position:relative;border-radius:18px;background:#fff;border:2px solid #cfe0e6;overflow:hidden;aspect-ratio:5/2.3}.paper canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.paper button{position:absolute;right:8px;bottom:8px;min-height:42px;padding:4px 12px;font-size:15px}#wr{position:absolute;left:12px;bottom:10px;font-weight:700;color:var(--ok);font-size:15px}
+.side{display:grid;gap:10px;align-content:stretch}.box{border-radius:18px;background:#eef4f6;display:grid;place-items:center;align-content:center;text-align:center;padding:8px;font-weight:700;min-height:112px}
+#pic b{font-size:92px;line-height:1.15}#pic .nat{font-size:22px}#mou svg{width:112px;max-width:100%}#mou span{font-size:14px;line-height:1.25;display:block}
+@media(max-width:640px){.two{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}#pic b{font-size:60px}}
+.tiles{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;min-height:88px;align-items:stretch}.tiles:empty{display:none}.tile{border:3px solid var(--line);border-radius:14px;padding:4px 12px;text-align:center;background:#fff;opacity:.25;min-width:58px}.tile.in{opacity:1}.tile.lit{border-color:var(--hot);background:#fff1e5}.tile b{display:block;font-size:32px;line-height:1.5}.tile small{display:block;font-size:14px;color:#5b6573;font-weight:700}.op{align-self:center;font-size:26px;font-weight:800}
+.ring{height:9px;border-radius:9px;background:#dfe6ea;overflow:hidden;margin-top:10px}.ring i{display:block;height:100%;width:0;background:var(--you)}
+#heard{min-height:2.2em;margin-top:8px;font-weight:700;color:var(--you);font-size:19px}.live{display:inline-block;width:12px;height:12px;border-radius:50%;background:#e0442f;margin-right:7px}
+.btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}.btns button{min-height:58px;font-size:17px;padding:6px}#yes{background:var(--ok);border-color:var(--ok);color:#fff}@media(max-width:560px){.btns{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;position:sticky;bottom:0;background:var(--card);padding:8px 0;margin-bottom:-8px;z-index:3}.btns button{font-size:14.5px;padding:4px 2px;min-height:60px}.paper{aspect-ratio:5/2.6}.box{min-height:100px}#pic b{font-size:54px}#pic .nat{font-size:18px}}
+#ask{background:#fff1cf;border-radius:16px;padding:12px 14px;margin-top:10px}#note{color:#8a2f0b;font-weight:700;margin-top:8px}
+.opt{background:#e6dac0;margin-top:16px}.opt .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}@media(max-width:640px){.opt .g{grid-template-columns:minmax(0,1fr)}}.opt b.t{display:block;margin-bottom:5px}
+dialog{border:0;border-radius:22px;padding:0;width:min(560px,94vw);height:min(720px,88vh);background:var(--card);color:var(--ink)}dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(20,30,45,.55)}
+.dh{padding:14px 14px 10px;display:grid;gap:10px;border-bottom:2px solid var(--line)}.dh input{width:100%;font-size:18px;min-height:52px}
+#ll{overflow-y:auto;flex:1;min-height:0;padding:8px 10px 14px}#ll button{display:grid;margin-bottom:6px;min-height:68px;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;text-align:left;width:100%;border-radius:14px}#ll b{font-size:21px;line-height:1.5}#ll small{font-weight:500;font-size:14px}#ll .st{grid-row:span 2;align-self:center;text-align:right;font-size:13px;line-height:1.35}
+.bar{display:grid;grid-template-columns:minmax(60px,auto) minmax(0,1fr) 9em;gap:10px;align-items:center;margin:6px 0}.bar b{font-size:20px}.tr{display:flex;height:20px;border-radius:7px;overflow:hidden;background:#e2d5b8}.tr i{display:block}
+ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="w"><div><h1>Speak, Read &amp; Write (Autism)</h1><p>BIOMOTOR says it and writes it. Then the child says it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
+<main class="w">
+<button id="lang" aria-haspopup="dialog"></button>
+<div class="steps" id="steps"></div>
+<div id="consBox" hidden><p style="font-weight:700;margin-top:10px">Choose a letter</p><div class="strip nat" id="cons" style="padding-top:4px"></div></div>
+<div class="strip nat" id="items"></div>
+<div id="liveBox" hidden style="margin:10px 0"><div class="row"><button class="go" id="mic" style="font-size:19px;min-height:58px">🎤 Speak now</button><input id="typ" class="nat" maxlength="60" placeholder="or type a word" aria-label="Type a word" style="flex:1 1 180px;font-size:20px"><button id="use">Use this</button></div><p class="sml" id="liveNote" style="margin-top:6px"></p></div>
+<section class="stage">
+<div class="say" aria-live="polite"><svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="95" rx="30" ry="4" fill="#d9d3c4"/><circle cx="50" cy="50" r="42" fill="#f38a35"/><path d="M12 32a42 42 0 0 1 76 0z" fill="#2f4b9b"/><path d="M17 23a42 42 0 0 1 66 0z" fill="#f38a35"/><path d="M14 27.500h72" stroke="#fff" stroke-width="2"/><g fill="none" stroke="#23233a" stroke-width="4" stroke-linecap="round"><path d="M29 50q6-7 12 0M59 50q6-7 12 0"/></g><path id="mouth" d="M38 62q12 10 24 0" fill="none" stroke="#23233a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p id="say">Press Start</p></div>
+<div class="two"><div class="paper"><canvas id="cv" role="img" aria-label="Writing area. BIOMOTOR writes here and the child can trace with a finger."></canvas><span id="wr"></span><button id="wipeW" hidden>Clear my writing</button></div>
+<div class="side"><div class="box" id="pic"></div><div class="box" id="mou"></div></div></div>
+<div class="tiles nat" id="tiles"></div>
+<div class="ring"><i id="ring"></i></div>
+<p id="heard" class="nat" aria-live="polite"></p>
+<div class="btns"><button class="go" id="go">▶ Start</button><button id="yes" disabled>✓ Said it</button><button id="again" disabled>🔊 Say it again</button><button id="nxt" disabled>Next ▶</button></div>
+<div id="ask" hidden><p><b>May BIOMOTOR listen to the child?</b> The voice goes to Apple or Google to be turned into text. BIOMOTOR does not record or keep it. Ask the parent first.</p><div class="row" style="margin-top:8px"><button class="go" data-m="1">🎤 Yes, listen</button><button data-m="0">No, the adult taps ✓</button></div></div>
+<p id="note" hidden></p>
+</section></main>
+<section class="opt"><div class="w" style="padding-block:16px"><h2 style="margin-bottom:12px">Options</h2><div class="g">
+<div><b class="t">If the child is silent, say it again after</b><div class="row" id="oW"></div></div>
+<div><b class="t">Listen to the child</b><div class="row" id="oM"></div><p class="sml" id="micNote" style="margin-top:6px"></p></div>
+<div><b class="t">Go to the next one when the child has</b><div class="row" id="oN"></div></div>
+<div><b class="t">Speed of the voice</b><div class="row" id="oR"></div></div>
+<div style="grid-column:1/-1" id="mine"><b class="t">Use your own voice</b><p class="sml">Best for a language this device cannot speak. Tap Record and say the item that is open now. BIOMOTOR then uses your recording. Recordings stay on this device.</p><div class="row" style="margin-top:8px"><button id="rec">● Record</button><button id="recX" hidden>Delete this recording</button><span id="recS" class="nat" aria-live="polite"></span></div></div>
+</div></div></section>
+<section class="w" style="padding-block:18px"><h2>What needs practice</h2><p id="sum"></p><div id="bars" class="nat"></div><button id="clr" hidden style="margin-top:8px">Clear results</button></section>
+<footer style="background:var(--card)"><div class="w" style="padding-block:18px"><h2>Good to know</h2><ul><li>BIOMOTOR waits for the child and never goes on by itself. The adult can always tap ✓ Said it or Next.</li><li>Listening can mishear a child, above all with one single letter, and it cannot hear the difference between short and long vowels or between क and ख. For letters the adult’s ear decides.</li><li>The moving pen shows the shape of a letter. A teacher should show the exact order of the strokes.</li><li>Words and letters should be checked by a speaker of the language before therapy use. Practice activity, not a treatment or a test. A speech-language pathologist should set the goals. Stop if the child is upset.</li></ul></div></footer>
+<dialog id="dlg" aria-label="Choose a language"><div class="dh"><div class="row" style="justify-content:space-between"><h2>Choose a language</h2><button id="dx" aria-label="Close">✕</button></div><input id="q" type="search" placeholder="Search: Marathi, मराठी, Kerala …" aria-label="Search language or state" autocomplete="off"></div><div id="ll"></div></dialog>
+<script src="voice.js"></script><script src="myvoice.js"></script><script src="langs.js"></script><script src="read.js"></script>
+</body></html>
