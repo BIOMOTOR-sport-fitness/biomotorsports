@@ -133,6 +133,8 @@ const starsFor=(id,v)=>(STARS[id]||[1e9,1e9,1e9]).filter(t=>v>=t).length;
 const BEST_KEY='bm_games_best';
 const best=()=>{try{return JSON.parse(localStorage.getItem(BEST_KEY)||'{}')}catch(e){return {}}};
 const setBest=(id,v)=>{try{const b=best();if(!(b[id]>=v)){b[id]=v;localStorage.setItem(BEST_KEY,JSON.stringify(b));return true}}catch(e){}return false};
+/* ?g=lotus: one game on its own page (sidebar → EX.PX Clinical → Autism) */
+const ONLY=(()=>{const k=new URLSearchParams(location.search).get('g');return GAMES.some(g=>g.id===k)?k:''})();
 let FLT='';
 const CFG_KEY='bm_games_cfg',DURS=[30,45,60,90,120],SPDS=[['Slow',.7],['Normal',1],['Fast',1.3],['Pro',1.6]];
 const cfgAll=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}catch(e){return {}}};
@@ -149,8 +151,8 @@ function openSet(id){const g=GAMES.find(x=>x.id===id),c=cfg(id);let d=c.dur,sp=c
  $('setNo').onclick=()=>{$('set').style.display='none'}}
 function drawMenu(){theme();try{ACC=getComputedStyle(document.documentElement).getPropertyValue('--or').trim()||ACC}catch(e){}const b=best();
  $('flt').innerHTML=[['','All'],['b','Beginner'],['i','Intermediate'],['a','Advanced'],['calm','🧩 Autism']].map(([k,l])=>`<button class="btn ${FLT===k?'on':''}" data-f="${k}">${l}</button>`).join('');
- $('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
- $('list').innerHTML=GAMES.filter(g=>!FLT||(FLT==='calm'?g.calm:g.lvl===FLT)).map(g=>`<div class="card game"><div class="hero ${g.lvl}">${g.ico}</div><div class="bd"><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span>${g.duo?'<span class="tag">👥 2 players</span>':''}</div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 12px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="sm" style="margin:-6px 0 10px;font-weight:700">${cfgTxt(g)}</div><div class="row"><button class="btn pri" data-g="${g.id}">▶ Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}<button class="btn" data-set="${g.id}" title="Game time and speed">⚙</button></div></div></div>`).join('');
+ $('flt').style.display=ONLY?'none':'';$('back').textContent=ONLY?'Back':'All games';$('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
+ $('list').innerHTML=GAMES.filter(g=>ONLY?g.id===ONLY:!FLT||(FLT==='calm'?g.calm:g.lvl===FLT)).map(g=>`<div class="card game"><div class="hero ${g.lvl}">${g.ico}</div><div class="bd"><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span>${g.duo?'<span class="tag">👥 2 players</span>':''}</div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 12px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="sm" style="margin:-6px 0 10px;font-weight:700">${cfgTxt(g)}</div><div class="row"><button class="btn pri" data-g="${g.id}">▶ Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}<button class="btn" data-set="${g.id}" title="Game time and speed">⚙</button></div></div></div>`).join('');
  $('list').querySelectorAll('[data-set]').forEach(x=>x.onclick=()=>openSet(x.dataset.set));
  $('list').querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>start(x.dataset.g,+x.dataset.n||1))}
 const show=s=>{for(const k of['menu','stage','res'])$(k).style.display=k===s?'block':'none'};

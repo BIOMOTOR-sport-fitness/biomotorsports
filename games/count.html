@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Count With Me (Autism) – BIOMOTOR</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--sky:#cfe4e1;--ink:#1f3347;--card:#fffdf7;--bio:#e8701f;--bio2:#a8430c;--you:#1f63a8;--ok:#2c7d56;--line:#b9cfcb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sky);color:var(--ink);font:500 17px/1.45 'Baloo 2',system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:30px;line-height:1.1;font-weight:800}h2{font-size:22px;line-height:1.2;font-weight:800}
+button{font:700 17px/1.2 'Baloo 2',system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:14px;min-height:46px;padding:8px 14px;cursor:pointer}
+button:focus-visible{outline:4px solid var(--you);outline-offset:2px}button:disabled{opacity:.4;cursor:default}
+.w{max-width:900px;margin:0 auto;padding:14px 16px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header .w{display:flex;gap:14px;align-items:center;justify-content:space-between}header img{height:46px;flex:none;filter:drop-shadow(0 0 1px #234)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.steps button{padding:7px 4px;font-size:15px;min-height:56px}.steps button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+@media(max-width:560px){.steps{grid-template-columns:repeat(6,minmax(0,1fr))}.steps button{grid-column:span 2}.steps button:nth-child(n+4){grid-column:span 3}h1{font-size:24px}header img{height:30px}}
+</style>
+<header><div class="w"><div><h1>Count With Me (Autism)</h1><p>Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
+<div class="w" style="padding-top:0"><div class="steps" id="steps"></div></div>
+<style>
+.stage{background:var(--card);border-radius:26px;padding:16px 14px 18px}
+.top{display:flex;align-items:center;gap:14px;justify-content:center;min-height:104px}.top svg{width:96px;flex:none}.top p{font-size:clamp(22px,5vw,32px);font-weight:800;line-height:1.15;max-width:15em}
+.grid{display:grid;gap:14px 6px;margin-top:10px}.col{display:grid;gap:8px;justify-items:center}
+.lab{display:flex;gap:18px;justify-content:center;font-weight:700}.lab i{display:inline-block;width:16px;height:16px;border-radius:50%;margin-right:6px;vertical-align:-2px}
+.dot{width:min(100%,92px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:clamp(24px,6.5vw,42px);font-weight:800;line-height:1;position:relative;transition:background .3s,color .3s}
+.dot small{display:block;font-size:max(13px,.36em);font-weight:700;text-align:center;line-height:1.1}
+.b{border:4px solid #f3c39f;color:#f0b48a;background:#fff6ec}.b.on{background:var(--bio);border-color:var(--bio);color:#fff}
+.y{border:4px dashed #8fb0cf;color:#a9c0d6;background:#f3f8fd}.y.hide{color:transparent}.y.now{border-style:solid;border-color:transparent;color:var(--you);background:linear-gradient(#eaf3fc,#eaf3fc) padding-box,conic-gradient(var(--you) var(--p,0%),#bcd4ea 0) border-box}
+.y.now.hide{color:transparent}.y.now::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:3px solid var(--you);opacity:.35;animation:pu 1.8s ease-in-out infinite}@keyframes pu{50%{opacity:0}}
+.y.done{border:4px solid var(--you);background:var(--you);color:#fff}.none{visibility:hidden}
+</style>
+<main class="w" style="padding-top:0"><section class="stage" aria-live="polite">
+<div class="top"><svg viewBox="0 0 100 100" id="bio" aria-hidden="true"><ellipse cx="50" cy="95" rx="30" ry="4" fill="#d9d3c4"/><circle cx="50" cy="50" r="42" fill="#f38a35"/><path d="M12 32a42 42 0 0 1 76 0z" fill="#2f4b9b"/><path d="M17 23a42 42 0 0 1 66 0z" fill="#f38a35"/><path d="M14 27.500h72" stroke="#fff" stroke-width="2"/><g id="eyes" fill="none" stroke="#23233a" stroke-width="4" stroke-linecap="round"><path d="M29 50q6-7 12 0M59 50q6-7 12 0"/></g><path id="mouth" d="M38 62q12 10 24 0" fill="none" stroke="#23233a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p id="say">Press Start</p></div>
+<div class="lab"><span><i style="background:var(--bio)"></i>Bio says</span><span><i style="background:var(--you)"></i>You say</span></div>
+<div class="grid" id="grid"></div></section></main>
+<style>
+.adult{background:#1f3347;color:#fff}.adult .w{padding-block:16px 20px}.adult h2{margin-bottom:8px}.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}.big button{min-height:62px;border:0;font-size:18px}
+#yes{background:#2c7d56;color:#fff}#skip{background:#f6c453}#help{background:#dbe9f6}#help.hint{outline:4px solid #f6c453}
+#go{background:#c4530f;border-color:#c4530f;color:#fff;font-size:19px;min-height:52px;padding-inline:26px}
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}.set button{min-height:44px;padding:6px 12px;background:transparent;color:#fff;border-color:#5d7690}.set button.on{background:#fff;color:var(--ink);border-color:#fff}
+@media(max-width:640px){.set{grid-template-columns:minmax(0,1fr)}}#note{color:#ffe0a0;margin-top:10px}
+</style>
+<section class="adult"><div class="w"><h2>For the adult: tap what the child said</h2>
+<div class="big"><button id="yes" disabled>✓ Said it</button><button id="skip" disabled>Skipped</button><button id="help" disabled>Say it again</button></div>
+<div class="row"><button id="go">Start</button><button id="demo">Watch a demo</button></div><p id="note" hidden></p>
+<div class="set"><div><p>Count up to</p><div class="row" id="sN"></div></div><div><p>Voice</p><div class="row" id="sL"></div></div><div><p>Quiet waiting time</p><div class="row" id="sW"></div></div></div></div></section>
+<style>
+.prog{background:#f4ead6}.bar{display:grid;grid-template-columns:44px minmax(0,1fr) 9.5em;gap:10px;align-items:center;margin:7px 0}.bar b{font-size:22px}.tr{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#e3d7bd}.tr i{display:block}
+.info{background:var(--card)}.info li{margin:6px 0}.info ul{margin:8px 0 0;padding-left:20px}.info p+h2{margin-top:22px}
+@media(max-width:480px){.bar{grid-template-columns:30px minmax(0,1fr) 8.2em}}
+</style>
+<section class="prog"><div class="w" style="padding-block:20px"><h2>Which numbers need practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
+<section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio and the child say each number at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> Bio says nothing and the numbers are hidden.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
+<script>
+{
+const $=i=>document.getElementById(i),STEP=['Together','Repeat','Whole row','On my own','Take turns'];
+const W={en:['one','two','three','four','five','six','seven','eight','nine','ten'],hi:['एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ','दस'],mr:['एक','दोन','तीन','चार','पाच','सहा','सात','आठ','नऊ','दहा']},LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const C=Object.assign({s:1,n:3,l:'en',w:5},get('bm_count_cfg',{}));let LOG=get('bm_count_log',[]);
+let run=0,i=0,st=[],turn=false,tm=0,demo=false,timers=[];
+const wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms)));
+const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0);
+/* voice */
+let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}};lv();if(S)S.onvoiceschanged=lv;
+const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
+function note(){const v=voice(),n=$('note');n.hidden=(!!S&&!VO.length)||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr'));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Please say Bio’s numbers yourself.`}
+function speak(k){return new Promise(ok=>{const v=voice();mouth('o');const end=()=>{clearTimeout(t);mouth('');ok()},t=setTimeout(end,v||(S&&!VO.length)?1900:900);if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(W[C.l][k]);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.8;u.onend=end;S.cancel();S.speak(u)}catch(e){}})}
+const mouth=m=>{$('mouth').setAttribute('d',m==='o'?'M43 64a7 8 0 1 0 14 0a7 8 0 1 0-14 0':m==='h'?'M33 60h34q-4 19-17 19t-17-19z':'M38 62q12 10 24 0');$('mouth').setAttribute('fill',m?'#7a1f0a':'none')};
+const say=t=>{$('say').textContent=t};
+/* picture */
+function grid(){$('grid').style.gridTemplateColumns=`repeat(${Math.min(5,C.n)},minmax(0,1fr))`;
+ $('grid').innerHTML=[...Array(C.n)].map((_,k)=>{const w=C.l==='en'?'':`<small>${W[C.l][k]}</small>`;return `<div class="col"><div class="dot b ${bios(k)?'':'none'}" id="b${k}"><span>${k+1}${w}</span></div><div class="dot y ${mine(k)?'':'none'} ${C.s===3?'hide':''}" id="y${k}"><span>${k+1}${w}</span></div></div>`}).join('')}
+const btn=on=>{for(const b of['yes','skip','help'])$(b).disabled=!on;$('help').classList.remove('hint')};
+/* the child's turn: the circle fills slowly as a quiet wait; the adult is reminded to help only after it */
+function open(k,t){turn=true;btn(!demo);say(t);const e=$('y'+k);e.classList.add('now');clearInterval(tm);const t0=Date.now();tm=setInterval(()=>{const p=Math.min(1,(Date.now()-t0)/(C.w*1000));e.style.setProperty('--p',p*100+'%');if(p>=1){clearInterval(tm);$('help').classList.add('hint')}},100)}
+function shut(){turn=false;btn(false);clearInterval(tm)}
+async function next(r){while(i<C.n&&r===run){
+  if(bios(i)){say(C.s===0?'Together':'Bio’s turn');$('b'+i).classList.add('on');if(C.s===0){open(i,`Together: ${i+1}`);speak(i);return}await speak(i);if(r!==run)return;await wait(450)}
+  if(r!==run)return;if(mine(i)){open(i,C.s===3||C.s===2?'Your turn. Count!':`Your turn. Say ${i+1}`);return}i++}
+ if(r===run&&i>=C.n)finish(r)}
+async function begin(d){stop();demo=d;if(d){C.s=1;C.n=3;draw()}const r=run;grid();i=0;st=Array(C.n).fill('');$('go').textContent='Stop';if(C.s===2){say('Listen to Bio');for(let k=0;k<C.n;k++){$('b'+k).classList.add('on');await speak(k);if(r!==run)return;await wait(250);if(r!==run)return}await wait(500);if(r!==run)return}next(r)}
+function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();try{S&&S.cancel()}catch(e){}mouth('');$('go').textContent='Start'}
+async function yes(){if(!turn)return;const r=run;shut();const e=$('y'+i);e.classList.remove('now','hide');e.classList.add('done');st[i]=st[i]||'own';i++;await wait(C.s===2||C.s===3?120:500);if(r===run)next(r)}
+/* skipped: nothing is wrong or lost, the empty circle simply still waits */
+async function skip(){if(!turn)return;const r=run,k=i;shut();st[k]='skip';say(`Bio said ${k+1}. Now you say ${k+1}`);if(C.s>1)say(`${k+1} is still waiting`);$('y'+k).classList.remove('hide');await wait(500);if(r!==run)return;await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
+async function help(){if(!turn)return;const r=run,k=i;shut();if(st[k]!=='skip')st[k]='help';$('y'+k).classList.remove('hide');await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
+async function finish(r){const m=st.map((x,k)=>[k,x]).filter(([k])=>mine(k));if(!demo){LOG.push({t:Date.now(),s:C.s,n:C.n,r:m});LOG=LOG.slice(-200);put('bm_count_log',LOG);progress()}
+ mouth('h');say(`You said ${m.map(([k])=>k+1).join(', ')}!`);await wait(1700);if(r!==run)return;mouth('');$('go').textContent='Start';demo=false;run++;ready()}
+const last=()=>LOG.filter(x=>x.s===C.s&&x.n===C.n).slice(-3);
+function ready(){const L=last();if(L.length===3&&L.every(x=>x.r.every(q=>q[1]==='own')))say(C.s<4?`3 rounds without help. Try step ${C.s+2}`:'3 rounds without help. Try more numbers')}
+function progress(){const T={};LOG.forEach(x=>x.r.forEach(([k,v])=>{(T[k]=T[k]||{own:0,help:0,skip:0})[v]++}));const K=Object.keys(T).map(Number).sort((a,b)=>a-b);$('wipe').hidden=!K.length;
+ const worst=K.filter(k=>T[k].skip).sort((a,b)=>T[b].skip/(T[b].own+T[b].help+T[b].skip)-T[a].skip/(T[a].own+T[a].help+T[a].skip))[0];
+ $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}. ${worst!=null?`Skipped most: ${worst+1}.`:'Nothing skipped.'} Results are kept on this device only.`:'No rounds yet. Results are kept on this device only.';
+ $('bars').innerHTML=K.map(k=>{const q=T[k],n=q.own+q.help+q.skip,p=v=>v/n*100;return `<div class="bar"><b>${k+1}</b><div class="tr"><i style="width:${p(q.own)}%;background:#2c7d56"></i><i style="width:${p(q.help)}%;background:#6fa3d2"></i><i style="width:${p(q.skip)}%;background:#e2a21f"></i></div><span style="font-size:15px">${[q.own&&`${q.own} alone`,q.help&&`${q.help} helped`,q.skip&&`${q.skip} skipped`].filter(Boolean).join(', ')}</span></div>`}).join('')}
+/* controls */
+const chips=(id,L,k)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${String(C[k])===String(v)?'on':''}" aria-pressed="${String(C[k])===String(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{C[k]=isNaN(b.dataset.v)?b.dataset.v:+b.dataset.v;stop();put('bm_count_cfg',C);draw();grid();say('Press Start')})};
+function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),'s');chips('sN',[[3,'3'],[5,'5'],[10,'10']],'n');chips('sL',Object.entries(LN),'l');chips('sW',[[3,'3 s'],[5,'5 s'],[10,'10 s']],'w')}
+$('yes').onclick=yes;$('skip').onclick=skip;$('help').onclick=help;
+$('go').onclick=()=>{if($('go').textContent==='Stop'){stop();say('Press Start')}else{note();begin(false)}};
+/* demo: the child says 1, skips 2, then says 2 and 3 */
+$('demo').onclick=async()=>{note();begin(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,yes);await my(1,skip,'The child skips 2 …');await my(1,yes);await my(2,yes)};
+$('wipe').onclick=()=>{LOG=[];put('bm_count_log',LOG);progress()};
+draw();grid();progress();
+}
+</script>
+</body></html>
