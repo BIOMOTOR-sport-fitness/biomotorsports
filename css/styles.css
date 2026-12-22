@@ -271,7 +271,7 @@ body.light .d3-mini>div{background:rgba(255,255,255,.08)}
 .pal-royal .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(12px);border-bottom-color:color-mix(in srgb,var(--gold) 20%,var(--line))}
 .pal-royal .d3-h h3,.pal-royal .pagehead h2{letter-spacing:-.01em}
 .pal-royal .side{border-right-color:color-mix(in srgb,var(--gold) 25%,transparent)}
-@media(max-width:600px){.top{flex-wrap:nowrap;gap:6px;padding:10px 12px}.top #themeSel{width:44px!important;padding:6px 2px;flex:none;text-overflow:clip}.top .crumb{display:none}.top #gSearch{flex:1;min-width:0;width:auto}.top .user>div:first-child{display:none}.top #refreshBtn{padding:6px 8px;font-size:0}.top #refreshBtn:before{content:"⟳";font-size:16px}.top #logoutBtn{padding:6px 8px;font-size:0;margin-left:4px!important}.top #logoutBtn:before{content:"⏻";font-size:16px}.d3-week{flex-wrap:nowrap;gap:5px}.d3-day{flex:1;min-width:0;width:auto}}
+@media(max-width:600px){.top{flex-wrap:nowrap;gap:6px;padding:10px 12px}.top #themeSel{width:44px!important;padding:6px 2px;flex:none;text-overflow:clip}.top .crumb{display:none}.top #gSearch{flex:1;min-width:0;width:auto}.top .user>div:first-child{display:none}.top #refreshBtn{padding:6px 8px;font-size:0}.top #refreshBtn:before{content:"⟳";font-size:16px}.top #logoutBtn{padding:6px 8px;font-size:0;margin-left:4px!important}.top #logoutBtn:before{content:"";display:block;width:17px;height:17px;background:currentColor;-webkit-mask:var(--ico-off) center/contain no-repeat;mask:var(--ico-off) center/contain no-repeat}.d3-week{flex-wrap:nowrap;gap:5px}.d3-day{flex:1;min-width:0;width:auto}}
 /* red & white */
 .pal-red .nav a.on{background:rgba(255,255,255,.18);box-shadow:inset 3px 0 0 #fff;color:#fff}
 .pal-red .side .nav .ic{border-color:rgba(255,255,255,.55);color:#fff}
@@ -474,3 +474,19 @@ body.pulse.pulse-font{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif
 /* sidebar logo: same box as before, the whole logo fits inside it, centred (was cut at the bottom) */
 .pulse .side:not(.mini) .brand .logo{display:flex;align-items:center;justify-content:center}
 .pulse .side:not(.mini) .brand .logo .lg-full{width:100%;height:100%;object-fit:contain;object-position:center}
+/* v265: many Android fonts have no power sign, so it is drawn */
+:root{--ico-off:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 3v9M6.500 6.500a8 8 0 1 0 11 0'/%3E%3C/svg%3E")}
+/* v265: athlete and parent dashboard, same look as the Owner dashboard */
+.d3-ath button{font:inherit;color:var(--text)}.d3-ath .btn.pri{color:#fff}.d3-ath .btn{font-weight:700;font-size:13px}
+.d3-who{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 0}.d3-who>div{min-width:0}.d3-who b{display:block;font-size:18px}.d3-who small{opacity:.8;font-size:13px}
+.d3-face{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-weight:800;font-size:18px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);flex:none}
+.d3-who select{width:auto;max-width:100%;background:rgba(0,0,0,.28);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:8px 10px}.d3-who option{color:#111;background:#fff}
+.d3-slo{opacity:1!important;font-weight:700;font-style:italic;font-size:13.5px!important;margin-top:4px;line-height:1.35}
+.d3-stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.d3-stat button{text-align:left;cursor:pointer;padding:14px;border-radius:16px;background:var(--card2);border:1px solid var(--line);border-left:5px solid var(--c);display:grid;gap:2px}
+.d3-stat button:hover{border-color:var(--c)}.d3-stat span{font-size:20px}.d3-stat small{color:var(--muted);font-size:12px}.d3-stat b{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.d3-k8{grid-template-columns:repeat(4,minmax(0,1fr))}.d3-ath button.d3-kpi{text-align:left}.d3-ath .d3-kpi>b{color:var(--c)}
+.pal-light .d3-ath .d3-kpi>b{color:color-mix(in srgb,var(--c) 72%,#000)}
+.d3-four,.d3-prof{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.d3-prof{grid-template-columns:repeat(3,minmax(0,1fr))}.d3-four>div,.d3-prof>div{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px}.d3-four small,.d3-prof small{display:block;color:var(--muted);font-size:12px}.d3-four b{font-size:20px}.d3-prof b{font-size:15px}
+@media(max-width:600px){.d3-k8,.d3-prof{grid-template-columns:repeat(2,minmax(0,1fr))}.d3-ath .d3-task{flex-wrap:nowrap}.d3-ath .d3-tt{flex-basis:auto}.d3-ath .d3-ta{margin-left:0}.d3-ath .d3-brand{flex-direction:row;align-items:center}.d3-ath .d3-logo{width:46%;flex:none;padding:8px 10px}.d3-ath .d3-logo img{height:48px}.d3-ath .d3-dock{margin-inline:-4px}}
+.d3-hero .d3-week{display:grid;grid-template-columns:repeat(7,minmax(0,58px));gap:clamp(4px,.8vw,8px)}.d3-hero .d3-day{width:auto;min-width:0}.d3-hero .d3-day:not(.on) i{background:#fff}
+.d3-ath .d3-empty{padding:12px 10px}@media(max-width:600px){.d3-hero .d3-week{grid-template-columns:repeat(7,minmax(0,1fr))}.d3-ath .d3-dl{display:none}}
