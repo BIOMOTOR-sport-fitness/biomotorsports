@@ -21,7 +21,7 @@ window.BMVoice = {
  ok: !!(S && window.SpeechSynthesisUtterance),
  // the first try runs directly inside the tap: iPad and iPhone allow the voice only then
  async say(text, o = {}) { if (!this.ok) return 'fail'; const id = ++job;
-  try { if (navigator.audioSession) navigator.audioSession.type = o.mic ? 'auto' : 'playback'; } catch (e) {}   // also speak when the iPad is on silent, where the browser supports it
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // also speak when the iPad is on silent, where the browser supports it
   for (let k = 0; k < 3; k++) {
    if (S.speaking || S.pending) { S.cancel(); await pause(k ? 250 : 120); if (id !== job) return 'stopped'; }
    const r = await once(text, o, id, bare || k === 2); if (id !== job) return 'stopped'; if (r !== 'none') { if (k === 2) bare = true; return r; }   // the chosen voice does not work here: use the device's own from now on
