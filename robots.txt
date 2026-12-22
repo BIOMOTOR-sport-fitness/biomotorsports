@@ -1,0 +1,5 @@
+# BIOMOTOR Sport & Fitness: search engines may read every public page.
+User-agent: *
+Allow: /
+
+Sitemap: https://biomotorsports.com/sitemap.xml
