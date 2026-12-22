@@ -395,28 +395,31 @@ async function readAll(sb,org){
  const live=q=>q.is('deleted_at',null);
  // tables added on Dec 12 (14_archive_speed_rankings.sql): read as empty if that file was not run yet
  const opt=(t,o)=>page(t,'*',o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?[]:Promise.reject(e));
- const [athlete_permissions,ranking_prefs,record_shares]=await Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id'),opt('record_shares','record_id')]);
+ /* v262: every read starts at the same moment. Before, eight of them waited for each other, which made each refresh slow on mobile data */
+ const pPerms=Promise.all([opt('athlete_permissions','athlete_id'),opt('ranking_prefs','athlete_id'),opt('record_shares','record_id')]);
  // is 18_share_reports_programs.sql on this project? (record_shares readable; staff only see rows, so ask the table, not the rows)
- const share_ready=await (async()=>{try{let qq=sb.from('record_shares').select('record_id');if(qq&&typeof qq.limit==='function')qq=qq.limit(1);const {error}=await qq;return !error||!/does not exist|schema cache|42P01|PGRST20/i.test(String(error.message||'')+' '+String(error.code||''))}catch(e){return false}})();
+ const pShare=(async()=>{try{let qq=sb.from('record_shares').select('record_id');if(qq&&typeof qq.limit==='function')qq=qq.limit(1);const {error}=await qq;return !error||!/does not exist|schema cache|42P01|PGRST20/i.test(String(error.message||'')+' '+String(error.code||''))}catch(e){return false}})();
  // Dec 12 part 3 (21_athlete_private_notes.sql): staff-only notes; null = that file was not run yet (notes stay on the athlete row)
  // Stage 4 step 1 (47_member_details.sql): member title, bio, profile fields and phone; null = that file was not run yet
  const optN=(t,cols,o)=>page(t,cols,o).catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Stage 4 step 2 (49_photos.sql): photos are files in the academy-photos bucket; false = that file was not run yet
- const photos_ready=await Promise.resolve(sb.rpc('photos_ready',{})).then(({data,error})=>!error&&data===true,()=>false);
- const [member_details,member_contacts]=await Promise.all([optN('member_details','user_id,title,bio,data'+(photos_ready?',photo':''),'user_id'),optN('member_contacts','user_id,phone','user_id')]);
- const athlete_private=await page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
+ const pPhotos=Promise.resolve(sb.rpc('photos_ready',{})).then(({data,error})=>!error&&data===true,()=>false);
+ const pDetails=pPhotos.then(ph=>optN('member_details','user_id,title,bio,data'+(ph?',photo':''),'user_id')),pContacts=optN('member_contacts','user_id,phone','user_id');
+ const pPrivate=page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
- const portal=await Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
- const [teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links]=await Promise.all([
+ const pPortal=Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
+ const pMembers=page('org_members','user_id,role,status,display_name,joined_at','user_id');
+ const pProfiles=pMembers.then(async L=>{const ids=L.map(m=>m.user_id),out=[];for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;out.push(...arr(data))}return out});
+ const pMain=Promise.all([
   page('teams','*','id'),page('athletes','*','id',live),page('team_members','team_id,athlete_id,added_at','athlete_id'),
   page('test_results','*','id',live),page('payments','*','id',live),page('athlete_records','*','id',live),page('org_records','*','id',live),
-  page('org_settings','key,value,members_can_read','key'),page('org_members','user_id,role,status,display_name,joined_at','user_id'),
+  page('org_settings','key,value,members_can_read','key'),pMembers,
   page('invites','*','id'),page('coach_assignments','*','id'),page('athlete_links','*','id')]);
+ const [[athlete_permissions,ranking_prefs,record_shares],share_ready,photos_ready,member_details,member_contacts,athlete_private,portal,[teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links],profiles]=
+  await Promise.all([pPerms,pShare,pPhotos,pDetails,pContacts,pPrivate,pPortal,pMain,pProfiles]);
  const seen=new Set(org_records.map(r=>r.id));
  portal.forEach(r=>{if(r&&!seen.has(r.id)&&(!org||r.org_id===org)){seen.add(r.id);org_records.push({id:r.id,org_id:r.org_id,kind:r.kind,name:r.name||'',record_date:r.record_date,
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});
- const ids=org_members.map(m=>m.user_id);let profiles=[];
- for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;profiles.push(...arr(data))}
  return {teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,profiles,invites,coach_assignments,athlete_links,athlete_permissions,ranking_prefs,record_shares,athlete_private,share_ready,member_details,member_contacts,photos_ready}}
 
 const BMT={TEST_REFS:BMT_TEST_REFS,PEOPLE,PEOPLE_RO:PEOPLE,LOCAL_ONLY,RO_KEYS,toRows,fromRows,diffRows,writeRows,readAll,same,ctx:null,org:null};
@@ -433,7 +436,8 @@ function rowsOf(d){PHBASE=true;try{return toRows(d||{},BMT.ctx).rows}finally{PHB
 async function version(){const {data,error}=await SB.rpc('bm_org_version',{p_org:BMT.org});if(error)throw error;return String(data||'')}
 // read the academy and build the app's db shape. Device-only keys come from this device.
 async function load(){
- const T=await readAll(SB,BMT.org);const ver=await version();const {data,ctx}=fromRows(T);BMT.ctx=ctx;
+ // the version is asked first: if somebody saves while we read, the next check sees a newer version and reads again
+ const pV=version();pV.catch(()=>{});const T=await readAll(SB,BMT.org);const ver=await pV;const {data,ctx}=fromRows(T);BMT.ctx=ctx;
  if(ctx.photos){await phIn(data);phAuto()}else PHRAW.clear();   // Stage 4 step 2: photo files -> pictures on this device
  const sd=seed();Object.keys(sd).forEach(k=>{if(Array.isArray(sd[k])&&data[k]===undefined)data[k]=[]});
  ORG_LISTS.forEach(k=>{if(data[k]===undefined)data[k]=[]});
@@ -585,6 +589,11 @@ BMT.apply=function(remote,ts){if(!remote||typeof remote!=='object'||BMT.stopped)
  if(CDIRTY||(CBASE.data&&!cEq(CBASE.data,db))){db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ts);CDIRTY=true;keepLocal();cloudQueue()}
  else{db=Object.assign(seed(),remote);cSetBase(remote,ts);keepLocal()}
  CSYNC={state:'Synced',at:Date.now(),err:''};try{authDb()}catch(e){}applyBrand();render()};
+
+/* v262 – the Refresh button: ask the server for its version first (one small question). Same version = this device already has
+   everything, so the page is back at once; member names and photos, which the version does not cover, follow quietly. */
+BMT.fresh=async function(){if(!SB||!CME||BMT.stopped||!CBASE.data||!CBASE.ts||CDIRTY||cPulling||CSYNC.state!=='Synced')return false;
+ try{return (await version())===CBASE.ts&&!CDIRTY}catch(e){return false}};
 
 BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BMT.stopped)return;if(cloudPush._run){cloudPush._again=true;return}if(!(await sameUser()))return;cloudPush._run=true;
  let note='';

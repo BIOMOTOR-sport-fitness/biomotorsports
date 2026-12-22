@@ -74,6 +74,7 @@ let was = '';
 const _r = render;
 render = function () {
  const h = location.hash, same = h === was, me = authUser(); was = h;
+ if (same && h === '#games' && me && document.getElementById('gamesFrame')) { try { drawNav('games'); } catch (e) {} return; }   // a cloud update must not stop a game
  if (same && byKey(h.slice(1)) && frame() && me && (!window.BMAccess || window.BMAccess.allowed(me, h.slice(1)))) { try { drawNav(h.slice(1)); } catch (e) {} return; }
  return _r.apply(this, arguments);
 };
