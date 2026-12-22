@@ -22,7 +22,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.steps button{padding:7px 4px;font-size:15px;min-height:56px}.steps button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 @media(max-width:560px){.steps{grid-template-columns:repeat(6,minmax(0,1fr))}.steps button{grid-column:span 2}.steps button:nth-child(n+4){grid-column:span 3}h1{font-size:24px}header img{height:30px}}
 </style>
-<header><div class="w"><div><a id="menu" href="./" hidden style="padding:8px 0;color:var(--you);font-weight:700">← All games</a><h1>Count With Me (Autism)</h1><p>Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
+<header><div class="w"><div><a id="menu" href="./" hidden style="padding:8px 0;color:var(--you);font-weight:700">← All games</a><h1>Count With Me (Autism)</h1><p>Numbers and alphabet. Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
 <div class="w" style="padding-top:0"><div class="steps" id="steps"></div></div>
 <style>
 .stage{background:var(--card);border-radius:26px;padding:16px 14px 18px}
@@ -44,74 +44,137 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 .adult{background:#1f3347;color:#fff}.adult .w{padding-block:16px 20px}.adult h2{margin-bottom:8px}.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}.big button{min-height:62px;border:0;font-size:18px}
 #yes{background:#2c7d56;color:#fff}#skip{background:#f6c453}#help{background:#dbe9f6}#help.hint{outline:4px solid #f6c453}
 #go{background:#c4530f;border-color:#c4530f;color:#fff;font-size:19px;min-height:52px;padding-inline:26px}
-.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}.set button{min-height:44px;padding:6px 12px;background:transparent;color:#fff;border-color:#5d7690}.set button.on{background:#fff;color:var(--ink);border-color:#fff}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px;margin-top:16px}.set input,.set select{font:700 18px "Baloo 2",system-ui,sans-serif;width:6.2em;min-height:46px;border-radius:12px;border:2px solid #5d7690;padding:4px 10px;background:#fff;color:var(--ink)}.set label{display:grid;gap:2px}#heard{min-height:1.5em;color:#cfe4f7}.live{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff6b57;margin-right:6px}.sml{font-size:15px;opacity:.92;margin-top:6px}.set button{min-height:44px;padding:6px 12px;background:transparent;color:#fff;border-color:#5d7690}.set button.on{background:#fff;color:var(--ink);border-color:#fff}
 @media(max-width:640px){.set{grid-template-columns:minmax(0,1fr)}}#note{color:#ffe0a0;margin-top:10px}
 </style>
 <section class="adult"><div class="w"><h2>For the adult: tap what the child said</h2>
 <div class="big"><button id="yes" disabled>✓ Said it</button><button id="skip" disabled>Skipped</button><button id="help" disabled>Say it again</button></div>
 <div class="row"><button id="go">Start</button><button id="demo">Watch a demo</button></div><p id="note" hidden></p>
-<div class="set"><div><p>Count up to</p><div class="row" id="sN"></div></div><div><p>Voice</p><div class="row" id="sL"></div></div><div><p>Quiet waiting time</p><div class="row" id="sW"></div></div></div></div></section>
+<p id="heard" aria-live="polite"></p>
+<div class="set">
+<div><p>What to practise</p><div class="row" id="sK"></div></div><div><p>Language and voice</p><div class="row" id="sL"></div></div>
+<div id="numBox"><p>Which numbers</p><div class="row"><label>From<input id="nF" type="number" inputmode="numeric" min="0" max="99999"></label><label>To<input id="nT" type="number" inputmode="numeric" min="0" max="99999"></label><button id="nI" aria-pressed="false" style="align-self:end">∞ No end</button></div><div class="row" id="sP" style="margin-top:8px"></div></div>
+<div id="abcBox"><p>Which letters</p><div class="row" id="sS"></div><div class="row" style="margin-top:8px"><label>From<select id="aF"></select></label><label>To<select id="aT"></select></label></div></div>
+<div><p>If the child is silent, Bio says it again after</p><div class="row" id="sW"></div><p class="sml">Bio does not go on to the next one until the child has said this one.</p></div>
+<div><p>Listen to the child</p><div class="row" id="sM"></div><p class="sml" id="micNote"></p></div>
+</div></div></section>
 <style>
 .prog{background:#f4ead6}.bar{display:grid;grid-template-columns:44px minmax(0,1fr) 9.5em;gap:10px;align-items:center;margin:7px 0}.bar b{font-size:22px}.tr{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#e3d7bd}.tr i{display:block}
 .info{background:var(--card)}.info li{margin:6px 0}.info ul{margin:8px 0 0;padding-left:20px}.info p+h2{margin-top:22px}
 @media(max-width:480px){.bar{grid-template-columns:30px minmax(0,1fr) 8.2em}}
 </style>
-<section class="prog"><div class="w" style="padding-block:20px"><h2>Which numbers need practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
-<section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio and the child say each number at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> Bio says nothing and the numbers are hidden.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
+<section class="prog"><div class="w" style="padding-block:20px"><h2>What needs practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
+<section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio and the child say each one at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> Bio says nothing and the numbers are hidden.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Listening can mishear a child, above all with single letters. The adult’s tap always decides. Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
 <script>
 {
-const $=i=>document.getElementById(i),STEP=['Together','Repeat','Whole row','On my own','Take turns'];
-const W={en:['one','two','three','four','five','six','seven','eight','nine','ten'],hi:['एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ','दस'],mr:['एक','दोन','तीन','चार','पाच','सहा','सात','आठ','नऊ','दहा']},LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),STEP=['Together','Repeat','Whole row','On my own','Take turns'],LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
+/* number words 1-100 (spoken by the voice and understood when the child says them); above 100 the voice reads the digits */
+const HI='एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरेपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरेसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे सौ'.split(' ');
+const MR='एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एकाहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी एक्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्क्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंच्याण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्व्याण्णव शंभर'.split(' ');
+const E1='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '),E10='twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const enW=n=>n===0?'zero':n<20?E1[n-1]:n<100?E10[(n/10|0)-2]+(n%10?' '+E1[n%10-1]:''):n===100?'one hundred':String(n);
+const numW=n=>C.l==='en'?enW(n):n===0?'शून्य':n<=100?(C.l==='hi'?HI:MR)[n-1]:String(n);
+const ALPHA={en:{abc:['A–Z','A B C D E F G H I J K L M N O P Q R S T U V W X Y Z']},hi:{sw:['स्वर','अ आ इ ई उ ऊ ऋ ए ऐ ओ औ अं अः'],vy:['व्यंजन','क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह क्ष त्र ज्ञ']},mr:{sw:['स्वर','अ आ इ ई उ ऊ ऋ ए ऐ ओ औ अं अः'],vy:['व्यंजन','क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ळ क्ष ज्ञ']}};
+const ENL={A:'a ay hey eh',B:'b be bee',C:'c see sea si',D:'d dee the',E:'e ee he',F:'f eff if',G:'g jee ji gee',H:'h edge age each',I:'i eye aye',J:'j jay',K:'k kay okay ok',L:'l el ell',M:'m em am',N:'n en and an',O:'o oh',P:'p pee pea',Q:'q queue cue',R:'r are our',S:'s ess yes as',T:'t tea tee',U:'u you',V:'v we vee',W:'w double',X:'x ex axe',Y:'y why',Z:'z zed zee said jed'};
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const C=Object.assign({s:1,n:3,l:'en',w:5},get('bm_count_cfg',{}));let LOG=get('bm_count_log',[]);
+const C=Object.assign({s:1,k:'n',l:'en',f:1,t:3,inf:0,set:'',af:0,at:4,w:5,mic:0},get('bm_count_cfg2',{}));let LOG=get('bm_count_log',[]);
+let run=0,i=0,st={},turn=false,tm=0,demo=false,timers=[],reps=0,pg=-1,paused=false;
+const wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms)));
 /* inside the platform (EX.PX Clinical → Autism) staff can choose an athlete: that athlete's rounds are shown and each new round goes to the record */
 let WHO=null;const PA=window.parent!==window?window.parent:null,tell=m=>{try{PA&&PA.postMessage(m,location.origin)}catch(e){}};
-let run=0,i=0,st=[],turn=false,tm=0,demo=false,timers=[];
-const wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms)));
-const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0);
-/* voice */
+/* ---- what is counted ---- */
+const setOf=()=>{const A=ALPHA[C.l];if(!A[C.set])C.set=Object.keys(A)[0];return A[C.set][1].split(' ')};
+const total=()=>demo?3:C.k==='n'?(C.inf?Infinity:C.t-C.f+1):C.at-C.af+1;
+const lab=k=>demo?String(k+1):C.k==='n'?String(C.f+k):setOf()[C.af+k];
+const spoken=k=>demo?numW(k+1):C.k==='n'?numW(C.f+k):lab(k);
+const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0),pgEnd=()=>Math.min(total(),(pg+1)*10);
+/* ---- voice ---- */
 let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}};lv();if(S)S.onvoiceschanged=lv;
 const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
-function note(){const v=voice(),n=$('note');n.hidden=(!!S&&!VO.length)||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr'));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Please say Bio’s numbers yourself.`}
-function speak(k){return new Promise(ok=>{const v=voice();mouth('o');const end=()=>{clearTimeout(t);mouth('');ok()},t=setTimeout(end,v||(S&&!VO.length)?1900:900);if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(W[C.l][k]);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.8;u.onend=end;S.cancel();S.speak(u)}catch(e){}})}
+function note(){const v=voice(),n=$('note');n.hidden=(!!S&&!VO.length)||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr'));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`}
+function speak(k){return new Promise(ok=>{const v=voice(),t0=spoken(k);mouth('o');let t;const end=()=>{clearTimeout(t);mouth('');ok()};t=setTimeout(end,v||(S&&!VO.length)?1900+Math.max(0,t0.length-8)*90:900);if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.8;u.onend=end;S.cancel();S.speak(u)}catch(e){}})}
 const mouth=m=>{$('mouth').setAttribute('d',m==='o'?'M43 64a7 8 0 1 0 14 0a7 8 0 1 0-14 0':m==='h'?'M33 60h34q-4 19-17 19t-17-19z':'M38 62q12 10 24 0');$('mouth').setAttribute('fill',m?'#7a1f0a':'none')};
 const say=t=>{$('say').textContent=t};
-/* picture */
-function grid(){$('grid').style.gridTemplateColumns=`repeat(${Math.min(5,C.n)},minmax(0,1fr))`;
- $('grid').innerHTML=[...Array(C.n)].map((_,k)=>{const w=C.l==='en'?'':`<small>${W[C.l][k]}</small>`;return `<div class="col"><div class="dot b ${bios(k)?'':'none'}" id="b${k}"><span>${k+1}${w}</span></div><div class="dot y ${mine(k)?'':'none'} ${C.s===3?'hide':''}" id="y${k}"><span>${k+1}${w}</span></div></div>`}).join('')}
+/* ---- listening: the browser's own speech recognition (Safari, Chrome). It is only on during the child's turn ---- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let REC=null,micBad='';
+const LEX={};function lex(){const L=C.l;if(LEX[L])return LEX[L];const M=LEX[L]={};for(let n=1;n<=100;n++){M[enW(n)]=n;if(L!=='en')M[(L==='hi'?HI:MR)[n-1]]=n}
+ Object.assign(M,{zero:0,won:1,to:2,too:2,tree:3,free:3,for:4,fore:4,ate:8,hundred:100});if(L==='hi')Object.assign(M,{'पांच':5,'छः':6,'छे':6,'छै':6,'नो':9,'शून्य':0});if(L==='mr')Object.assign(M,{'दो':2,'पाचं':5,'नउ':9,'नौ':9,'शून्य':0});return M}
+/* what was said → list of numbers, or list of letters */
+function parse(t){t=String(t).toLowerCase().replace(/[०-९]/g,d=>'०१२३४५६७८९'.indexOf(d)).replace(/[.,!?।]/g,' ').trim();if(!t)return[];
+ const w=t.split(/[\s-]+/);if(C.k==='n'||demo){const M=lex(),o=[];for(let a=0;a<w.length;a++){if(/^\d+$/.test(w[a])){o.push(w[a]);continue}const two=w[a]+' '+(w[a+1]||'');if(two in M){o.push(String(M[two]));a++;continue}if(w[a] in M)o.push(String(M[w[a]]))}return o}
+ const L=setOf();if(C.l==='en')return w.flatMap(x=>{const h=L.filter(q=>ENL[q].split(' ').includes(x));return h.length?h:/^[a-z]{2,4}$/.test(x)&&t.length<=4?x.toUpperCase().split(''):[]});
+ return w.map(x=>L.filter(q=>x.startsWith(q)).sort((a,b)=>b.length-a.length)[0]).filter(Boolean)}
+/* how many of the next expected ones are at the start of what was heard ("1 2 3" may arrive as 123) */
+function follow(seq,max){let m=0;for(const q of seq){if(m>=max)break;if(q===lab(i+m)){m++;continue}if(m===0&&/^\d+$/.test(q)&&max>1){let a='',c=0;while(c<max&&(a+lab(i+c)).length<=q.length&&q.startsWith(a+lab(i+c))){a+=lab(i+c);c++}if(a===q&&c>1){m=c;continue}}if(m)break}return m}
+function hush(){const x=REC;REC=null;if(x)try{x.abort()}catch(e){}$('heard').innerHTML=''}
+function listen(){if(!C.mic||!SR||!turn||demo||REC||micBad)return;const r=run,x=new SR();REC=x;x.lang=C.l+'-IN';x.interimResults=true;x.maxAlternatives=5;x.continuous=false;
+ x.onstart=()=>{if(REC===x)$('heard').innerHTML='<span class="live"></span>Listening…'};
+ x.onspeechstart=()=>{if(REC===x)t0=Date.now()};
+ x.onresult=e=>{if(REC!==x||!turn||r!==run)return;t0=Date.now();const q=e.results[e.results.length-1],A=[...q].map(a=>a.transcript);$('heard').innerHTML='<span class="live"></span>Heard: '+esc(A[0]);hear(A,q.isFinal)};
+ x.onerror=e=>{if(/not-allowed|service-not-allowed/.test(e.error))micBad='The microphone or speech recognition is not allowed here. Allow it in the browser settings. On iPad and iPhone, Dictation must be on (Settings › General › Keyboard).';else if(e.error==='language-not-supported')micBad=`This device cannot listen in ${LN[C.l]}.`;else if(e.error==='network')micBad='Listening needs the internet.';if(micBad){micNote();$('heard').textContent='Not listening. Please tap what the child said.'}};
+ x.onend=()=>{if(REC===x){REC=null;if(turn&&r===run)setTimeout(()=>{if(turn&&r===run)listen()},250)}};
+ try{x.start()}catch(e){REC=null}}
+function hear(A,fin){const row=C.s===2||C.s===3,max=row?pgEnd()-i:1;if(row&&!fin)return;const P=A.map(parse),m=Math.max(0,...P.map(q=>follow(q,max)||(!row&&q.includes(lab(i))?1:0)));
+ if(m){yes(m);return}if(!fin)return;const first=P.find(q=>q.length);if(!first)return;const g=first[0],ahead=[1,2,3].some(d=>i+d<total()&&lab(i+d)===g);
+ if(ahead)skip();else again(`I heard ${g}. Let’s say ${lab(i)}`)}
+/* ---- picture: ten at a time ---- */
+function grid(){const a=Math.max(0,pg)*10,n=Math.min(total(),a+10)-a;$('grid').style.gridTemplateColumns=`repeat(${Math.min(5,Math.max(1,n))},minmax(0,1fr))`;
+ $('grid').innerHTML=[...Array(n)].map((_,x)=>{const k=a+x,t=lab(k),w=(C.k==='n'||demo)&&C.l!=='en'&&+t<=100?`<small>${numW(+t)}</small>`:'',z=t.length>3?' style="font-size:clamp(15px,3.6vw,24px)"':'';return `<div class="col"><div class="dot b ${bios(k)?'':'none'}" id="b${k}"${z}><span>${t}${w}</span></div><div class="dot y ${mine(k)?'':'none'} ${C.s===3?'hide':''}" id="y${k}"${z}><span>${t}${w}</span></div></div>`}).join('')}
 const btn=on=>{for(const b of['yes','skip','help'])$(b).disabled=!on;$('help').classList.remove('hint')};
-/* the child's turn: the circle fills slowly as a quiet wait; the adult is reminded to help only after it */
-function open(k,t){turn=true;btn(!demo);say(t);const e=$('y'+k);e.classList.add('now');clearInterval(tm);const t0=Date.now();tm=setInterval(()=>{const p=Math.min(1,(Date.now()-t0)/(C.w*1000));e.style.setProperty('--p',p*100+'%');if(p>=1){clearInterval(tm);$('help').classList.add('hint')}},100)}
-function shut(){turn=false;btn(false);clearInterval(tm)}
-async function next(r){while(i<C.n&&r===run){
-  if(bios(i)){say(C.s===0?'Together':'Bio’s turn');$('b'+i).classList.add('on');if(C.s===0){open(i,`Together: ${i+1}`);speak(i);return}await speak(i);if(r!==run)return;await wait(450)}
-  if(r!==run)return;if(mine(i)){open(i,C.s===3||C.s===2?'Your turn. Count!':`Your turn. Say ${i+1}`);return}i++}
- if(r===run&&i>=C.n)finish(r)}
-async function begin(d){stop();demo=d;if(d){C.s=1;C.n=3;draw()}const r=run;grid();i=0;st=Array(C.n).fill('');$('go').textContent='Stop';if(C.s===2){say('Listen to Bio');for(let k=0;k<C.n;k++){$('b'+k).classList.add('on');await speak(k);if(r!==run)return;await wait(250);if(r!==run)return}await wait(500);if(r!==run)return}next(r)}
-function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();try{S&&S.cancel()}catch(e){}mouth('');$('go').textContent='Start'}
-async function yes(){if(!turn)return;const r=run;shut();const e=$('y'+i);e.classList.remove('now','hide');e.classList.add('done');st[i]=st[i]||'own';i++;await wait(C.s===2||C.s===3?120:500);if(r===run)next(r)}
+/* ---- the child's turn: the circle fills during the quiet wait; if the child stays silent Bio says it again, and never goes on ---- */
+let t0=0;
+function open(k,t){turn=true;btn(!demo);say(t);const e=$('y'+k);e.classList.add('now');clearInterval(tm);t0=Date.now();tm=setInterval(()=>{const p=Math.min(1,(Date.now()-t0)/(C.w*1000));e.style.setProperty('--p',p*100+'%');if(p>=1&&!demo){clearInterval(tm);if(++reps>=10)pause();else again()}},100);if(C.s!==0)listen()}
+function shut(){turn=false;btn(false);clearInterval(tm);hush()}
+function pause(){shut();paused=true;$('go').textContent='Go on';say('A little break. Tap Go on when ready')}
+const ask=k=>C.s===2||C.s===3?'Your turn':`Your turn. Say ${lab(k)}`;
+async function next(r){while(i<total()&&r===run){
+  if((i/10|0)!==pg){pg=i/10|0;st={};grid();if(C.s===2){say('Listen to Bio');for(let k=pg*10;k<pgEnd();k++){$('b'+k).classList.add('on');await speak(k);if(r!==run)return;await wait(250);if(r!==run)return}await wait(400);if(r!==run)return}}
+  if(bios(i)&&C.s!==2){say(C.s===0?'Together':'Bio’s turn');$('b'+i).classList.add('on');if(C.s===0){open(i,`Together: ${lab(i)}`);speak(i).then(()=>{if(r===run)listen()});return}await speak(i);if(r!==run)return;await wait(350)}
+  if(r!==run)return;if(mine(i)){reps=0;open(i,ask(i));return}i++;if(i>=pgEnd())await page(r)}
+ if(r===run)done()}
+function start(d){stop();demo=d;if(d)C.s=1;draw();const r=run;i=0;pg=-1;st={};$('go').textContent='Stop';next(r)}
+function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();paused=false;try{S&&S.cancel()}catch(e){}mouth('');$('go').textContent='Start'}
+async function yes(m=1){if(!turn)return;const r=run;shut();for(let c=0;c<m;c++){const e=$('y'+i);e.classList.remove('now','hide');e.classList.add('done');st[i]=st[i]||'own';i++}
+ beepOk();await wait(C.s===2||C.s===3?120:450);if(r!==run)return;if(i>=pgEnd())await page(r);if(r===run)next(r)}
 /* skipped: nothing is wrong or lost, the empty circle simply still waits */
-async function skip(){if(!turn)return;const r=run,k=i;shut();st[k]='skip';say(`Bio said ${k+1}. Now you say ${k+1}`);if(C.s>1)say(`${k+1} is still waiting`);$('y'+k).classList.remove('hide');await wait(500);if(r!==run)return;await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
-async function help(){if(!turn)return;const r=run,k=i;shut();if(st[k]!=='skip')st[k]='help';$('y'+k).classList.remove('hide');await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
-async function finish(r){const m=st.map((x,k)=>[k,x]).filter(([k])=>mine(k));if(!demo){LOG.push({t:Date.now(),s:C.s,n:C.n,r:m});LOG=LOG.slice(-200);if(WHO)tell({type:'bm-count',who:WHO.id,round:LOG[LOG.length-1]});else put('bm_count_log',LOG);progress()}
- mouth('h');say(`You said ${m.map(([k])=>k+1).join(', ')}!`);await wait(1700);if(r!==run)return;mouth('');$('go').textContent='Start';demo=false;run++;ready()}
-const last=()=>LOG.filter(x=>x.s===C.s&&x.n===C.n).slice(-3);
-function ready(){const L=last();if(L.length===3&&L.every(x=>x.r.every(q=>q[1]==='own')))say(C.s<4?`3 rounds without help. Try step ${C.s+2}`:'3 rounds without help. Try more numbers')}
-function progress(){const T={};LOG.forEach(x=>x.r.forEach(([k,v])=>{(T[k]=T[k]||{own:0,help:0,skip:0})[v]++}));const K=Object.keys(T).map(Number).sort((a,b)=>a-b);$('wipe').hidden=!!WHO||!K.length;const kept=WHO?`Saved in the record of ${WHO.name}.`:'Results are kept on this device only.';
- const worst=K.filter(k=>T[k].skip).sort((a,b)=>T[b].skip/(T[b].own+T[b].help+T[b].skip)-T[a].skip/(T[a].own+T[a].help+T[a].skip))[0];
- $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}. ${worst!=null?`Skipped most: ${worst+1}.`:'Nothing skipped.'} ${kept}`:'No rounds yet. '+kept;
- $('bars').innerHTML=K.map(k=>{const q=T[k],n=q.own+q.help+q.skip,p=v=>v/n*100;return `<div class="bar"><b>${k+1}</b><div class="tr"><i style="width:${p(q.own)}%;background:#2c7d56"></i><i style="width:${p(q.help)}%;background:#6fa3d2"></i><i style="width:${p(q.skip)}%;background:#e2a21f"></i></div><span style="font-size:15px">${[q.own&&`${q.own} alone`,q.help&&`${q.help} helped`,q.skip&&`${q.skip} skipped`].filter(Boolean).join(', ')}</span></div>`}).join('')}
-/* controls */
-const chips=(id,L,k)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${String(C[k])===String(v)?'on':''}" aria-pressed="${String(C[k])===String(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{C[k]=isNaN(b.dataset.v)?b.dataset.v:+b.dataset.v;stop();put('bm_count_cfg',C);draw();grid();say('Press Start')})};
-function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),'s');chips('sN',[[3,'3'],[5,'5'],[10,'10']],'n');chips('sL',Object.entries(LN),'l');chips('sW',[[3,'3 s'],[5,'5 s'],[10,'10 s']],'w')}
-$('yes').onclick=yes;$('skip').onclick=skip;$('help').onclick=help;
-$('go').onclick=()=>{if($('go').textContent==='Stop'){stop();say('Press Start')}else{note();begin(false)}};
+async function skip(){if(!turn)return;st[i]='skip';await repeat(C.s>1?`${lab(i)} is still waiting`:`Bio said ${lab(i)}. Now you say ${lab(i)}`)}
+async function again(t){if(!turn)return;if(st[i]!=='skip')st[i]='help';await repeat(t||`Listen: ${lab(i)}`)}
+async function repeat(t){const r=run,k=i;shut();say(t);$('y'+k).classList.remove('hide');await wait(500);if(r!==run)return;await speak(k);if(r===run)open(k,ask(k))}
+let AC=null;function beepOk(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=660;g.gain.value=.06;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.18);o.stop(AC.currentTime+.2)}catch(e){}}
+/* every ten are saved as one round, so “no end” also leaves a record */
+async function page(r){const m=Object.entries(st).map(([k,v])=>[lab(+k),v]);if(m.length&&!demo){const x={t:Date.now(),s:C.s,kind:C.k,l:C.l,r:m};LOG.push(x);LOG=LOG.slice(-300);if(WHO)tell({type:'bm-count',who:WHO.id,round:x});else put('bm_count_log',LOG);progress()}
+ if(m.length){mouth('h');say(m.length>3?`You said ${m[0][0]} to ${m[m.length-1][0]}!`:`You said ${m.map(x=>x[0]).join(', ')}!`);st={};await wait(1600);if(r===run)mouth('')}}
+function done(){stop();demo=false;const key=x=>x.s===C.s&&x.kind===C.k&&x.l===C.l,L=LOG.filter(key).slice(-3);if(L.length===3&&L.every(x=>x.r.every(q=>q[1]==='own')))say(C.s<4?`3 rounds without help. Try step ${C.s+2}`:'3 rounds without help. Try more')}
+function progress(){const T={},nm=q=>typeof q==='number'?String(q+1):q;LOG.forEach(x=>x.r.forEach(([k,v])=>{const q=nm(k);(T[q]=T[q]||{own:0,help:0,skip:0})[v]++}));const K=Object.keys(T),need=K.filter(k=>T[k].help+T[k].skip).sort((a,b)=>(T[b].skip*2+T[b].help)/(T[b].own+T[b].help+T[b].skip)-(T[a].skip*2+T[a].help)/(T[a].own+T[a].help+T[a].skip));
+ $('wipe').hidden=!!WHO||!K.length;const kept=WHO?`Saved in the record of ${WHO.name}.`:'Results are kept on this device only.';
+ $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}, ${K.length} different. ${K.length-need.length} always said alone. ${kept}${need.length?' These need practice:':''}`:'No rounds yet. '+kept;
+ $('bars').innerHTML=need.slice(0,12).map(k=>{const q=T[k],n=q.own+q.help+q.skip,p=v=>v/n*100;return `<div class="bar"><b>${esc(k)}</b><div class="tr"><i style="width:${p(q.own)}%;background:#2c7d56"></i><i style="width:${p(q.help)}%;background:#6fa3d2"></i><i style="width:${p(q.skip)}%;background:#e2a21f"></i></div><span style="font-size:15px">${[q.own&&`${q.own} alone`,q.help&&`${q.help} helped`,q.skip&&`${q.skip} skipped`].filter(Boolean).join(', ')}</span></div>`}).join('')}
+/* ---- controls ---- */
+const changed=()=>{stop();demo=false;put('bm_count_cfg2',C);draw();pg=0;grid();say('Press Start')};
+const chips=(id,L,on,f)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${on(v)?'on':''}" aria-pressed="${on(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach((b,x)=>b.onclick=()=>{f(L[x][0]);changed()})};
+const is=k=>v=>C[k]===v,to=k=>v=>{C[k]=v};
+function micNote(){$('micNote').textContent=!SR?'This device or app cannot listen. Safari on iPad and Chrome can. Until then, tap what the child said.':micBad||(C.mic?'On. The child’s voice goes to Apple or Google to be turned into text. BIOMOTOR does not record or keep it.':'Off. When it is on, Bio hears the answer and goes on by itself. The voice goes to Apple or Google for this, so ask the parent first.')}
+function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),is('s'),to('s'));chips('sK',[['n','1 2 3 Numbers'],['a',{en:'A B C',hi:'अ आ इ',mr:'अ आ इ'}[C.l]+' Alphabet']],is('k'),to('k'));
+ chips('sL',Object.entries(LN),is('l'),v=>{C.l=v;C.set='';C.af=0;C.at=4;micBad=''});chips('sW',[[5,'5 s'],[10,'10 s'],[15,'15 s']],is('w'),to('w'));
+ chips('sM',[[1,'🎤 On'],[0,'Off']],v=>(SR?C.mic:0)===v,v=>{C.mic=SR?v:0;micBad=''});if(!SR)$('sM').querySelector('button').disabled=true;micNote();
+ $('numBox').hidden=C.k!=='n';$('abcBox').hidden=C.k==='n';$('nF').value=C.f;$('nT').value=C.inf?'':C.t;$('nT').disabled=!!C.inf;$('nI').className=C.inf?'on':'';$('nI').setAttribute('aria-pressed',!!C.inf);
+ chips('sP',[[1,3],[1,5],[1,10],[10,20],[1,50],[1,100]].map(q=>[q,q.join('–')]),q=>!C.inf&&C.f===q[0]&&C.t===q[1],q=>{C.f=q[0];C.t=q[1];C.inf=0});
+ const L=setOf(),A=ALPHA[C.l];C.at=Math.min(C.at,L.length-1);C.af=Math.min(C.af,C.at);chips('sS',Object.entries(A).map(([k,v])=>[k,v[0]]),is('set'),v=>{C.set=v;C.af=0;C.at=4});$('sS').hidden=Object.keys(A).length<2;
+ const o=L.map((x,k)=>`<option value="${k}">${x}</option>`).join('');$('aF').innerHTML=$('aT').innerHTML=o;$('aF').value=C.af;$('aT').value=C.at}
+const num=(v,d)=>{v=parseInt(v,10);return isFinite(v)?Math.max(0,Math.min(99999,v)):d};
+/* typing a number must not redraw the buttons: a tap on a button right after typing would be lost */
+function nums(){C.f=num($('nF').value,1);if(!C.inf)C.t=num($('nT').value,C.f+9);if(C.t<C.f&&!C.inf)return;stop();demo=false;put('bm_count_cfg2',C);pg=0;grid();say('Press Start');$('sP').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!C.inf&&b.dataset.v===C.f+','+C.t))}
+$('nF').oninput=$('nT').oninput=nums;$('nF').onfocus=$('nT').onfocus=e=>e.target.select();$('nT').onchange=()=>{if(!C.inf&&C.t<C.f){[C.f,C.t]=[C.t,C.f];$('nF').value=C.f;$('nT').value=C.t}nums()};$('nI').onclick=()=>{C.inf=C.inf?0:1;changed()};
+$('aF').onchange=()=>{C.af=+$('aF').value;if(C.at<C.af)C.at=C.af;changed()};$('aT').onchange=()=>{C.at=+$('aT').value;if(C.at<C.af)C.af=C.at;changed()};
+$('yes').onclick=()=>yes();$('skip').onclick=()=>{reps=0;skip()};$('help').onclick=()=>{reps=0;again()};
+$('go').onclick=()=>{if(!C.inf&&C.t<C.f){C.t=C.f+9;$('nT').value=C.t;nums()}if(paused){paused=false;reps=0;$('go').textContent='Stop';open(i,ask(i))}else if($('go').textContent==='Stop'){stop();demo=false;say('Press Start')}else{note();start(false)}};
 /* demo: the child says 1, skips 2, then says 2 and 3 */
-$('demo').onclick=async()=>{note();begin(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,yes);await my(1,skip,'The child skips 2 …');await my(1,yes);await my(2,yes)};
+$('demo').onclick=async()=>{note();start(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,()=>yes());await my(1,skip,'The child skips 2 …');await my(1,()=>yes());await my(2,()=>yes())};
 $('wipe').onclick=()=>{LOG=[];put('bm_count_log',LOG);progress()};
-draw();grid();progress();
-if(location.hash==='#menu')$("menu").hidden=false;
-addEventListener('message',e=>{const m=e.data;if(!PA||e.source!==PA||e.origin!==location.origin||!m||m.type!=='bm-count-who')return;if(!$('yes').disabled||$('go').textContent==='Stop')stop();WHO=m.id?{id:String(m.id),name:String(m.name)}:null;LOG=WHO?(Array.isArray(m.log)?m.log:[]):get('bm_count_log',[]);grid();say('Press Start');progress()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&turn&&!demo)pause()});
+draw();pg=0;grid();progress();
+if(location.hash==='#menu')$('menu').hidden=false;
+addEventListener('message',e=>{const m=e.data;if(!PA||e.source!==PA||e.origin!==location.origin||!m||m.type!=='bm-count-who')return;stop();demo=false;WHO=m.id?{id:String(m.id),name:String(m.name)}:null;LOG=WHO?(Array.isArray(m.log)?m.log:[]):get('bm_count_log',[]);pg=0;draw();grid();say('Press Start');progress()});
 tell({type:'bm-count-ready'});
 }
 </script>

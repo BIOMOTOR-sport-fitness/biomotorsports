@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speech and communication (Autism) – BIOMOTOR</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3ead9;--ink:#22324a;--card:#fffdf8;--line:#d8c9ab;--main:#1f5f78;--hot:#c4530f;--ok:#2c7d56}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 'Baloo 2',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.1;font-weight:800}h2{font-size:23px;font-weight:800;line-height:1.2}h3{font-size:19px;font-weight:800;line-height:1.25}
+button,input,select{font:700 16px/1.2 'Baloo 2',system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;min-height:46px;padding:8px 14px}button{cursor:pointer}
+button.on{background:var(--ink);border-color:var(--ink);color:#fff}button.go{background:var(--main);border-color:var(--main);color:#fff}
+:focus-visible{outline:4px solid var(--hot);outline-offset:2px}.w{max-width:980px;margin:0 auto;padding:12px 14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>header{background:var(--main);color:#fff}header .w{display:flex;justify-content:space-between;align-items:center;gap:12px}header img{height:42px;flex:none;filter:drop-shadow(0 0 1px #fff)}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}nav button{padding:8px 4px}@media(max-width:520px){h1{font-size:23px}header img{height:30px}}</style>
+<header><div class="w"><h1>Speech and communication (Autism)</h1><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
+<div class="w"><nav id="tabs"><button data-t="board">Picture board</button><button data-t="home">Home practice</button><button data-t="prog">Progress</button></nav></div>
+<style>
+.strip{display:flex;gap:8px;background:var(--card);border:3px solid var(--ink);border-radius:16px;padding:8px;min-height:84px;align-items:center}.strip #line{flex:1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:56px}
+.strip span{display:grid;justify-items:center;font-weight:700;font-size:14px;line-height:1.1;background:#eef4f6;border-radius:10px;padding:5px 8px}.strip span b{font-size:26px;line-height:1.15}
+.strip button{min-width:60px;min-height:60px;flex:none}
+.urg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0}.fold{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px}.fold button{flex:none}
+.pics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}@media(max-width:560px){.pics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pic{display:grid;justify-items:center;align-content:center;gap:3px;min-height:94px;padding:6px 2px;border-width:3px;text-align:center;font-size:clamp(14px,3.8vw,18px);touch-action:manipulation}.pic b{font-size:36px;line-height:1.1}.pic:active,.pic.lit{outline:5px solid var(--hot)}
+.pic img{width:52px;height:52px;object-fit:cover;border-radius:10px}.off{visibility:hidden}
+.k-p{background:#fff3b8;border-color:#dcb92f}.k-v{background:#d9f2dc;border-color:#6bb17a}.k-d{background:#d9e8fb;border-color:#75a3da}.k-n{background:#ffe2c7;border-color:#e39a55}.k-s{background:#fbdbe6;border-color:#d9819f}.k-q{background:#e8def8;border-color:#a58bd3}.k-u{background:#f9cfc7;border-color:#cf5a45}
+.opt{background:#e6dac0;margin-top:14px}.opt .w{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding-block:16px}@media(max-width:640px){.opt .w{grid-template-columns:minmax(0,1fr)}}.opt p{margin-bottom:5px}.warn{color:#8a2f0b;font-weight:700}
+</style>
+<section id="board"><div class="w" style="padding-top:0">
+<div class="strip"><div id="line" aria-live="polite"></div><button class="go" id="talk" aria-label="Speak the sentence">🔊</button><button id="back" aria-label="Remove the last word">⌫</button></div>
+<div class="urg" id="urg"></div><div class="fold" id="fold"></div><div class="pics" id="pics"></div></div>
+<div class="opt"><div class="w">
+<div><p><b>Who is tapping?</b></p><div class="row" id="sWho"></div><p style="font-size:15px;margin-top:6px" id="whoNote"></p></div>
+<div><p><b>Voice</b></p><div class="row" id="sL"></div><p class="warn" id="vNote" hidden></p></div>
+<div><p><b>Words on the board</b></p><div class="row" id="sS"></div><p style="font-size:15px;margin-top:6px">Hidden words keep their place, so a learned word never moves.</p></div>
+<div><p><b>Add the child’s own word</b></p><div class="row"><input id="nw" maxlength="18" placeholder="Name of a person or thing" aria-label="New word" style="flex:1 1 170px"><label style="position:relative"><input type="file" id="nf" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"><span id="nfT" style="display:inline-block;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:11px 14px;font-weight:700;cursor:pointer">📷 Photo</span></label><button class="go" id="na">Add</button></div><p style="font-size:15px;margin-top:6px" id="nn">Photos stay on this device. New words appear in “My words”.</p></div>
+</div></div></section>
+<style>.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}@media(max-width:680px){.cards{grid-template-columns:minmax(0,1fr)}}.cd{background:var(--card);border-radius:18px;padding:14px 16px;display:grid;gap:6px;align-content:start}.cd .ex{background:#e2eff3;border-radius:12px;padding:8px 12px}.cd button{justify-self:start}.cd.done{background:#dcefe2}
+#clock{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}</style>
+<section id="home" hidden><div class="w" style="padding-top:0"><h2>Ten minutes together, inside something you already do</h2><div class="row" id="sR" style="margin:10px 0"></div><div class="row" style="background:var(--card);border-radius:18px;padding:12px 16px;gap:16px"><span id="clock">10:00</span><button class="go" id="cGo">Start timer</button><span id="cMsg">Pick one or two cards. Not all six at once.</span></div><div class="cards" id="cards"></div><p style="margin:14px 0">Do not hold back food, water, the toilet or comfort to make a child talk. Do not make the child repeat a word before getting help.</p></div></section>
+<style>.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 18px}.kp div{background:var(--card);border-radius:16px;padding:10px 12px}.kp b{display:block;font-size:34px;line-height:1.1;font-weight:800}@media(max-width:620px){.kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.day{display:grid;grid-template-columns:62px minmax(0,1fr) 7.5em;gap:10px;align-items:center;margin:6px 0}.tr{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#e2d5b8}.tr i{display:block}table{border-collapse:collapse;width:100%;background:var(--card);border-radius:14px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:16px}</style>
+<section id="prog" hidden><div class="w" style="padding-top:0"><h2>What the child communicated</h2><p id="pm"></p><div class="kp" id="kp"></div>
+<h3>Last 7 days on the board</h3><p style="font-size:15px"><span style="color:#1f5f78">■</span> chosen alone &nbsp;<span style="color:#d79a2b">■</span> after an adult showed it</p><div id="days" style="margin:8px 0 18px"></div>
+<h3>Spoken words an adult heard</h3><div class="row" style="margin:8px 0"><input id="sw" maxlength="24" placeholder="Word, e.g. paani" aria-label="Spoken word" style="flex:1 1 150px"><select id="sh" aria-label="How it was said"><option value="own">Said by himself / herself</option><option value="copy">Copied after an adult</option></select><button class="go" id="sa">Save</button></div><div id="spoken"></div>
+<div class="row" style="margin:16px 0"><button class="go" id="copy">Copy summary for the therapist</button><button id="clr">Clear on this device</button></div><p style="margin-bottom:16px">A record to talk about with a speech-language pathologist. It is not a test and gives no score.</p></div></section>
+<footer style="background:var(--card)"><div class="w" style="padding-block:16px"><p>For practice and everyday communication, not a treatment. A speech-language pathologist should choose the words and goals and check the Hindi and Marathi wording. The board is the child’s voice: keep it within reach all day and never take it away.</p></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* inside the platform staff choose an athlete: each child then has an own board, own words and own record on this device */
+let WHO='';const PA=window.parent!==window?window.parent:null,key=k=>'bm_sp_'+(WHO&&k!=='cfg'&&k!=='dev'?WHO+'_':'')+k;
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(key(k)))||d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(key(k),JSON.stringify(v));if(k==='log'||k==='spoken')share();return true}catch(e){return false}};
+/* a daily summary (not every tap) goes to the chosen athlete's record */
+let shT=0;function share(){if(!WHO||!PA)return;clearTimeout(shT);const w0=WHO;shT=setTimeout(()=>{if(WHO!==w0)return;const t=day(Date.now()),L=LOG.filter(x=>day(x.t)===t),q=SP.filter(x=>day(x.t)===t);let dev=get('dev','');if(!dev){dev=Math.random().toString(36).slice(2,8);put('dev',dev)}
+ try{PA.postMessage({type:'bm-speech',who:WHO,dev,date:t,taps:L.length,own:[...new Set(L.filter(x=>!x.a).map(x=>x.n))],shown:[...new Set(L.filter(x=>x.a).map(x=>x.n))],two:L.filter(x=>x.k===2).length,said:[...new Set(q.filter(x=>x.h==='own').map(x=>x.w))],copied:[...new Set(q.filter(x=>x.h==='copy').map(x=>x.w))]},location.origin)}catch(e){}},700)}
+/* id, kind, picture, English, Hindi, Marathi, first board size that shows it (1 = small) */
+const U=[['help','u','🙋','Help','मदद','मदत'],['stop','u','✋','Stop','रुको','थांब'],['toilet','u','🚽','Toilet','टॉयलेट','टॉयलेट'],['pain','u','🤕','It hurts','दर्द है','दुखतंय']];
+const B={core:[['i','p','🙂','I','मैं','मी',2],['you','p','🫵','You','आप','तू',2],['want','v','🤲','Want','चाहिए','पाहिजे',1],['more','d','➕','More','और','अजून',1],['done','d','🏁','Finished','हो गया','झालं',1],
+['go','v','➡️','Go','चलो','चल',1],['come','v','🫳','Come','आओ','ये',2],['look','v','👀','Look','देखो','बघ',2],['give','v','🎁','Give','दो','दे',2],['open','v','📦','Open','खोलो','उघड',1],
+['yes','s','👍','Yes','हाँ','हो',1],['no','s','👎','No','नहीं','नाही',1],['like','v','❤️','Like','पसंद है','आवडतं',2],['nowant','s','🙅','Don’t want','नहीं चाहिए','नको',1],['play','v','🎲','Play','खेलना','खेळ',2],
+['eat','v','🍽️','Eat','खाना','खायचं',2],['drink','v','🥤','Drink','पीना','प्यायचं',2],['what','q','❓','What','क्या','काय',2],['where','q','📍','Where','कहाँ','कुठे',2],['wait','v','⏳','Wait','ठहरो','थोडं थांब',2]],
+food:[['water','n','💧','Water','पानी','पाणी'],['milk','n','🥛','Milk','दूध','दूध'],['roti','n','🫓','Roti','रोटी','पोळी'],['rice','n','🍚','Rice','चावल','भात'],['banana','n','🍌','Banana','केला','केळं'],['apple','n','🍎','Apple','सेब','सफरचंद'],['egg','n','🥚','Egg','अंडा','अंडं'],['biscuit','n','🍪','Biscuit','बिस्किट','बिस्किट'],['hot','d','🔥','Hot','गरम','गरम'],['cold','d','🧊','Cold','ठंडा','थंड']],
+feel:[['happy','d','😊','Happy','खुश','आनंदी'],['sad','d','😢','Sad','दुखी','दुःखी'],['angry','d','😠','Angry','गुस्सा','राग'],['scared','d','😨','Scared','डर','भीती'],['tired','d','😴','Tired','थक गया','थकलो'],['hungry','d','😋','Hungry','भूख','भूक'],['loud','d','🙉','Too loud','बहुत शोर','खूप आवाज'],['break','v','🛋️','Break','आराम','आराम']],
+play:[['ball','n','⚽','Ball','गेंद','चेंडू'],['bubbles','n','🫧','Bubbles','बुलबुले','बुडबुडे'],['car','n','🚗','Car','गाड़ी','गाडी'],['swing','n','🎡','Swing','झूला','झोका'],['music','n','🎵','Music','गाना','गाणं'],['book','n','📖','Book','किताब','पुस्तक'],['blocks','n','🧱','Blocks','ब्लॉक','ठोकळे'],['run','v','🏃','Run','दौड़ना','धाव']],
+people:[['mummy','p','👩','Mummy','मम्मी','आई'],['papa','p','👨','Papa','पापा','बाबा'],['teacher','p','🧑‍🏫','Teacher','टीचर','शिक्षक'],['friend','p','🧒','Friend','दोस्त','मित्र'],['home','n','🏠','Home','घर','घर'],['school','n','🏫','School','स्कूल','शाळा'],['park','n','🌳','Park','पार्क','बाग'],['outside','n','🚪','Outside','बाहर','बाहेर']]};
+const FN={core:'⭐ Main words',food:'🍽️ Food',feel:'😊 Feelings',play:'⚽ Play',people:'👪 People and places',mine:'📷 My words'},LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
+const C=Object.assign({l:'en',size:1,who:'child',tab:'board',r:0},get('cfg',{}));let F='core',line=[],MY=get('mine',[]),LOG=get('log',[]),SP=get('spoken',[]),lastAdult={};
+const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const word=w=>w[{en:3,hi:4,mr:5}[C.l]]||w[3],mine=()=>MY.map(m=>[m.id,'n',m.img?{img:m.img}:'⭐',m.w,m.w,m.w]),all=()=>U.concat(...Object.values(B),mine()),find=id=>all().find(w=>w[0]===id);
+/* voice */
+let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}vn()};
+const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
+function vn(){const v=voice(),n=$('vNote');n.hidden=!!S&&(!VO.length||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Say the word yourself when a picture is tapped.`}
+function speak(t){const v=voice();if(!S||(!v&&VO.length))return;try{const u=new SpeechSynthesisUtterance(t);if(v)u.voice=v;u.lang=v?v.lang:C.l+'-IN';u.rate=.85;S.cancel();S.speak(u)}catch(e){}}
+/* board */
+const face=w=>w[2]&&w[2].img?`<img src="${esc(w[2].img)}" alt="">`:`<b aria-hidden="true">${esc(w[2])}</b>`;
+const pic=(w,off)=>`<button class="pic k-${w[1]} ${off?'off':''}" data-w="${esc(w[0])}">${face(w)}${esc(word(w))}</button>`;
+function board(){$('urg').innerHTML=U.map(w=>pic(w)).join('');$('fold').innerHTML=Object.entries(FN).filter(([k])=>k!=='mine'||MY.length).map(([k,t])=>`<button data-f="${k}" class="${F===k?'on':''}">${t}</button>`).join('');
+ const L=F==='mine'?mine():B[F];$('pics').innerHTML=L.map(w=>pic(w,F==='core'&&w[6]>C.size)).join('');strip()}
+function strip(){$('line').innerHTML=line.length?line.map(id=>{const w=find(id);return w?`<span>${w[2].img?'<b>📷</b>':`<b aria-hidden="true">${esc(w[2])}</b>`}${esc(word(w))}</span>`:''}).join(''):'<i style="opacity:.75;font-style:normal">Tap a picture. It speaks.</i>'}
+$('board').addEventListener('click',e=>{const b=e.target.closest('[data-w],[data-f]');if(!b)return;if(b.dataset.f){F=b.dataset.f;board();return}
+ const id=b.dataset.w,w=find(id);if(!w)return;speak(word(w));b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),350);if(line.length>5)line=[];line.push(id);strip();
+ const now=Date.now();if(C.who==='adult'){lastAdult[id]=now;return}/* a word the adult showed in the last minute counts as "after showing" */
+ LOG.push({t:now,w:id,n:w[3],a:now-(lastAdult[id]||0)<60000?1:0,k:line.length});LOG=LOG.slice(-3000);put('log',LOG)});
+$('talk').onclick=()=>{const t=line.map(find).filter(Boolean).map(word).join(' ');if(t)speak(t)};$('back').onclick=()=>{line.pop();strip()};
+/* own words */
+let IMG='';$('nf').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(im.width,im.height);c.width=c.height=160;c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);IMG=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(u);$('nfT').textContent='✓ Photo ready'};im.onerror=()=>{$('nn').textContent='This photo could not be opened. Try another one.'};im.src=u};
+$('na').onclick=()=>{const w=$('nw').value.trim();if(!w){$('nn').textContent='Type the word first.';return}MY.push({id:'m'+Date.now().toString(36),w,img:IMG});const ok=put('mine',MY);IMG='';$('nw').value='';$('nf').value='';$('nfT').textContent='📷 Photo';$('nn').textContent=ok?`“${w}” added.`:'Added for now, but this device could not save it.';F='mine';board()};
+/* home practice */
+const R=[['Snack','roti','more roti','Hold two foods: “Roti or banana?”','Give a small piece, then look and wait.','“Aa ja re…” before each bite, then pause.'],['Bath','water','pour water','Hold cup and duck: “Cup or duck?”','Hold the tap and look, before you turn it on.','Sing while pouring, stop before the splash.'],['Play','ball','roll ball','Hold two toys: “Ball or car?”','Blow bubbles once, close the lid and wait.','“Ready, steady…” and wait for “go”.'],['Going out','shoes','shoes on','Show two pairs: “Red or blue?”','Stand at the closed door and wait.','“One, two…” and wait before the step.']];
+const HC=r=>[['Follow what the child likes','Sit face to face. Watch what the child looks at and talk about that. Ask fewer questions.',`Child looks at ${r[1]}. You say: “${r[1][0].toUpperCase()+r[1].slice(1)}!”`],['Wait','Say it once. Then stay quiet and count slowly to 5 in your head. Look interested.',r[4]],['Add one word','Repeat what the child says or taps, and add one word. Do not correct.',`Child: “${r[1]}”. You: “${r[2]}”.`],['Show it on the picture board','Tap the picture while you say the word. The child does not have to copy you.',`Tap WANT and say “want ${r[1]}”. Set “Who is tapping” to Adult.`],['Offer a choice','Hold up two real things. A look, a point, a picture or a word all count.',r[3]],['Start and pause','Do something the same way each time, then stop before the best part.',r[5]]];
+let DONE=get('done',{});function home(){$('sR').innerHTML=R.map((r,i)=>`<button data-r="${i}" class="${C.r===i?'on':''}">${r[0]}</button>`).join('');const d=DONE[day(Date.now())]||[];$('cards').innerHTML=HC(R[C.r]).map((c,i)=>{const k=C.r+'-'+i,on=d.includes(k);return `<div class="cd ${on?'done':''}"><h3>${esc(c[0])}</h3><p>${esc(c[1])}</p><p class="ex">${esc(c[2])}</p><button data-d="${k}" aria-pressed="${on}">${on?'✓ Done today':'Mark as done'}</button></div>`}).join('')}
+$('home').addEventListener('click',e=>{const b=e.target.closest('[data-r],[data-d]');if(!b)return;if(b.dataset.r){C.r=+b.dataset.r;put('cfg',C)}else{const t=day(Date.now()),L=DONE[t]=DONE[t]||[],i=L.indexOf(b.dataset.d);i<0?L.push(b.dataset.d):L.splice(i,1);put('done',DONE)}home()});
+let end=0,tk=0;$('cGo').onclick=()=>{if(end){clearInterval(tk);end=0;$('clock').textContent='10:00';$('cGo').textContent='Start timer';return}end=Date.now()+6e5;$('cGo').textContent='Stop timer';$('cMsg').textContent='Stop earlier if the child has had enough.';tk=setInterval(()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){clearInterval(tk);end=0;$('cGo').textContent='Start timer';$('cMsg').textContent='Ten minutes done.'}},500)};
+/* progress */
+const stat=()=>{const own=LOG.filter(x=>!x.a);return{own:new Set(own.map(x=>x.w)).size,taps:LOG.length,two:LOG.filter(x=>x.k===2).length,sp:new Set(SP.filter(x=>x.h==='own').map(x=>x.w.toLowerCase())).size}};
+function prog(){const s=stat();$('pm').textContent=LOG.length||SP.length?'Counts come from the picture board and the words you save below.':'Nothing recorded yet. Use the picture board, then come back.';
+ $('kp').innerHTML=[[s.own,'different pictures chosen alone'],[s.taps,'pictures chosen in total'],[s.two,'times two or more words together'],[s.sp,'spoken words said without copying']].map(([n,t])=>`<div><b>${n}</b>${t}</div>`).join('');
+ const D=[...Array(7)].map((_,i)=>{const t=new Date();t.setDate(t.getDate()-6+i);const k=day(t),L=LOG.filter(x=>day(x.t)===k);return[t.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'}),L.filter(x=>!x.a).length,L.filter(x=>x.a).length]}),mx=Math.max(1,...D.map(d=>d[1]+d[2]));
+ $('days').innerHTML=D.map(([n,a,b])=>`<div class="day"><span>${n}</span><div class="tr"><i style="width:${a/mx*100}%;background:#1f5f78"></i><i style="width:${b/mx*100}%;background:#d79a2b"></i></div><span style="font-size:15px">${a+b?`${a} alone${b?`, ${b} shown`:''}`:'none'}</span></div>`).join('');
+ $('spoken').innerHTML=SP.length?`<table>${SP.slice(-12).reverse().map(x=>`<tr><td>${new Date(x.t).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</td><td><b>${esc(x.w)}</b></td><td>${x.h==='own'?'Said without copying':'Copied'}</td></tr>`).join('')}</table>`:'<p>No spoken words saved yet.</p>'}
+$('sa').onclick=()=>{const w=$('sw').value.trim();if(!w)return;SP.push({t:Date.now(),w,h:$('sh').value});put('spoken',SP);$('sw').value='';prog()};
+$('copy').onclick=async()=>{const s=stat(),top={};LOG.forEach(x=>{top[x.n]=(top[x.n]||0)+1});const t=`Speech and communication summary, ${new Date().toLocaleDateString('en-IN')}\nPictures chosen in total: ${s.taps}\nDifferent pictures chosen alone: ${s.own}\nTwo or more words together: ${s.two}\nMost used: ${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]+' ('+x[1]+')').join(', ')||'none'}\nSpoken without copying: ${[...new Set(SP.filter(x=>x.h==='own').map(x=>x.w))].join(', ')||'none'}\nSpoken after copying: ${[...new Set(SP.filter(x=>x.h==='copy').map(x=>x.w))].join(', ')||'none'}`;try{await navigator.clipboard.writeText(t);$('copy').textContent='✓ Copied'}catch(e){$('copy').textContent='Copying is not allowed here'}setTimeout(()=>{$('copy').textContent='Copy summary for the therapist'},2200)};
+let sure=0;$('clr').onclick=()=>{if(!sure){sure=1;$('clr').textContent='Tap again to clear';setTimeout(()=>{sure=0;$('clr').textContent='Clear on this device'},3000);return}LOG=[];SP=[];put('log',LOG);put('spoken',SP);prog()};
+/* options and tabs */
+const chips=(id,L,k,f)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${String(C[k])===String(v)?'on':''}" aria-pressed="${String(C[k])===String(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{C[k]=isNaN(b.dataset.v)?b.dataset.v:+b.dataset.v;put('cfg',C);opts();f&&f()})};
+function opts(){chips('sWho',[['child','Child'],['adult','Adult showing']],'who');$('whoNote').textContent=C.who==='child'?'The child’s choices are counted.':'You are showing words. These taps are not counted as the child’s.';chips('sL',Object.entries(LN),'l',board);chips('sS',[[1,'8 words'],[2,'20 words']],'size',board);vn()}
+function tab(t){C.tab=t;put('cfg',C);for(const k of['board','home','prog'])$(k).hidden=k!==t;$('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='prog')prog();if(t==='home')home()}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)tab(b.dataset.t)};
+if(S)S.onvoiceschanged=lv;lv();
+const H=location.hash.slice(1),one=['board','home','prog'].includes(H);if(one)$('tabs').parentNode.hidden=true;   // one part on its own page (sidebar)
+opts();board();tab(one?H:C.tab);
+addEventListener('message',e=>{const m=e.data;if(!PA||e.source!==PA||e.origin!==location.origin||!m||m.type!=='bm-speech-who')return;WHO=/^[\w-]{1,60}$/.test(m.id||'')?m.id:'';MY=get('mine',[]);LOG=get('log',[]);SP=get('spoken',[]);DONE=get('done',{});lastAdult={};line=[];if(F==='mine'&&!MY.length)F='core';board();home();prog()});
+if(PA)try{PA.postMessage({type:'bm-speech-ready'},location.origin)}catch(e){}
+}
+</script>
+</body></html>
