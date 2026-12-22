@@ -74,7 +74,7 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
    <h2>Before you play</h2>
    <ul class="sm" style="margin:0;padding-left:18px">
     <li>Put the phone, tablet or laptop at about waist height and step back 2–3 m so your <b>whole body</b> is in view. <b>Wide space</b> games need about 2 m of free floor to each side.</li>
-    <li><b>Autism hand games</b> need only your hands: sit or stand 0.5–1 m from the camera with the whole hand in view, and rest your elbow if you like.</li>
+    <li><b>Autism hand games</b> need only your hands: sit or stand 0.5–3 m from the camera with the hand in view. 1 m is best. Keep the light in front of the player, not behind. One hand plays at a time; a helper may guide the arm at the wrist or elbow.</li>
     <li>Autism games are calm on purpose: soft colours, quiet sounds, steady speed and no lost lives. Sound can be switched off with ⚙. Show the child the game first, keep it short, and stop if the child is upset. They are for practice and play, not a treatment or a test.</li>
     <li>Use good light, clear the space around you and wear shoes with grip. Jumping games: land softly on a non-slip floor.</li>
     <li>Warm up first. Stop if you feel pain or dizziness. Children play with an adult watching.</li>
@@ -153,7 +153,7 @@ function openSet(id){const g=GAMES.find(x=>x.id===id),c=cfg(id);let d=c.dur,sp=c
  $('setNo').onclick=()=>{$('set').style.display='none'}}
 function drawMenu(){theme();try{ACC=getComputedStyle(document.documentElement).getPropertyValue('--or').trim()||ACC}catch(e){}const b=best();
  $('flt').innerHTML=[['','All'],['b','Beginner'],['i','Intermediate'],['a','Advanced'],['calm','🧩 Autism']].map(([k,l])=>`<button class="btn ${FLT===k?'on':''}" data-f="${k}">${l}</button>`).join('');
- $('flt').style.display=ONLY?'none':'';$('back').textContent=ONLY?'Back':'All games';$('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
+ $('flt').style.display=ONLY?'none':'';if(ONLY){/* one game on its own page: the page around it already has the title */$('menu').firstElementChild.style.display='none';const g1=GAMES.find(g=>g.id===ONLY);if(g1.hand){const li=$('menu').querySelectorAll('ul li');[0,3,4].forEach(i=>{if(li[i])li[i].style.display='none'})}}$('back').textContent=ONLY?'Back':'All games';$('flt').querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{FLT=x.dataset.f;drawMenu()});
  $('list').innerHTML=GAMES.filter(g=>ONLY?g.id===ONLY:!FLT||(FLT==='calm'?g.calm:g.lvl===FLT)).map(g=>`<div class="card game"><div class="hero ${g.lvl}">${g.ico}</div><div class="bd"><b>${g.name}</b><div class="tags"><span class="tag ${g.lvl}">${LVL[g.lvl]}</span><span class="tag">${g.sp}</span><span class="tag">${g.sec} s</span>${g.duo?'<span class="tag">👥 2 players</span>':''}</div><div class="sm">${g.what}</div><div class="sm mut" style="margin:6px 0 12px">Trains: ${g.meas}${b[g.id]!=null?` · Best: ${b[g.id]} ${'★'.repeat(starsFor(g.id,b[g.id]))}`:''}</div><div class="sm" style="margin:-6px 0 10px;font-weight:700">${cfgTxt(g)}</div><div class="row"><button class="btn pri" data-g="${g.id}">▶ Play</button>${g.duo?`<button class="btn" data-g="${g.id}" data-n="2">👥 2 players</button>`:''}<button class="btn" data-set="${g.id}" title="Game time and speed">⚙</button></div></div></div>`).join('');
  /* Count With Me is a page of its own (no camera): shown with the other autism games */
  if(!ONLY&&(!FLT||FLT==='calm'))$('list').insertAdjacentHTML('beforeend',`<div class="card game"><div class="hero b">🔢</div><div class="bd"><b>Count With Me (Autism)</b><div class="tags"><span class="tag b">Beginner</span><span class="tag">Seated</span><span class="tag">No camera</span></div><div class="sm">Numbers and alphabet in English, Hindi and Marathi. Bio says one, then waits until the child has said it.</div><div class="sm mut" style="margin:6px 0 12px">Trains: Repeating, counting in order, turn-taking</div><div class="row"><a class="btn pri" href="count.html#menu">▶ Play</a></div></div></div>`);
@@ -192,7 +192,7 @@ async function handLoad(){
 /* ---------- tracking in the background (track-worker.js). If a device cannot do that, the old way above is used ---------- */
 /* slow device (few processor cores): smaller game picture, 30 pictures a second and no video recording, so the processor is free for tracking */
 /* a device that turned out to be slow while playing is treated as slow for the next 14 days */
-let LITE=(()=>{try{if(Date.now()-(+localStorage.getItem('bm_games_slow')||0)<12096e5)return true;const t=window.BMCam&&BMCam.device?BMCam.device().tier:'';return t?t==='low':(navigator.hardwareConcurrency||4)<6}catch(e){return false}})();
+let LITE=(()=>{try{if(Date.now()-(+localStorage.getItem('bm_games_slow2')||0)<12096e5)return true;const t=window.BMCam&&BMCam.device?BMCam.device().tier:'';return t?t==='low':(navigator.hardwareConcurrency||4)<6}catch(e){return false}})();
 let TW=null;   // {w, kind, ok, busy, at, ms, gap, sent}
 function trackStart(kind,n){if(TW&&TW.kind===kind&&TW.ok){TW.busy=false;if(kind==='pose')TW.w.postMessage({n});return Promise.resolve(true)}trackStop();
  return new Promise(done=>{let w;try{if(!window.Worker||!window.createImageBitmap||!window.OffscreenCanvas)return done(false);w=new Worker('track-worker.js')}catch(e){return done(false)}
@@ -201,12 +201,38 @@ function trackStart(kind,n){if(TW&&TW.kind===kind&&TW.ok){TW.busy=false;if(kind=
   const no=()=>{clearTimeout(tm);try{w.terminate()}catch(e){}if(TW===T)TW=null;done(false)},tm=setTimeout(no,45000);w.onerror=no;
   w.onmessage=e=>{const m=e.data;if(m.ready){clearTimeout(tm);T.ok=true;T.ms=m.ms;try{localStorage.setItem('bm_trk_'+kind,m.delegate)}catch(x){}done(true);return}
    if(m.fail){if(!T.ok)return no();try{localStorage.removeItem('bm_trk_'+kind)}catch(x){}trackStop();(kind==='hand'?handEngine():engine()).then(()=>kind==='pose'&&G&&poses(G.n)).catch(()=>{});return}
-   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;T.back+=(Math.min(300,now-m.at)-T.back)*.2;if(kind==='hand')readHands(now,m.res,m.at);else readBody(m.res.landmarks,m.at);if(T.next)trackSend(performance.now())};
+   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;T.back+=(Math.min(300,now-m.at)-T.back)*.2;if(kind==='hand')readHands(now,unzoom(m.res,m.box,m.at),m.at);else readBody(m.res.landmarks,m.at);if(T.next)trackSend(performance.now())};
   w.postMessage({init:{kind,n,delegate:del,tries:[[loc('vision_bundle.mjs'),loc('wasm'),loc(f+'.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]]}})})}
 function trackStop(){if(TW){try{TW.w.terminate()}catch(e){}TW=null}}
 /* send the newest camera picture, one at a time: never a queue of old ones */
 function trackSend(now){const T=TW;if(!T||!T.ok)return;if(T.busy&&now-T.sent<4000){T.next=true;return}T.busy=true;T.next=false;T.sent=now;const at=Math.min(now,Math.max(VFT||now,now-120));   // at: when this picture came from the camera
+ if(T.kind==='hand'){const z=zoomNext(now),c=zoomPic(z),out=b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at,box:z,cut:z.cut},[b]);else b.close()};if(!ZOFF)try{out(c.transferToImageBitmap());return}catch(e){ZOFF=true;ZC=null;T.busy=false;return}
+  createImageBitmap(c).then(out,()=>{T.busy=false});return}
  createImageBitmap(vid,{resizeWidth:DC.width,resizeHeight:DC.height,resizeQuality:'low'}).then(b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at},[b]);else b.close()},()=>{T.busy=false})}
+
+/* ---------- zoom on the hand ----------
+   A player who stands 2–3 m away has a hand of only 30–40 pixels, far too few for the hand model when it gets the whole picture made small.
+   So the model gets a square cut out of the full camera picture, always centred on the hand (moved on by its speed). While no hand is known,
+   the whole picture and overlapping tiles of it are searched in turn. Everything here is in camera pixels, not mirrored. */
+let ZL=null,ZI=0,ZW='',ZOFF=false,ZC=null;
+const zfull=()=>({x:0,y:0,w:vid.videoWidth,h:vid.videoHeight,m:'full'});
+function zoomNext(now){const vw=vid.videoWidth,vh=vid.videoHeight,m=Math.min(vw,vh),clampBox=(cx,cy,s,k)=>({x:Math.max(0,Math.min(vw-s,cx-s/2)),y:Math.max(0,Math.min(vh-s,cy-s/2)),w:s,h:s,m:k});let z=null;
+ if(ZL&&ZL.miss<6){const s=Math.max(m*.14,ZL.z*(ZL.miss>1?1.7:1));if(s>m*(ZW==='full'?.72:.95))z=zfull();else{const t=ZL.miss?0:Math.min(120,Math.max(0,now-ZL.at));z=clampBox(ZL.x+ZL.vx*t,ZL.y+ZL.vy*t,s,'zoom')}}
+ else{ZL=null;const T=[],s=Math.round(m*.62),nx=Math.max(1,Math.ceil((vw-s)/(s*.62))+1),ny=Math.max(1,Math.ceil((vh-s)/(s*.62))+1);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)T.push([nx>1?i/(nx-1):.5,ny>1?j/(ny-1):.5]);
+  T.sort((a,b)=>Math.hypot(a[0]-.5,a[1]-.45)-Math.hypot(b[0]-.5,b[1]-.45));const n=T.length+Math.ceil(T.length/3),k=ZI++%n;if(k%4===0)z=zfull();else{const q=T[(k-1-Math.floor(k/4))%T.length];z={x:q[0]*(vw-s),y:q[1]*(vh-s),w:s,h:s,m:'scan'+k}}}
+ z.cut=z.m!==ZW;ZW=z.m;return z}
+function zoomPic(z){const w=z.m==='full'?DC.width:320,h=z.m==='full'?DC.height:320;if(!ZC||ZC.width!==w||ZC.height!==h){ZC=window.OffscreenCanvas&&!ZOFF?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h})}
+ const q=ZC.getContext('2d');q.drawImage(vid,z.x,z.y,z.w,z.h,0,0,w,h);return ZC}
+/* the answer in the cut-out → the whole picture, and where to look next */
+function unzoom(R,z,at){if(!z||!R)return R;const L=R.landmarks&&R.landmarks[0],vw=vid.videoWidth||1,vh=vid.videoHeight||1;
+ if(!L){if(ZL)ZL.miss++;return R}
+ const P=L.map(p=>({x:(z.x+p.x*z.w)/vw,y:(z.y+p.y*z.h)/vh,z:(p.z||0)*z.w/vw})),X=P.map(p=>p.x*vw),Y=P.map(p=>p.y*vh),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),x=(x0+x1)/2,y=(y0+y1)/2,
+  len=Math.max(Math.hypot(X[0]-X[9],Y[0]-Y[9]),1.2*Math.hypot(X[5]-X[17],Y[5]-Y[17])),want=Math.max(x1-x0,y1-y0,len*1.7)*2.1;
+ if(!ZL)ZL={x,y,vx:0,vy:0,z:want,at,miss:0,n:1};
+ else{const g=Math.max(8,at-ZL.at),k=ZL.miss?0:.6;ZL.vx+=((x-ZL.x)/g-ZL.vx)*k;ZL.vy+=((y-ZL.y)/g-ZL.vy)*k;if(ZL.miss)ZL.vx=ZL.vy=0;ZL.x=x;ZL.y=y;ZL.z+=(want-ZL.z)*(want>ZL.z?.5:.2);ZL.at=at;ZL.miss=0;ZL.n++}
+ /* a small shape seen once may be anything: it counts as a hand when the zoomed picture shows it again */
+ if(len<Math.min(vw,vh)*.1&&ZL.n<3)return{landmarks:[],handednesses:[]};
+ return{landmarks:[P],handednesses:R.handednesses||R.handedness}}
 
 /* ---------- camera + drawing helpers ---------- */
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
@@ -216,9 +242,11 @@ const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navi
 const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
- if(G&&G.g.hand){/* the hand model works on a small picture: a small camera picture starts at once and costs far less */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:640},height:{ideal:360},frameRate:{ideal:LITE?30:60}},audio:false})}
+ if(G&&G.g.hand){/* the hand model works on a small picture: that small picture is cut out of an HD one (see zoom), so a hand 3 m away is still sharp */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:LITE?30:60}},audio:false})}
  else if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
- {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?1280:L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
+ {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?(G.vid?1280:sharp()):L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
+/* hand games are drawn, not filmed: on a sharp screen the picture is made as fine as the screen shows it */
+const sharp=()=>Math.round(Math.min(1600,Math.max(1280,Math.max(innerWidth,innerHeight)*(window.devicePixelRatio||1)*.9)));
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
 /* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
@@ -346,7 +374,7 @@ function loadMuxer(){if(window.Mp4Muxer)return Promise.resolve(true);if(MUXP)ret
   add('../motion-lab/mp4-muxer.min.js',()=>add('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js',()=>ok(false)))})}
 async function prepVideo(){const out={cfg:null,aac:false};
  try{if(!window.VideoEncoder||!window.VideoFrame||!(await loadMuxer()))return out;
-  const w=cv.width,h=cv.height,br=w*h>=1900*1000?8e6:w*h>=1200*700?4.5e6:3e6;
+  const w=cv.width,h=cv.height,br=w*h>=1900*1000?8e6:w*h>=1200*700?6e6:4e6;
   for(const codec of['avc1.640028','avc1.4D0028','avc1.42E028','avc1.640033','avc1.4D0033','avc1.42003E','avc1.42E01F']){
    const c={codec,width:w,height:h,bitrate:br,framerate:30,avc:{format:'avc'},latencyMode:MOBILE?'realtime':'quality'};
    try{const r=await VideoEncoder.isConfigSupported(c);if(r&&r.supported){out.cfg=c;break}}catch(e){}}
@@ -365,7 +393,7 @@ function recStartMR(){const mime=pickMime();if(!window.MediaRecorder||!cv.captur
   REC={kind:'mr',r,chunks:[],mime:r.mimeType||mime||'video/webm'};const R0=REC;r.ondataavailable=e=>{if(e.data&&e.data.size)R0.chunks.push(e.data)};r.onerror=e=>console.warn('BMREC error',e.error&&e.error.name);r.start(1000);$('rec').style.display='block'}catch(e){REC=null;LASTERR='recorder: '+(e.message||e.name)}}
 /* one picture of the game into the video (at most 30 a second; if the phone is busy a picture is skipped, the timing stays real) */
 let LASTERR='';
-function recFrame(now){const R=REC;if(!R||R.kind!=='wc')return;if(R.err){LASTERR='encoder: '+(R.err.message||R.err.name||R.err);if(!R.vch.length){REC=null;recStartMR()}return}if(now-R.last<33)return;if(R.enc.encodeQueueSize>3)return;R.last=now;
+function recFrame(now){const R=REC;if(!R||R.kind!=='wc')return;if(R.err){LASTERR='encoder: '+(R.err.message||R.err.name||R.err);if(!R.vch.length){REC=null;recStartMR()}return}if(now-R.last<29)return;if(R.enc.encodeQueueSize>3)return;R.last=now;
  try{const f=new VideoFrame(cv,{timestamp:Math.round((now-R.t0)*1000)});R.enc.encode(f,{keyFrame:R.n%60===0});f.close();R.n++;R.end=now}catch(e){}}
 async function recAudio(R){/* the game's beeps, rendered at the moments they played */
  const sr=48000,dur=Math.max(.5,(R.end-R.t0)/1000+.3),oc=new OfflineAudioContext(1,Math.ceil(dur*sr),sr);
@@ -469,7 +497,7 @@ function drawPoseIcon(P,x,y,s){const [,,A,Lg,dn]=P,q=([a,b])=>[x+a*s,y+(b+dn)*s]
 let HANDS=[],HID=0;
 const d3=(a,b,k=1)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*k);
 function readHands(now,R,at=now){
- if(R===undefined){R=null;try{dcx.drawImage(vid,0,0,DC.width,DC.height);R=handmarker.detectForVideo(DC,now);BAD=0}
+ if(R===undefined){R=null;try{const z=zoomNext(now),c=zoomPic(z);R=handmarker.detectForVideo(c,now);if(z.cut&&!(R.landmarks||[]).length)R=handmarker.detectForVideo(c,now+.4);R=unzoom(R,z,at);BAD=0}
  catch(e){if(++BAD===15&&VIS&&FS){const old=handmarker;VIS.HandLandmarker.createFromOptions(FS,handOpt('CPU')).then(l=>{handmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
  const used=new Set(),sd=(R&&(R.handednesses||R.handedness))||[];
  ((R&&R.landmarks)||[]).forEach((L,i)=>{const p=L.map(q=>({x:(MIR()?1-q.x:q.x)*W(),y:q.y*H(),z:(q.z||0)*W()}));
@@ -507,14 +535,19 @@ function drawHand(p,len,o={}){const c=o.c||'#ff8a1f',al=o.al||1,main=cv.getConte
  cx.restore();if(al<1){main.globalAlpha=al;main.drawImage(HL,0,0);main.globalAlpha=1}}
 function handGuide(now){let msg='Show one hand to the camera',col='#ff3b52';const h=HANDS[0];
  if(h){const k=h.len/S(),e=h.p.some(q=>q.x<0||q.y<0||q.x>W()||q.y>H());
-  if(k>.42){msg='Move your hand back a little';col='#f59e0b'}else if(k<.07){msg='Bring your hand closer';col='#f59e0b'}else if(e){msg='Keep the whole hand in view';col='#f59e0b'}else{msg='Perfect – hold still';col='#22c55e'}}
+  if(k>.42){msg='Move your hand back a little';col='#f59e0b'}else if(k<.028){msg='Bring your hand closer';col='#f59e0b'}else if(e){msg='Keep the whole hand in view';col='#f59e0b'}else{msg='Perfect – hold still';col='#22c55e'}}
  note(msg,H()*.93,col);return col==='#22c55e'}
 function note(t,y,col='#fff'){let fs=Math.max(16,S()*.045);cx.font=`900 ${fs}px system-ui`;const mx=W()*.92-fs*1.6,m=cx.measureText(t).width;if(m>mx){fs*=mx/m;cx.font=`900 ${fs}px system-ui`}
  const tw=cx.measureText(t).width+fs*1.6;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='rgba(11,16,48,.82)';rr(W()/2-tw/2,y-fs*.85,tw,fs*1.7,fs*.85);cx.fill();cx.fillStyle=col;cx.fillText(t,W()/2,y)}
 
 /* ---------- helpers for the calm (autism) games: soft colours, no penalties, quiet sounds, steady speed ---------- */
+/* how far the hand has to move: near the camera 1.3 times its own way. A player far away can only reach a small part of the picture,
+   so there the way counts more (up to 2.3 times) and starts from where the hand is; at the edge of the screen the start moves along. */
+function reach(dt){const h=HANDS[0];if(!h||!G)return;const u=Math.min(2.3,Math.max(1.3,.2*S()/h.len));if(!G.mp){const t=(u-1.3);G.mp={g:u,ox:W()/2*(1-t)+h.p[9].x*t,oy:H()/2*(1-t)+h.p[9].y*t};return}
+ const M=G.mp,g=M.g+(u-M.g)*Math.min(1,dt/4000);if(g!==M.g){/* keep the hand where it is while the scale changes */const q=M.g/g;M.ox=h.p[9].x-(h.p[9].x-M.ox)*q;M.oy=h.p[9].y-(h.p[9].y-M.oy)*q;M.g=g}
+ if(M.g>1.45){const x=W()/2+(h.p[9].x-M.ox)*M.g,y=H()/2+(h.p[9].y-M.oy)*M.g,a=Math.max(W()*.04,Math.min(W()*.96,x)),b=Math.max(H()*.12,Math.min(H()*.93,y));M.ox+=(x-a)/M.g;M.oy+=(y-b)/M.g}}
 /* tracked hand -> hand on the screen: always the same size, with a little extra reach. at: 'pinch' (between thumb and finger) or 'tip' (index finger tip) */
-function putHand(h,size,at='pinch'){const c=at==='tip'?h.p[8]:{x:(h.p[4].x+h.p[8].x)/2,y:(h.p[4].y+h.p[8].y)/2},f=size/h.len,m={x:W()/2+(c.x-W()/2)*1.3,y:H()/2+(c.y-H()/2)*1.3};
+function putHand(h,size,at='pinch'){const c=at==='tip'?h.p[8]:{x:(h.p[4].x+h.p[8].x)/2,y:(h.p[4].y+h.p[8].y)/2},f=size/h.len,M=G&&G.mp||{g:1.3,ox:W()/2,oy:H()/2},m={x:W()/2+(c.x-M.ox)*M.g,y:H()/2+(c.y-M.oy)*M.g};
  m.x=Math.max(W()*.03,Math.min(W()*.97,m.x));m.y=Math.max(H()*.1,Math.min(H()*.95,m.y));
  return{m,p:h.p.map(q=>({x:m.x+(q.x-c.x)*f,y:m.y+(q.y-c.y)*f,z:q.z*f}))}}
 /* small camera picture, so the player can see that the hand is in view */
@@ -853,7 +886,7 @@ const MAKE={
 /* ---------- flow ---------- */
 /* camera opening: a branded card with live steps, camera and body tracking load at the same time, and the camera picture shows while tracking finishes */
 function loadCard(steps){$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
-async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];show('stage');hud('','');$('ht').textContent='';
+async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];ZL=null;ZI=0;ZW='';show('stage');hud('','');$('ht').textContent='';
  beep(10,.01,.001); /* unlock sound on the Play tap */
  const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
  const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=trackStart(g.hand?'hand':'pose',G.n).then(ok=>ok||(g.hand?handEngine():engine())).then(()=>{st.trk='done';draw()});
@@ -899,14 +932,14 @@ async function poses(n){if(landmarker&&NP!==n){try{await landmarker.setOptions({
 /* every screen refresh: draw the game, then add the picture to the video while recording */
 let LOOPAT=0,PACE={t:0,n:0,bad:0};
 /* watch the speed while playing. Too slow twice in a row: stop making the video (when it was on by itself) and draw 30 pictures a second, so tracking gets the processor */
-function pace(t){if(LITE||!G||G.phase!=='play'||document.hidden){PACE.t=0;PACE.bad=0;return}if(!PACE.t||t-PACE.l>1000){PACE.t=PACE.l=t;PACE.n=0;return}PACE.l=t;PACE.n++;if(t-PACE.t<2500)return;const fps=PACE.n*1000/(t-PACE.t);PACE.t=t;PACE.n=0;
- PACE.bad=fps<40?PACE.bad+1:0;if(PACE.bad<2)return;LITE=true;try{localStorage.setItem('bm_games_slow',Date.now())}catch(e){}if(REC&&G.vauto){G.vid=false;Promise.resolve(recStop()).catch(()=>{});$('rec').style.display='none'}}
-function loop(){raf=requestAnimationFrame(loop);const t=performance.now();if(LITE&&t-LOOPAT<27)return;LOOPAT=t;pace(t);frame();if(REC)recFrame(performance.now())}
+function pace(t){if(LITE||!G||document.hidden){PACE.t=0;PACE.bad=0;return}if(G.phase!=='play'){/* how fast this screen runs without a game: 30 in Low Power Mode, else 60 */if(G.phase==='intro'){if(PACE.l&&t-PACE.l<100)PACE.g=(PACE.g||17)+(t-PACE.l-(PACE.g||17))*.05;PACE.l=t}PACE.t=0;PACE.bad=0;return}if(!PACE.t||t-PACE.l>1000){PACE.t=PACE.l=t;PACE.n=0;return}PACE.l=t;PACE.n++;if(t-PACE.t<2500)return;const fps=PACE.n*1000/(t-PACE.t);PACE.t=t;PACE.n=0;
+ PACE.bad=fps<Math.min(40,.7*1000/(PACE.g||17))?PACE.bad+1:0;if(PACE.bad<2)return;LITE=true;try{localStorage.setItem('bm_games_slow2',Date.now())}catch(e){}if(REC&&G.vauto){G.vid=false;Promise.resolve(recStop()).catch(()=>{});$('rec').style.display='none'}}
+function loop(){raf=requestAnimationFrame(loop);const t=performance.now();if(t-LOOPAT<(LITE?27:13))return;LOOPAT=t;pace(t);frame();if(REC)recFrame(performance.now())}
 function frame(){if(!G||vid.readyState<2)return;
  const HG=!!G.g.hand;if(G.phase==='load'||!(TW&&TW.ok||(HG?handmarker:landmarker))){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
  let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;if(TW)trackSend(now);else if(HG)readHands(now);else try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
- if(HG)glideHands(now,dt);else if(TW)all=glideBody(now);const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
+ if(HG){glideHands(now,dt);if(G.phase==='play'||G.phase==='count')reach(dt)}else if(TW)all=glideBody(now);const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
  if(HG&&G.game)G.game.paint(HANDS,now);else{drawFrame(Ls);if(HG)HANDS.forEach(h=>drawHand(h.p,h.len))}
  if(G.phase==='intro'||G.phase==='check'||G.phase==='count')topBar('','','');
  if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${G.sec} seconds · ${esc(g.sp)} · speed ${G.g.calm&&G.k===.9?'Calm':G.auto?'Auto':G.k+'×'}</div></div>`;

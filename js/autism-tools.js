@@ -71,13 +71,18 @@ T.forEach(([k, n, u, , d, f]) => { const s = SAVES.includes(k); P[k] = () => hea
  `<p class="muted" style="font-size:12px">For practice and play, not a treatment or a test. A qualified therapist should set the goals. An adult stays with the child; stop if the child is upset.${s ? '' : ' Video and results stay on this device unless you download the video.'}</p>` + (s ? '<div id="acRec">' + recBox(k) + '</div>' : ''); });
 /* a data refresh from the cloud must not restart an activity the child is in the middle of */
 let was = '';
+/* the sidebar is long: bring the open page's item into view (only when the page changes, never during a background update) */
+function showOn() { try { const s = document.getElementById('side'), a = document.querySelector('#nav a.on'); if (!s || !a || !a.offsetParent) return; const r = a.getBoundingClientRect(), b = s.getBoundingClientRect(); if (r.top < b.top + 60 || r.bottom > b.bottom - 40) s.scrollTop += r.top - b.top - b.height * .4; } catch (e) {} }
+/* the AI Coach button would lie on top of the game's own buttons */
+function playing(h) { document.body.classList.toggle('bm-playing', h === '#games' || !!byKey(String(h).slice(1))); }
 const _r = render;
 render = function () {
  const h = location.hash, same = h === was, me = authUser(); was = h;
  if (same && h === '#games' && me && document.getElementById('gamesFrame')) { try { drawNav('games'); } catch (e) {} return; }   // a cloud update must not stop a game
  if (same && byKey(h.slice(1)) && frame() && me && (!window.BMAccess || window.BMAccess.allowed(me, h.slice(1)))) { try { drawNav(h.slice(1)); } catch (e) {} return; }
- return _r.apply(this, arguments);
+ const o = _r.apply(this, arguments); if (!same) { showOn(); playing(h); } return o;
 };
+playing(location.hash);
 // this file loads after the first drawing: show the new items, and draw a page that was opened directly
 try { const nv = document.getElementById('nav'); if (byKey(location.hash.slice(1))) render(); else if (nv && nv.children.length) drawNav(location.hash.slice(1)); } catch (e) {}
 })();
