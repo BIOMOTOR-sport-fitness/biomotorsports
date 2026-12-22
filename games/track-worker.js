@@ -10,7 +10,7 @@ async function make(o, del) {
   for (const [b, w, m] of o.tries) {
     try {
       const v = await import(b), fs = await v.FilesetResolver.forVisionTasks(w), base = { baseOptions: { modelAssetPath: m, delegate: del }, runningMode: 'VIDEO' };
-      return o.kind === 'hand' ? await v.HandLandmarker.createFromOptions(fs, Object.assign(base, { numHands: o.n, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 }))
+      return o.kind === 'hand' ? await v.HandLandmarker.createFromOptions(fs, Object.assign(base, { numHands: o.n, minHandDetectionConfidence: .45, minHandPresenceConfidence: .3, minTrackingConfidence: .3 }))
         : await v.PoseLandmarker.createFromOptions(fs, Object.assign(base, { numPoses: o.n }));
     } catch (e) { err = e; }
   }
@@ -33,7 +33,7 @@ onmessage = async e => {
   if (!m.frame) return;
   if (!L || busy) { m.frame.close(); return; }
   busy = true; const t = performance.now();
-  try { last = Math.max(last + 1, m.ts); const r = L.detectForVideo(m.frame, last); bad = 0; postMessage({ res: { landmarks: r.landmarks || [], handednesses: r.handednesses || r.handedness || [] }, ms: performance.now() - t }); }
+  try { last = Math.max(last + 1, m.ts); const r = L.detectForVideo(m.frame, last); bad = 0; postMessage({ res: { landmarks: r.landmarks || [], handednesses: r.handednesses || r.handedness || [] }, ms: performance.now() - t, ts: m.ts, at: m.at }); }
   catch (x) { if (++bad >= 10) postMessage({ fail: String(x && x.message || x) }); else postMessage({ res: null }); }
   m.frame.close(); busy = false;
 };

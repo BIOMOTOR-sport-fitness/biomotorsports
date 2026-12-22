@@ -76,7 +76,10 @@ const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
 const word=w=>w[{en:3,hi:4,mr:5}[C.l]]||w[3],mine=()=>MY.map(m=>[m.id,'n',m.img?{img:m.img}:'⭐',m.w,m.w,m.w]),all=()=>U.concat(...Object.values(B),mine()),find=id=>all().find(w=>w[0]===id);
 /* voice */
 let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}vn()};
-const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
+/* the clearest voice for a language: better recordings first, no joke voices */
+const JOKE=/albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|fred|good news|jester|organ|superstar|trinoids|whisper|zarvox|ralph|junior|kathy|eddy|flo\b|reed|rocko|sandy|shelley|grandma|grandpa/i;
+const best=l=>VO.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(l)&&!JOKE.test(v.name)).sort((a,b)=>vq(b)-vq(a))[0],vq=v=>(/premium|enhanced|natural|neural|siri/i.test(v.name+v.voiceURI)?4:0)+(/google/i.test(v.name)?3:0)+(v.default?1:0);
+const voice=()=>C.l==='mr'?best('mr')||best('hi'):C.l==='hi'?best('hi'):best('en-in')||best('en-gb')||best('en');
 function vn(){const v=voice(),n=$('vNote');n.hidden=!!S&&(!VO.length||!!v&&!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));n.textContent=v?'No Marathi voice on this device, so a Hindi voice reads the Marathi words.':`No ${LN[C.l]} voice on this device. Say the word yourself when a picture is tapped.`}
 async function speak(t){const v=voice();if(!v&&VO.length)return;if(await BMVoice.say(t,{lang:C.l+'-IN',voice:v,rate:.85})==='fail'){const n=$('vNote');n.hidden=false;n.textContent=BMVoice.ok?'The device did not speak. Turn the volume up and switch silent mode off, then tap again.':'This app cannot speak. Open app.biomotorsports.com in Chrome or Safari.'}else vn()}
 /* board */

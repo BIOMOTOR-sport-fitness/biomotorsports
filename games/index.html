@@ -146,8 +146,8 @@ function openSet(id){const g=GAMES.find(x=>x.id===id),c=cfg(id);let d=c.dur,sp=c
   $('setD').querySelectorAll('[data-d]').forEach(x=>x.onclick=()=>{d=x.dataset.d==='auto'?'auto':+x.dataset.d;draw()});
   $('setS').querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{sp=x.dataset.s==='auto'?'auto':+x.dataset.s;draw()});
   $('setM').innerHTML=[[1,'On'],[0,'Off']].map(([v,l])=>`<button class="chip ${sn===v?'on':''}" data-m="${v}">${l}</button>`).join('');$('setM').querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{sn=+x.dataset.m;draw()});
-  $('setV').innerHTML=[['auto','Auto ('+(LITE?'off':'on')+')'],[1,'On'],[0,'Off']].map(([v,l])=>`<button class="chip ${vd===v?'on':''}" data-v="${v}">${l}</button>`).join('');$('setV').querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{vd=x.dataset.v==='auto'?'auto':+x.dataset.v;draw()});
-  $('setVn').textContent=LITE?'Making a video slows the game down on this device.':''};
+  $('setV').innerHTML=[['auto','Auto ('+(LITE||g.hand?'off':'on')+')'],[1,'On'],[0,'Off']].map(([v,l])=>`<button class="chip ${vd===v?'on':''}" data-v="${v}">${l}</button>`).join('');$('setV').querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{vd=x.dataset.v==='auto'?'auto':+x.dataset.v;draw()});
+  $('setVn').textContent=LITE?'Making a video slows the game down on this device.':g.hand?'Hand games are fastest without a video.':''};
  draw();$('set').style.display='flex';
  $('setOk').onclick=()=>{const A=cfgAll();A[id]={dur:d,spd:sp,snd:sn,vid:vd};try{localStorage.setItem(CFG_KEY,JSON.stringify(A))}catch(e){}$('set').style.display='none';drawMenu()};
  $('setNo').onclick=()=>{$('set').style.display='none'}}
@@ -178,7 +178,7 @@ async function engineLoad(){
 /* hand tracking (21 points per hand) for the hand games: same library, its own small model, loaded only when a hand game starts */
 let handmarker=null,HENG=null,HMODEL='';
 function handEngine(){if(handmarker)return Promise.resolve(handmarker);if(!HENG)HENG=handLoad().catch(e=>{HENG=null;throw e});return HENG}
-const handOpt=d=>({baseOptions:{modelAssetPath:HMODEL,delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+const handOpt=d=>({baseOptions:{modelAssetPath:HMODEL,delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,minHandPresenceConfidence:.3,minTrackingConfidence:.3});
 async function handLoad(){
  const cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href;
  const model='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -191,21 +191,22 @@ async function handLoad(){
 
 /* ---------- tracking in the background (track-worker.js). If a device cannot do that, the old way above is used ---------- */
 /* slow device (few processor cores): smaller game picture, 30 pictures a second and no video recording, so the processor is free for tracking */
-const LITE=(()=>{try{const t=window.BMCam&&BMCam.device?BMCam.device().tier:'';return t?t==='low':(navigator.hardwareConcurrency||4)<6}catch(e){return false}})();
+/* a device that turned out to be slow while playing is treated as slow for the next 14 days */
+let LITE=(()=>{try{if(Date.now()-(+localStorage.getItem('bm_games_slow')||0)<12096e5)return true;const t=window.BMCam&&BMCam.device?BMCam.device().tier:'';return t?t==='low':(navigator.hardwareConcurrency||4)<6}catch(e){return false}})();
 let TW=null;   // {w, kind, ok, busy, at, ms, gap, sent}
 function trackStart(kind,n){if(TW&&TW.kind===kind&&TW.ok){TW.busy=false;if(kind==='pose')TW.w.postMessage({n});return Promise.resolve(true)}trackStop();
  return new Promise(done=>{let w;try{if(!window.Worker||!window.createImageBitmap||!window.OffscreenCanvas)return done(false);w=new Worker('track-worker.js')}catch(e){return done(false)}
-  const T=TW={w,kind,ok:false,busy:false,at:0,ms:0,gap:80,sent:0},cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href,f=kind==='hand'?'hand_landmarker':'pose_landmarker_lite',model=`https://storage.googleapis.com/mediapipe-models/${kind==='hand'?'hand':'pose'}_landmarker/${f}/float16/1/${f}.task`;
+  const T=TW={w,kind,ok:false,busy:false,at:0,ms:0,gap:80,sent:0,back:60,next:false,vf:false,cost:0},cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href,f=kind==='hand'?'hand_landmarker':'pose_landmarker_lite',model=`https://storage.googleapis.com/mediapipe-models/${kind==='hand'?'hand':'pose'}_landmarker/${f}/float16/1/${f}.task`;
   let del='';try{del=localStorage.getItem('bm_trk_'+kind)||''}catch(e){}
   const no=()=>{clearTimeout(tm);try{w.terminate()}catch(e){}if(TW===T)TW=null;done(false)},tm=setTimeout(no,45000);w.onerror=no;
   w.onmessage=e=>{const m=e.data;if(m.ready){clearTimeout(tm);T.ok=true;T.ms=m.ms;try{localStorage.setItem('bm_trk_'+kind,m.delegate)}catch(x){}done(true);return}
    if(m.fail){if(!T.ok)return no();try{localStorage.removeItem('bm_trk_'+kind)}catch(x){}trackStop();(kind==='hand'?handEngine():engine()).then(()=>kind==='pose'&&G&&poses(G.n)).catch(()=>{});return}
-   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;if(kind==='hand')readHands(now,m.res);else LAST=m.res.landmarks};
+   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;T.back+=(Math.min(300,now-m.at)-T.back)*.2;if(kind==='hand')readHands(now,m.res,m.at);else readBody(m.res.landmarks,m.at);if(T.next)trackSend(performance.now())};
   w.postMessage({init:{kind,n,delegate:del,tries:[[loc('vision_bundle.mjs'),loc('wasm'),loc(f+'.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]]}})})}
 function trackStop(){if(TW){try{TW.w.terminate()}catch(e){}TW=null}}
 /* send the newest camera picture, one at a time: never a queue of old ones */
-function trackSend(now){const T=TW;if(!T||!T.ok||T.busy&&now-T.sent<4000)return;T.busy=true;T.sent=now;
- createImageBitmap(vid,{resizeWidth:DC.width,resizeHeight:DC.height,resizeQuality:'low'}).then(b=>{if(TW===T)T.w.postMessage({frame:b,ts:now},[b]);else b.close()},()=>{T.busy=false})}
+function trackSend(now){const T=TW;if(!T||!T.ok)return;if(T.busy&&now-T.sent<4000){T.next=true;return}T.busy=true;T.next=false;T.sent=now;const at=Math.min(now,Math.max(VFT||now,now-120));   // at: when this picture came from the camera
+ createImageBitmap(vid,{resizeWidth:DC.width,resizeHeight:DC.height,resizeQuality:'low'}).then(b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at},[b]);else b.close()},()=>{T.busy=false})}
 
 /* ---------- camera + drawing helpers ---------- */
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
@@ -215,7 +216,7 @@ const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navi
 const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
- if(G&&G.g.hand){/* the hand model works on a small picture: a small camera picture starts at once and costs far less */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:640},height:{ideal:360},frameRate:{ideal:30}},audio:false})}
+ if(G&&G.g.hand){/* the hand model works on a small picture: a small camera picture starts at once and costs far less */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:640},height:{ideal:360},frameRate:{ideal:LITE?30:60}},audio:false})}
  else if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
  {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?1280:L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -467,7 +468,7 @@ function drawPoseIcon(P,x,y,s){const [,,A,Lg,dn]=P,q=([a,b])=>[x+a*s,y+(b+dn)*s]
    HANDS = [{id, side 'L'/'R', p: 21 points in canvas pixels (mirrored like the picture), len: palm length, pinch, shut, at}] */
 let HANDS=[],HID=0;
 const d3=(a,b,k=1)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*k);
-function readHands(now,R){
+function readHands(now,R,at=now){
  if(R===undefined){R=null;try{dcx.drawImage(vid,0,0,DC.width,DC.height);R=handmarker.detectForVideo(DC,now);BAD=0}
  catch(e){if(++BAD===15&&VIS&&FS){const old=handmarker;VIS.HandLandmarker.createFromOptions(FS,handOpt('CPU')).then(l=>{handmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
  const used=new Set(),sd=(R&&(R.handednesses||R.handedness))||[];
@@ -477,17 +478,19 @@ function readHands(now,R){
   const lab=sd[i]&&sd[i][0]&&sd[i][0].categoryName==='Left'?1:-1;
   let h=null,b=R.landmarks.length===1&&HANDS.length===1?1e9:S()*.4; /* one hand seen, one hand known: it is the same hand, however fast it moved */
   for(const c of HANDS)if(!used.has(c)){const d=dist(c.raw[9],p[9]);if(d<b){b=d;h=c}}
-  if(!h){h={id:++HID,p,raw:p,len,v:0,shut:false,vx:0,vy:0,dx:0,dy:0};HANDS.push(h)}
-  else{const gap=Math.max(8,now-h.at),b0=1-Math.exp(-gap/45),c0=h.raw[9];h.raw=p.map((q,k)=>{const o=h.raw[k],a=Math.min(1,b0+dist(o,q)/S()*12);return{x:o.x+(q.x-o.x)*a,y:o.y+(q.y-o.y)*a,z:o.z+(q.z-o.z)*.5}});h.len+=(len-h.len)*Math.min(1,.3*gap/33);
+  if(!h){h={id:++HID,p,raw:p,len,v:0,shut:false,vx:0,vy:0,dx:0,dy:0,ts:at,mx:p[9].x,my:p[9].y};HANDS.push(h)}
+  else{/* a finger that jumps in one single reading (a far or half-hidden hand) waits until the next reading agrees */
+   const rl=p.map(q=>({x:q.x-p[9].x,y:q.y-p[9].y})),pr=h.rl,cd=h.cd,lim=len*.45;if(pr)rl.forEach((q,k)=>{if(dist(q,pr[k])>lim&&!(cd&&dist(q,cd[k])<lim)){p[k]={x:p[9].x+pr[k].x,y:p[9].y+pr[k].y,z:p[k].z}}});h.cd=rl;h.rl=p.map(q=>({x:q.x-p[9].x,y:q.y-p[9].y}));
+   const gap=Math.max(8,at-h.ts),b0=1-Math.exp(-gap/45),c0=h.raw[9];h.raw=p.map((q,k)=>{const o=h.raw[k],a=Math.min(1,b0+dist(o,q)/S()*12);return{x:o.x+(q.x-o.x)*a,y:o.y+(q.y-o.y)*a,z:o.z+(q.z-o.z)*.5}});h.len+=(len-h.len)*Math.min(1,.3*gap/33);
    /* speed of the hand (pixels per ms), for the pictures between two readings; a resting hand stays still */
-   const sx=(h.raw[9].x-c0.x)/gap,sy=(h.raw[9].y-c0.y)/gap,go=Math.hypot(sx,sy)*1000>S()*.25?1:0;h.vx+=(sx*go-h.vx)*.7;h.vy+=(sy*go-h.vy)*.7;h.dx+=c0.x-h.raw[9].x;h.dy+=c0.y-h.raw[9].y}
+   const sx=(p[9].x-h.mx)/gap,sy=(p[9].y-h.my)/gap,go=Math.min(1,Math.max(0,Math.hypot(sx,sy)*1000/S()-.35)/.45),kv=1-Math.exp(-gap/22);h.vx+=(sx*go-h.vx)*kv;h.vy+=(sy*go-h.vy)*kv;h.mx=p[9].x;h.my=p[9].y;h.ts=at;h.dx+=c0.x-h.raw[9].x;h.dy+=c0.y-h.raw[9].y}
   used.add(h);h.at=now;h.v=Math.max(-10,Math.min(10,h.v+lab));h.side=h.v>=0?'R':'L';
   /* pinch: gap from the thumb tip to the index or middle finger tip, in palm lengths (so distance to the camera does not matter) */
   h.pinch=Math.min(d3(h.raw[4],h.raw[8],.5),d3(h.raw[4],h.raw[12],.5))/h.len;h.shut=h.shut?h.pinch<.48:h.pinch<.32});
  dropHands(now)}
 const dropHands=now=>{const w=Math.max(280,TW?TW.gap*3.2:0);HANDS=HANDS.filter(h=>now-h.at<w)};
 /* every picture: move the hand on in its own direction since the last reading, and slide there without a jump */
-function glideHands(now,dt){dropHands(now);const e=1-Math.exp(-dt/28);for(const h of HANDS){const t=Math.min(TW?Math.min(110,TW.gap+20):50,now-h.at),tx=h.vx*t,ty=h.vy*t;h.dx+=(tx-h.dx)*e;h.dy+=(ty-h.dy)*e;h.p=h.raw.map(q=>({x:q.x+h.dx,y:q.y+h.dy,z:q.z}))}}
+function glideHands(now,dt){dropHands(now);const e=1-Math.exp(-dt/14);for(const h of HANDS){const t=Math.min(130,now-h.ts),tx=h.vx*t,ty=h.vy*t;h.dx+=(tx-h.dx)*e;h.dy+=(ty-h.dy)*e;h.p=h.raw.map(q=>({x:q.x+h.dx,y:q.y+h.dy,z:q.z}))}}
 /* a glowing glove from the 21 hand points */
 const FING=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
 const HL=document.createElement('canvas'),hlx=HL.getContext('2d');
@@ -850,7 +853,7 @@ const MAKE={
 /* ---------- flow ---------- */
 /* camera opening: a branded card with live steps, camera and body tracking load at the same time, and the camera picture shows while tracking finishes */
 function loadCard(steps){$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
-async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE:!!c.vid,auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];show('stage');hud('','');$('ht').textContent='';
+async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];show('stage');hud('','');$('ht').textContent='';
  beep(10,.01,.001); /* unlock sound on the Play tap */
  const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
  const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=trackStart(g.hand?'hand':'pose',G.n).then(ok=>ok||(g.hand?handEngine():engine())).then(()=>{st.trk='done';draw()});
@@ -885,17 +888,25 @@ function smooth(Ls){return Ls.map((L,k)=>{if(!L){SM[k]=null;return null}const P=
 const mmss=t=>{t=Math.ceil(t);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const big=(t,sub)=>{$('msg').innerHTML=`<div><div style="font-size:clamp(48px,12vw,120px);line-height:1">${esc(t)}</div>${sub?`<div style="font-size:clamp(16px,2.6vw,24px);margin-top:8px">${esc(sub)}</div>`:''}</div>`};
-let LAST=[],VF=0,SEEN=-2,NP=0;
-function vfc(){if(!vid.requestVideoFrameCallback)return;vid.requestVideoFrameCallback(()=>{VF++;vfc()})}
+let LAST=[],VF=0,VFT=0,SEEN=-2,NP=0,LAT=0,LV=null;
+/* body games: speed of every joint, so the skeleton stays on the body between two readings */
+function readBody(Ls,at){const old=LAST,g=Math.max(8,at-LAT),mx=L=>L[23]?(L[23].x+L[24].x)/2:.5;
+ LV=Ls.map(L=>{let o=null,b=.25;old.forEach((q,i)=>{const d=Math.abs(mx(q)-mx(L));if(d<b){b=d;o={q,v:LV&&LV[i]}}});if(!o||g>250)return L.map(()=>[0,0]);
+  return L.map((p,j)=>{const q=o.q[j],vx=(p.x-q.x)/g,vy=(p.y-q.y)/g,go=Math.min(1,Math.max(0,Math.hypot(vx,vy)*1000-.2)/.3),u=o.v?o.v[j]:[0,0];return[u[0]+(vx*go-u[0])*.7,u[1]+(vy*go-u[1])*.7]})});LAST=Ls;LAT=at}
+const glideBody=now=>{if(!TW||!LV||LV.length!==LAST.length)return LAST;const t=Math.min(100,now-LAT);return LAST.map((L,i)=>L.map((p,j)=>({x:p.x+LV[i][j][0]*t,y:p.y+LV[i][j][1]*t,z:p.z,visibility:p.visibility})))};
+function vfc(){if(!vid.requestVideoFrameCallback)return;vid.requestVideoFrameCallback(()=>{VF++;VFT=performance.now();if(TW&&G&&G.phase!=='load'){SEEN=VF;trackSend(VFT)}vfc()})}
 async function poses(n){if(landmarker&&NP!==n){try{await landmarker.setOptions({numPoses:n});NP=n}catch(e){}}}
 /* every screen refresh: draw the game, then add the picture to the video while recording */
-let LOOPAT=0;
-function loop(){raf=requestAnimationFrame(loop);const t=performance.now();if(LITE&&t-LOOPAT<27)return;LOOPAT=t;frame();if(REC)recFrame(performance.now())}
+let LOOPAT=0,PACE={t:0,n:0,bad:0};
+/* watch the speed while playing. Too slow twice in a row: stop making the video (when it was on by itself) and draw 30 pictures a second, so tracking gets the processor */
+function pace(t){if(LITE||!G||G.phase!=='play'||document.hidden){PACE.t=0;PACE.bad=0;return}if(!PACE.t||t-PACE.l>1000){PACE.t=PACE.l=t;PACE.n=0;return}PACE.l=t;PACE.n++;if(t-PACE.t<2500)return;const fps=PACE.n*1000/(t-PACE.t);PACE.t=t;PACE.n=0;
+ PACE.bad=fps<40?PACE.bad+1:0;if(PACE.bad<2)return;LITE=true;try{localStorage.setItem('bm_games_slow',Date.now())}catch(e){}if(REC&&G.vauto){G.vid=false;Promise.resolve(recStop()).catch(()=>{});$('rec').style.display='none'}}
+function loop(){raf=requestAnimationFrame(loop);const t=performance.now();if(LITE&&t-LOOPAT<27)return;LOOPAT=t;pace(t);frame();if(REC)recFrame(performance.now())}
 function frame(){if(!G||vid.readyState<2)return;
  const HG=!!G.g.hand;if(G.phase==='load'||!(TW&&TW.ok||(HG?handmarker:landmarker))){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
  let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;if(TW)trackSend(now);else if(HG)readHands(now);else try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
- if(HG)glideHands(now,dt);const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
+ if(HG)glideHands(now,dt);else if(TW)all=glideBody(now);const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
  if(HG&&G.game)G.game.paint(HANDS,now);else{drawFrame(Ls);if(HG)HANDS.forEach(h=>drawHand(h.p,h.len))}
  if(G.phase==='intro'||G.phase==='check'||G.phase==='count')topBar('','','');
  if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${G.sec} seconds · ${esc(g.sp)} · speed ${G.g.calm&&G.k===.9?'Calm':G.auto?'Auto':G.k+'×'}</div></div>`;
@@ -922,7 +933,7 @@ async function finish(){const g=G.g,r=G.game.result(),two=G.n>1;const vp=recStop
  $('rx').innerHTML=r.stats.concat(two?[]:[['Personal best',best()[g.id]??r.score]]).map(([k,v])=>`<div><span class="sm mut">${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
  const n=G.n,noVid=!G.vid;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});$('stage').classList.remove('max');show('res');$('again').onclick=()=>start(g.id,n);G=null;
  $('clip').style.display='none';$('vbtn').innerHTML=noVid?'':'<span class="note" style="font-size:15px;font-weight:700">⏳ Preparing your game video…</span>';
- const blob=await Promise.race([vp,new Promise(r=>setTimeout(()=>r(null),15000))]);stopAll();if(noVid)$('vbtn').innerHTML='<span class="note">Game video is off'+(LITE?' on this device so the game stays fast':'')+'. Turn it on with ⚙ on the game card.</span>';else showClip(blob,g)}
+ const blob=await Promise.race([vp,new Promise(r=>setTimeout(()=>r(null),15000))]);stopAll();if(noVid)$('vbtn').innerHTML='<span class="note">Game video is off'+(LITE||g.hand?' so the game stays fast':'')+'. Turn it on with ⚙ on the game card.</span>';else showClip(blob,g)}
 $('stop').onclick=async()=>{G=null;stopAll();await Promise.race([recStop(),new Promise(r=>setTimeout(r,3000))]);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});$('stage').classList.remove('max');show('menu');drawMenu()};
 /* bigger screen: real full screen where the browser allows it, otherwise fill the window */
 function fsLabel(){$('full').textContent=(document.fullscreenElement||$('stage').classList.contains('max'))?'🗗 Smaller':'⛶ Full screen'}

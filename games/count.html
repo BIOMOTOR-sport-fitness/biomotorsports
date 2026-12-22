@@ -42,7 +42,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 <div class="grid" id="grid"></div></section></main>
 <style>
 .adult{background:#1f3347;color:#fff}.adult .w{padding-block:16px 20px}.adult h2{margin-bottom:8px}.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}.big button{min-height:62px;border:0;font-size:18px}
-#yes{background:#2c7d56;color:#fff}#skip{background:#f6c453}#help{background:#dbe9f6}#help.hint{outline:4px solid #f6c453}
+#yes{background:#2c7d56;color:#fff}#skip{background:#f6c453}#help{background:#dbe9f6}#help.hint,#yes.hint{outline:4px solid #f6c453}
 #go{background:#c4530f;border-color:#c4530f;color:#fff;font-size:19px;min-height:52px;padding-inline:26px}
 .set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px;margin-top:16px}.set input,.set select{font:700 18px "Baloo 2",system-ui,sans-serif;width:6.2em;min-height:46px;border-radius:12px;border:2px solid #5d7690;padding:4px 10px;background:#fff;color:var(--ink)}.set label{display:grid;gap:2px}#heard{min-height:1.5em;color:#cfe4f7}.live{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff6b57;margin-right:6px}.sml{font-size:15px;opacity:.92;margin-top:6px}.set button{min-height:44px;padding:6px 12px;background:transparent;color:#fff;border-color:#5d7690}.set button.on{background:#fff;color:var(--ink);border-color:#fff}
 @media(max-width:640px){.set{grid-template-columns:minmax(0,1fr)}}#note{color:#ffe0a0;margin-top:10px}
@@ -56,6 +56,8 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 <div id="numBox"><p>Which numbers</p><div class="row"><label>From<input id="nF" type="number" inputmode="numeric" min="0" max="99999"></label><label>To<input id="nT" type="number" inputmode="numeric" min="0" max="99999"></label><button id="nI" aria-pressed="false" style="align-self:end">∞ No end</button></div><div class="row" id="sP" style="margin-top:8px"></div></div>
 <div id="abcBox"><p>Which letters</p><div class="row" id="sS"></div><div class="row" style="margin-top:8px"><label>From<select id="aF"></select></label><label>To<select id="aT"></select></label></div></div>
 <div><p>If the child is silent, Bio says it again after</p><div class="row" id="sW"></div><p class="sml">Bio does not go on to the next one until the child has said this one.</p></div>
+<div><p>Speed of Bio’s voice</p><div class="row" id="sR"></div></div>
+<div style="grid-column:1/-1" id="mine"><p>Use your own voice</p><p class="sml">Record each one once. Bio then speaks with your voice, which is the clearest for Marathi. Recordings stay on this device.</p><div class="row" style="margin-top:8px"><button id="recAll">● Record all</button><button id="recDel" hidden>Delete recordings</button></div><p id="recSay" class="sml" aria-live="polite"></p><div style="height:8px;border-radius:9px;background:#33495f;overflow:hidden;max-width:320px" id="recBar" hidden><i style="display:block;height:100%;width:0;background:#f6c453"></i></div><div class="row" id="recs" style="margin-top:8px"></div></div>
 <div><p>Listen to the child</p><div class="row" id="sM"></div><p class="sml" id="micNote"></p></div>
 </div></div></section>
 <style>
@@ -66,6 +68,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 <section class="prog"><div class="w" style="padding-block:20px"><h2>What needs practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
 <section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio says each one first, then Bio and the child say it at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> The numbers are hidden and the child starts. Bio speaks only when the child is silent.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Listening can mishear a child, above all with single letters. The adult’s tap always decides. Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
 <script src="voice.js"></script>
+<script src="myvoice.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),STEP=['Together','Repeat','Whole row','On my own','Take turns'],LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
@@ -91,18 +94,21 @@ const spoken=k=>demo?numW(k+1):C.k==='n'?numW(C.f+k):lab(k);
 const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0),pgEnd=()=>Math.min(total(),(pg+1)*10);
 /* ---- voice ---- */
 let VO=[];const S=window.speechSynthesis,lv=()=>{try{VO=S?S.getVoices():[]}catch(e){}};lv();if(S)S.onvoiceschanged=lv;
-const voice=()=>{const f=l=>VO.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));return C.l==='mr'?f('mr')||f('hi'):C.l==='hi'?f('hi'):f('en-in')||f('en')};
+/* the clearest voice for a language: better recordings first, no joke voices */
+const JOKE=/albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|fred|good news|jester|organ|superstar|trinoids|whisper|zarvox|ralph|junior|kathy|eddy|flo\b|reed|rocko|sandy|shelley|grandma|grandpa/i;
+const best=l=>VO.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(l)&&!JOKE.test(v.name)).sort((a,b)=>vq(b)-vq(a))[0],vq=v=>(/premium|enhanced|natural|neural|siri/i.test(v.name+v.voiceURI)?4:0)+(/google/i.test(v.name)?3:0)+(v.default?1:0);
+const voice=()=>C.l==='mr'?best('mr')||best('hi'):C.l==='hi'?best('hi'):best('en-in')||best('en-gb')||best('en');
 function note(bad){const v=voice(),n=$('note'),none=!!VO.length&&!v;n.hidden=!bad&&!none&&BMVoice.ok&&(!v||!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));
  n.textContent=!BMVoice.ok?'This app cannot speak. Open app.biomotorsports.com in Chrome or Safari, or say Bio’s part yourself.':none?`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`:bad?'Bio could not speak on this device. Turn the volume up, switch silent mode off, then tap “Test Bio’s voice”.':'No Marathi voice on this device, so a Hindi voice reads the Marathi words.'}
-const vopt=()=>({lang:C.l+'-IN',voice:voice(),rate:.8,mic:C.mic});
+const vopt=()=>({lang:C.l+'-IN',voice:voice(),rate:C.r||.8});
 /* ends when the word has really been said; the child's turn opens only after that */
-async function speak(k){mouth('o');const r=run,t0=spoken(k),v=voice(),x=(!v&&VO.length)?'fail':await BMVoice.say(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0,vopt());if(r!==run)return;mouth('');if(x==='fail'){note(1);say(`Adult: say ${lab(k)}`);await wait(1600)}else if(x==='ok')note()}
+async function speak(k){mouth('o');const r=run,t0=spoken(k),v=voice(),own=BMMine.has(C.l+':'+t0)&&await BMMine.play(C.l+':'+t0)==='ok',x=r!==run?'':own?'ok':(!v&&VO.length)?'fail':await BMVoice.say(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0,vopt());if(r!==run)return;mouth('');if(own)return;if(x==='fail'){note(1);say(`Adult: say ${lab(k)}`);await wait(1600)}else if(x==='ok')note()}
 const mouth=m=>{$('mouth').setAttribute('d',m==='o'?'M43 64a7 8 0 1 0 14 0a7 8 0 1 0-14 0':m==='h'?'M33 60h34q-4 19-17 19t-17-19z':'M38 62q12 10 24 0');$('mouth').setAttribute('fill',m?'#7a1f0a':'none')};
 const say=t=>{$('say').textContent=t};
 /* ---- listening: the browser's own speech recognition (Safari, Chrome). It is only on during the child's turn ---- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let REC=null,micBad='';
 const LEX={};function lex(){const L=C.l;if(LEX[L])return LEX[L];const M=LEX[L]={};for(let n=1;n<=100;n++){M[enW(n)]=n;if(L!=='en')M[(L==='hi'?HI:MR)[n-1]]=n}
- Object.assign(M,{zero:0,won:1,to:2,too:2,tree:3,free:3,for:4,fore:4,ate:8,hundred:100});if(L==='hi')Object.assign(M,{'पांच':5,'छः':6,'छे':6,'छै':6,'नो':9,'शून्य':0});if(L==='mr')Object.assign(M,{'दो':2,'पाचं':5,'नउ':9,'नौ':9,'शून्य':0});return M}
+ Object.assign(M,{zero:0,won:1,to:2,too:2,tree:3,free:3,for:4,fore:4,ate:8,hundred:100});if(L==='hi')Object.assign(M,{'पांच':5,'छः':6,'छे':6,'छै':6,'नो':9,'शून्य':0});if(L==='mr'){HI.forEach((w,n)=>{if(!(w in M))M[w]=n+1});Object.assign(M,{'दो':2,'डोन':2,'दोण':2,'सहां':6,'साहा':6,'नौउ':9,'पाचं':5,'नउ':9,'नौ':9,'शून्य':0})}return M}
 /* what was said → list of numbers, or list of letters */
 function parse(t){t=String(t).toLowerCase().replace(/[०-९]/g,d=>'०१२३४५६७८९'.indexOf(d)).replace(/[.,!?।]/g,' ').trim();if(!t)return[];
  const w=t.split(/[\s-]+/);if(C.k==='n'||demo){const M=lex(),o=[];for(let a=0;a<w.length;a++){if(/^\d+$/.test(w[a])){o.push(w[a]);continue}const two=w[a]+' '+(w[a+1]||'');if(two in M){o.push(String(M[two]));a++;continue}if(w[a] in M)o.push(String(M[w[a]]))}return o}
@@ -111,24 +117,45 @@ function parse(t){t=String(t).toLowerCase().replace(/[०-९]/g,d=>'०१२�
 /* how many of the next expected ones are at the start of what was heard ("1 2 3" may arrive as 123) */
 function follow(seq,max){let m=0;for(const q of seq){if(m>=max)break;if(q===lab(i+m)){m++;continue}if(m===0&&/^\d+$/.test(q)&&max>1){let a='',c=0;while(c<max&&(a+lab(i+c)).length<=q.length&&q.startsWith(a+lab(i+c))){a+=lab(i+c);c++}if(a===q&&c>1){m=c;continue}}if(m)break}return m}
 function hush(){const x=REC;REC=null;if(x)try{x.abort()}catch(e){}$('heard').innerHTML=''}
-function listen(){if(!C.mic||!SR||!turn||demo||REC||micBad)return;const r=run,x=new SR();REC=x;x.lang=C.l+'-IN';x.interimResults=true;x.maxAlternatives=5;x.continuous=false;
- x.onstart=()=>{if(REC===x)$('heard').innerHTML='<span class="live"></span>Listening…'};
- x.onspeechstart=()=>{if(REC===x)t0=Date.now()};
- x.onresult=e=>{if(REC!==x||!turn||r!==run)return;t0=Date.now();const q=e.results[e.results.length-1],A=[...q].map(a=>a.transcript);$('heard').innerHTML='<span class="live"></span>Heard: '+esc(A[0]);hear(A,q.isFinal)};
- x.onerror=e=>{if(/not-allowed|service-not-allowed/.test(e.error))micBad='The microphone or speech recognition is not allowed here. Allow it in the browser settings. On iPad and iPhone, Dictation must be on (Settings › General › Keyboard).';else if(e.error==='language-not-supported')micBad=`This device cannot listen in ${LN[C.l]}.`;else if(e.error==='network')micBad='Listening needs the internet.';if(micBad){micNote();$('heard').textContent='Not listening. Please tap what the child said.'}};
- x.onend=()=>{if(REC===x){REC=null;if(turn&&r===run)setTimeout(()=>{if(turn&&r===run)listen()},250)}};
- try{x.start()}catch(e){REC=null}}
+/* some devices cannot listen in Marathi: the Hindi listener hears the same sounds, and the words are compared by sound below */
+let SRL={},HOLD=0;const srl=()=>SRL[C.l]||C.l+'-IN';
+function listen(){if(!C.mic||!SR||!turn||demo||REC||micBad)return;const r=run,x=new SR(),lang=srl();REC=x;x.lang=lang;x.interimResults=true;x.maxAlternatives=10;x.continuous=false;let q0=0,got=false;
+ try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+ const flush=ms=>{clearTimeout(q0);q0=setTimeout(()=>{if(REC===x)try{x.stop()}catch(e){}},ms)};   // one short word: ask for the answer at once, do not wait for the long silence
+ const on=()=>{if(REC!==x)return;if(Date.now()>HOLD)$('heard').innerHTML='<span class="live"></span>Listening…';ready()};x.onstart=on;x.onaudiostart=on;
+ x.onspeechstart=()=>{if(REC===x)t0=Date.now()};x.onspeechend=()=>flush(200);
+ x.onresult=e=>{if(REC!==x||!turn||r!==run)return;got=true;t0=Date.now();const q=e.results[e.results.length-1],A=[...q].map(a=>a.transcript);if(!A.some(a=>a.trim()))return;$('heard').innerHTML='<span class="live"></span>Heard: '+esc(A[0]);if(!q.isFinal)flush(C.s===2||C.s===3?1800:700);hear(A,q.isFinal)};
+ x.onerror=e=>{const no=/not-allowed|service-not-allowed/.test(e.error);if((no||e.error==='language-not-supported')&&C.l==='mr'&&lang!=='hi-IN'){SRL.mr='hi-IN';micNote();return}
+  if(no)micBad='The microphone or speech recognition is not allowed here. Allow it in the browser settings. On iPad and iPhone, Dictation must be on (Settings › General › Keyboard).';else if(e.error==='language-not-supported')micBad=`This device cannot listen in ${LN[C.l]}.`;else if(e.error==='network')micBad='Listening needs the internet.';if(micBad){micNote();$('heard').textContent='Not listening. Please tap what the child said.';ready()}};
+ x.onend=()=>{clearTimeout(q0);if(REC===x){REC=null;if(turn&&r===run)setTimeout(()=>{if(turn&&r===run)listen()},got?60:200)}};
+ try{x.start()}catch(e){REC=null;ready()}}
+/* ---- compare by sound: small children say "tree" for three, and the listener writes "दोन" as "दोन", "don" or "दो" ---- */
+const DV={'क':'k','ख':'k','ग':'g','घ':'g','ङ':'n','च':'c','छ':'c','ज':'j','झ':'j','ञ':'n','ट':'t','ठ':'t','ड':'d','ढ':'d','ण':'n','त':'t','थ':'t','द':'d','ध':'d','न':'n','प':'p','फ':'p','ब':'b','भ':'b','म':'m','य':'y','र':'r','ल':'l','ळ':'l','व':'v','श':'s','ष':'s','स':'s','ह':'h','अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'e','ओ':'o','औ':'o','ऑ':'o','ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'e','ो':'o','ौ':'o','ॉ':'o','ं':'n','ँ':'n','ः':'h'};
+const snd=w=>/[ऀ-ॿ]/.test(w)?[...w.normalize('NFC').replace(/ड़|ढ़|ड़|ढ़/g,'र')].map(c=>DV[c]||'').join('').replace(/(.)\1+/g,'$1'):w.toLowerCase().replace(/[^a-z]/g,'').replace(/ght/g,'t').replace(/th/g,'t').replace(/ph/g,'p').replace(/f/g,'p').replace(/sh/g,'s').replace(/ch/g,'c').replace(/ck|q/g,'k').replace(/w/g,'v').replace(/z/g,'j').replace(/x/g,'ks').replace(/ee|ea/g,'i').replace(/oo/g,'u').replace(/(.)\1+/g,'$1');
+function near(a,b){if(!a||!b)return 0;const m=a.length,n=b.length,vow=/[aeiou]/;let p=[...Array(n+1)].map((_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++){const s=a[i-1]===b[j-1]?0:vow.test(a[i-1])&&vow.test(b[j-1])?.5:1;c[j]=Math.min(p[j]+(vow.test(a[i-1])?.6:1),c[j-1]+(vow.test(b[j-1])?.6:1),p[j-1]+s)}p=c}return 1-p[n]/Math.max(m,n)}
+/* all the ways one item may be written by the listener */
+function forms(k){const t=lab(k);if(C.k==='n'||demo){const n=+t;return[enW(n),...(C.l==='en'||n<1||n>100?[]:[HI[n-1],MR[n-1]]),...({1:['won','van','वन'],2:['to','too','टू'],3:['tree','free','थ्री'],4:['for','फोर'],5:['fife','फाइव'],6:['sick','sit','सिक्स'],8:['ate','एट'],9:['nain','नाइन'],10:['tan','टेन']}[n]||[])]}
+ return C.l==='en'?ENL[t].split(' '):[t]}
+function bySound(A){const t=forms(i).map(snd);let top=0;const words=[...new Set(A.flatMap(a=>{const w=a.toLowerCase().trim().split(/[\s.,!?।-]+/).filter(Boolean);return w.concat(w.length>1?[w.join('')]:[])}))].slice(0,30);
+ if(C.k==='a'&&C.l!=='en'&&!demo){const g=t[0];return words.some(w=>{const s=snd(w),v=/^[aeiou]/.test(g);return v?s.replace(/h/g,'')[0]===g[0]&&s.length<=4:s.startsWith(g)&&s.length<=g.length+3||lab(i)==='क्ष'&&/^(s|c|k)/.test(s)||lab(i)==='ज्ञ'&&/^(gy|gn|dn|jn)/.test(s)})}
+ let other=0;for(const w of words){const s=snd(w);if(!s)continue;top=Math.max(top,...t.map(q=>q[0]===s[0]?near(s,q):0));for(let d=-3;d<=3;d++)if(d&&i+d>=0&&i+d<total())other=Math.max(other,...forms(i+d).map(q=>near(s,snd(q))))}
+ return top>=.65&&top>=other}
 function hear(A,fin){const row=C.s===2||C.s===3,max=row?pgEnd()-i:1;if(row&&!fin)return;const P=A.map(parse),m=Math.max(0,...P.map(q=>follow(q,max)||(!row&&q.includes(lab(i))?1:0)));
- if(m){yes(m);return}if(!fin)return;const first=P.find(q=>q.length);if(!first)return;const g=first[0],ahead=[1,2,3].some(d=>i+d<total()&&lab(i+d)===g);
- if(ahead)skip();else again(`I heard ${g}. Let’s say ${lab(i)}`)}
+ if(m){yes(m);return}if(!fin)return;const first=P.find(q=>q.length),ahead=first&&[1,2,3].some(d=>i+d<total()&&lab(i+d)===first[0]);
+ /* a listener cannot tell short and long vowels or क and ख apart when they are said alone: same sound = said it */
+ if(C.k==='a'&&C.l!=='en'&&!row&&bySound(A)){yes(1);return}
+ if(first&&ahead){skip();return}if(!first&&bySound(A)){yes(1);return}
+ if(first){again(`I heard ${first[0]}. Let’s say ${lab(i)}`);return}
+ /* a voice was heard but the word is not clear: never called wrong, the adult decides */
+ $('heard').innerHTML=`I heard a voice (“${esc(A[0].slice(0,40))}”) but not clearly. If it was ${esc(lab(i))}, tap ✓ Said it.`;HOLD=Date.now()+4000;$('yes').classList.add('hint')}
 /* ---- picture: ten at a time ---- */
 function grid(){const a=Math.max(0,pg)*10,n=Math.min(total(),a+10)-a;$('grid').style.gridTemplateColumns=`repeat(${Math.min(5,Math.max(1,n))},minmax(0,1fr))`;
  $('grid').innerHTML=[...Array(n)].map((_,x)=>{const k=a+x,t=lab(k),w=(C.k==='n'||demo)&&C.l!=='en'&&+t<=100?`<small>${numW(+t)}</small>`:'',z=t.length>3?' style="font-size:clamp(15px,3.6vw,24px)"':'';return `<div class="col"><div class="dot b ${bios(k)?'':'none'}" id="b${k}"${z}><span>${t}${w}</span></div><div class="dot y ${mine(k)?'':'none'} ${C.s===3?'hide':''}" id="y${k}"${z}><span>${t}${w}</span></div></div>`}).join('')}
-const btn=on=>{for(const b of['yes','skip','help'])$(b).disabled=!on;$('help').classList.remove('hint')};
+const btn=on=>{for(const b of['yes','skip','help'])$(b).disabled=!on;$('help').classList.remove('hint');$('yes').classList.remove('hint')};
 /* ---- the child's turn: the circle fills during the quiet wait; if the child stays silent Bio says it again, and never goes on ---- */
-let t0=0;
-function open(k,t){turn=true;btn(!demo);say(t);const e=$('y'+k);e.classList.add('now');clearInterval(tm);t0=Date.now();tm=setInterval(()=>{const p=Math.min(1,(Date.now()-t0)/(C.w*1000));e.style.setProperty('--p',p*100+'%');if(p>=1&&!demo){clearInterval(tm);if(++reps>=10)pause();else again()}},100);if(C.s!==0)listen()}
-function shut(){turn=false;btn(false);clearInterval(tm);hush()}
+let t0=0,TT='',RT=0;const ready=()=>{clearTimeout(RT);if(!turn||!TT)return;say(TT);TT='';t0=Date.now()};
+function open(k,t){turn=true;btn(!demo);TT=t;clearTimeout(RT);if(C.mic&&SR&&!micBad&&!demo&&C.s!==0){say('Get ready …');RT=setTimeout(ready,1200)}else ready();const e=$('y'+k);e.classList.add('now');clearInterval(tm);t0=Date.now();tm=setInterval(()=>{const p=Math.min(1,(Date.now()-t0)/(C.w*1000));e.style.setProperty('--p',p*100+'%');if(p>=1&&!demo){clearInterval(tm);if(++reps>=10)pause();else again()}},100);if(C.s!==0)listen()}
+function shut(){turn=false;HOLD=0;TT='';btn(false);clearInterval(tm);hush()}
 function pause(){shut();paused=true;$('go').textContent='Go on';say('A little break. Tap Go on when ready')}
 const ask=k=>C.s===2||C.s===3?'Your turn':`Your turn. Say ${lab(k)}`;
 async function next(r){while(i<total()&&r===run){
@@ -137,7 +164,7 @@ async function next(r){while(i<total()&&r===run){
   if(r!==run)return;if(mine(i)){reps=0;open(i,ask(i));return}i++;if(i>=pgEnd())await page(r)}
  if(r===run)done()}
 function start(d){stop();demo=d;if(d)C.s=1;draw();const r=run;i=0;pg=-1;st={};$('go').textContent='Stop';next(r)}
-function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();paused=false;BMVoice.stop();mouth('');$('go').textContent='Start'}
+function stop(){run++;timers.forEach(clearTimeout);timers=[];shut();paused=false;BMVoice.stop();BMMine.stop();recStop();mouth('');$('go').textContent='Start'}
 async function yes(m=1){if(!turn)return;const r=run;shut();for(let c=0;c<m;c++){const e=$('y'+i);e.classList.remove('now','hide');e.classList.add('done');st[i]=st[i]||'own';i++}
  beepOk();await wait(C.s===2||C.s===3?120:450);if(r!==run)return;if(i>=pgEnd())await page(r);if(r===run)next(r)}
 /* skipped: nothing is wrong or lost, the empty circle simply still waits */
@@ -154,12 +181,12 @@ function progress(){const T={},nm=q=>typeof q==='number'?String(q+1):q;LOG.forEa
  $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}, ${K.length} different. ${K.length-need.length} always said alone. ${kept}${need.length?' These need practice:':''}`:'No rounds yet. '+kept;
  $('bars').innerHTML=need.slice(0,12).map(k=>{const q=T[k],n=q.own+q.help+q.skip,p=v=>v/n*100;return `<div class="bar"><b>${esc(k)}</b><div class="tr"><i style="width:${p(q.own)}%;background:#2c7d56"></i><i style="width:${p(q.help)}%;background:#6fa3d2"></i><i style="width:${p(q.skip)}%;background:#e2a21f"></i></div><span style="font-size:15px">${[q.own&&`${q.own} alone`,q.help&&`${q.help} helped`,q.skip&&`${q.skip} skipped`].filter(Boolean).join(', ')}</span></div>`}).join('')}
 /* ---- controls ---- */
-const changed=()=>{stop();demo=false;put('bm_count_cfg2',C);draw();pg=0;grid();say('Press Start')};
+const changed=()=>{stop();demo=false;put('bm_count_cfg2',C);draw();pg=0;grid();recs();say('Press Start')};
 const chips=(id,L,on,f)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${on(v)?'on':''}" aria-pressed="${on(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach((b,x)=>b.onclick=()=>{f(L[x][0]);changed()})};
 const is=k=>v=>C[k]===v,to=k=>v=>{C[k]=v};
-function micNote(){$('micNote').textContent=!SR?'This device or app cannot listen. Safari on iPad and Chrome can. Until then, tap what the child said.':micBad||(C.mic?'On. The child’s voice goes to Apple or Google to be turned into text. BIOMOTOR does not record or keep it.':'Off. When it is on, Bio hears the answer and goes on by itself. The voice goes to Apple or Google for this, so ask the parent first.')}
+function micNote(){$('micNote').textContent=!SR?'This device or app cannot listen. Safari on iPad and Chrome can. Until then, tap what the child said.':micBad||(C.mic?(C.l==='mr'&&SRL.mr?'On. This device cannot listen in Marathi, so the Hindi listener is used and the sounds are compared. ':'On. ')+' The child’s voice goes to Apple or Google to be turned into text. BIOMOTOR does not record or keep it.':'Off. When it is on, Bio hears the answer and goes on by itself. The voice goes to Apple or Google for this, so ask the parent first.')}
 function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),is('s'),to('s'));$('stepNote').textContent=['Bio says it first, then you both say it together.','Bio says it first, then the child says it.','Bio says the whole row first, then the child says the whole row.','The child says it alone. Bio stays quiet and helps only after the wait.','Bio says one, the child says the next one.'][C.s];chips('sK',[['n','1 2 3 Numbers'],['a',{en:'A B C',hi:'अ आ इ',mr:'अ आ इ'}[C.l]+' Alphabet']],is('k'),to('k'));
- chips('sL',Object.entries(LN),is('l'),v=>{C.l=v;C.set='';C.af=0;C.at=4;micBad=''});chips('sW',[[5,'5 s'],[10,'10 s'],[15,'15 s']],is('w'),to('w'));
+ chips('sL',Object.entries(LN),is('l'),v=>{C.l=v;C.set='';C.af=0;C.at=4;micBad=''});chips('sW',[[5,'5 s'],[10,'10 s'],[15,'15 s']],is('w'),to('w'));chips('sR',[[.6,'Slow'],[.8,'Normal']],v=>(C.r||.8)===v,to('r'));
  chips('sM',[[1,'🎤 On'],[0,'Off']],v=>(SR?C.mic:0)===v,v=>{C.mic=SR?v:0;micBad=''});if(!SR)$('sM').querySelector('button').disabled=true;micNote();
  $('numBox').hidden=C.k!=='n';$('abcBox').hidden=C.k==='n';$('nF').value=C.f;$('nT').value=C.inf?'':C.t;$('nT').disabled=!!C.inf;$('nI').className=C.inf?'on':'';$('nI').setAttribute('aria-pressed',!!C.inf);
  chips('sP',[[1,3],[1,5],[1,10],[10,20],[1,50],[1,100]].map(q=>[q,q.join('–')]),q=>!C.inf&&C.f===q[0]&&C.t===q[1],q=>{C.f=q[0];C.t=q[1];C.inf=0});
@@ -167,17 +194,29 @@ function draw(){chips('steps',STEP.map((t,k)=>[k,`${k+1} ${t}`]),is('s'),to('s')
  const o=L.map((x,k)=>`<option value="${k}">${x}</option>`).join('');$('aF').innerHTML=$('aT').innerHTML=o;$('aF').value=C.af;$('aT').value=C.at}
 const num=(v,d)=>{v=parseInt(v,10);return isFinite(v)?Math.max(0,Math.min(99999,v)):d};
 /* typing a number must not redraw the buttons: a tap on a button right after typing would be lost */
-function nums(){C.f=num($('nF').value,1);if(!C.inf)C.t=num($('nT').value,C.f+9);if(C.t<C.f&&!C.inf)return;stop();demo=false;put('bm_count_cfg2',C);pg=0;grid();say('Press Start');$('sP').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!C.inf&&b.dataset.v===C.f+','+C.t))}
+function nums(){C.f=num($('nF').value,1);if(!C.inf)C.t=num($('nT').value,C.f+9);if(C.t<C.f&&!C.inf)return;stop();demo=false;put('bm_count_cfg2',C);pg=0;grid();recs();say('Press Start');$('sP').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!C.inf&&b.dataset.v===C.f+','+C.t))}
 $('nF').oninput=$('nT').oninput=nums;$('nF').onfocus=$('nT').onfocus=e=>e.target.select();$('nT').onchange=()=>{if(!C.inf&&C.t<C.f){[C.f,C.t]=[C.t,C.f];$('nF').value=C.f;$('nT').value=C.t}nums()};$('nI').onclick=()=>{C.inf=C.inf?0:1;changed()};
 $('aF').onchange=()=>{C.af=+$('aF').value;if(C.at<C.af)C.at=C.af;changed()};$('aT').onchange=()=>{C.at=+$('aT').value;if(C.at<C.af)C.af=C.at;changed()};
 $('yes').onclick=()=>yes();$('skip').onclick=()=>{reps=0;skip()};$('help').onclick=()=>{reps=0;again()};
-$('go').onclick=()=>{if(!C.inf&&C.t<C.f){C.t=C.f+9;$('nT').value=C.t;nums()}if(paused){paused=false;reps=0;$('go').textContent='Stop';open(i,ask(i))}else if($('go').textContent==='Stop'){stop();demo=false;say('Press Start')}else{note();start(false)}};
+$('go').onclick=()=>{BMMine.wake();if(!C.inf&&C.t<C.f){C.t=C.f+9;$('nT').value=C.t;nums()}if(paused){paused=false;reps=0;$('go').textContent='Stop';open(i,ask(i))}else if($('go').textContent==='Stop'){stop();demo=false;say('Press Start')}else{note();start(false)}};
 /* demo: the child says 1, skips 2, then says 2 and 3 */
 $('demo').onclick=async()=>{note();start(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,()=>yes());await my(1,skip,'The child skips 2 …');await my(1,()=>yes());await my(2,()=>yes())};
+/* ---- own voice: tap one to record it, or record all of them one after the other ---- */
+let RB=0;const nmOf=k=>C.l+':'+spoken(k),recN=()=>Math.min(100,total());
+function recs(){const n=recN();$('mine').hidden=!BMMine.ok;$('recs').innerHTML=[...Array(n)].map((_,k)=>`<button data-k="${k}" class="${BMMine.has(nmOf(k))?'on':''}" aria-label="Record ${esc(lab(k))}">${BMMine.has(nmOf(k))?'✓ ':''}${esc(lab(k))}</button>`).join('');$('recs').querySelectorAll('button').forEach(b=>b.onclick=()=>recGo([+b.dataset.k]));$('recDel').hidden=![...Array(n)].some((_,k)=>BMMine.has(nmOf(k)))}
+function recStop(){if(!RB)return;RB=0;BMMine.off();$('recAll').textContent='● Record all';$('recBar').hidden=true}
+async function recGo(L){stop();demo=false;say('Press Start');const id=RB=Date.now(),T=t=>{$('recSay').textContent=t};BMMine.wake();$('recAll').textContent='Stop recording';$('recBar').hidden=false;const bar=$('recBar').firstElementChild;let q=0;
+ for(let a=0;a<L.length;a++){const k=L[a],w=spoken(k);T(`Say: ${w}`);const x=await BMMine.record(nmOf(k),v=>{bar.style.width=v*100+'%'});if(RB!==id)return;
+  if(x==='denied'){T('The microphone is not allowed. Allow it in the browser settings.');break}if(x==='quiet'){if(++q>2){T('No voice heard. Come closer to the microphone and try again.');break}T(`I did not hear it. Say: ${w}`);a--;await wait(900);if(RB!==id)return;continue}if(x!=='ok'){T('This device could not save the recording.');break}
+  q=0;recs();if(L.length===1){BMMine.off();T(`Saved: ${w}`);await BMMine.play(nmOf(k));if(RB!==id)return}else{if(a===L.length-1)T('All saved. Bio now speaks with your voice.');await wait(350);if(RB!==id)return}}
+ RB=0;BMMine.off();$('recAll').textContent='● Record all';$('recBar').hidden=true}
+$('recAll').onclick=()=>{if(RB){recStop();$('recSay').textContent=''}else recGo([...Array(recN()).keys()])};
+$('recDel').onclick=async()=>{stop();for(let k=0;k<recN();k++)await BMMine.clear(nmOf(k));$('recSay').textContent='Recordings deleted. Bio uses the device voice again.';recs()};
+BMMine.load().then(recs);
 $('vtest').onclick=async()=>{stop();demo=false;const r=run,b=$('vtest');b.disabled=true;say('Bio is speaking');mouth('o');const v=voice(),x=!v&&VO.length?'fail':await BMVoice.say([1,2,3].map(numW).join(', '),vopt());b.disabled=false;if(r!==run)return;mouth('');say(x==='fail'?'Bio could not speak':'Did you hear 1, 2, 3?');note(x==='fail');if(x!=='fail'&&$('note').hidden){$('note').hidden=false;$('note').textContent='If you did not hear it: turn the volume up and switch silent mode off.'}};
 $('wipe').onclick=()=>{LOG=[];put('bm_count_log',LOG);progress()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&turn&&!demo)pause()});
-draw();pg=0;grid();progress();
+draw();pg=0;grid();progress();recs();
 if(location.hash==='#menu')$('menu').hidden=false;
 addEventListener('message',e=>{const m=e.data;if(!PA||e.source!==PA||e.origin!==location.origin||!m||m.type!=='bm-count-who')return;stop();demo=false;WHO=m.id?{id:String(m.id),name:String(m.name)}:null;LOG=WHO?(Array.isArray(m.log)?m.log:[]):get('bm_count_log',[]);pg=0;draw();grid();say('Press Start');progress()});
 tell({type:'bm-count-ready'});
