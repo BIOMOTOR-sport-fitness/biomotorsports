@@ -23,7 +23,7 @@
   const LADDER = [[3840, 2160], [2560, 1440], [1920, 1080], [1280, 720], [960, 540], [640, 480]];
   // the biggest long side each kind of screen uses, by device strength (bigger frames cost time on every frame)
   const CAP = { track: { high: 3840, mid: 1920, low: 1920 }, record: { high: 3840, mid: 1920, low: 1920 },
-    pose: { high: 1920, mid: 1280, low: 1280 }, game: { high: 1920, mid: 1280, low: 1280 } };
+    pose: { high: 1920, mid: 1280, low: 1280 }, game: { high: 1920, mid: 1920, low: 1280 } };
   const ua = navigator.userAgent || '';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const L = s => Math.max(s.width || 0, s.height || 0), S = s => Math.min(s.width || 0, s.height || 0);

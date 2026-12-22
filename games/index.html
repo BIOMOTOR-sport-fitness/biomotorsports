@@ -73,8 +73,8 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
   <div class="card" style="margin-top:14px">
    <h2>Before you play</h2>
    <ul class="sm" style="margin:0;padding-left:18px">
-    <li>Put the phone, tablet or laptop at about waist height and step back 2–3 m so your <b>whole body</b> is in view. <b>Wide space</b> games need about 2 m of free floor to each side.</li>
-    <li><b>Autism hand games</b> need only your hands: sit or stand 0.5–3 m from the camera with the hand in view. 1 m is best. Keep the light in front of the player, not behind. One hand plays at a time; a helper may guide the arm at the wrist or elbow.</li>
+    <li>Put the phone, tablet or laptop at about waist height and stand 2 to 10 m away with your <b>whole body</b> in view. The camera zooms in on you. Far away, a TV or big screen is easier to see. <b>Wide space</b> games need about 2 m of free floor to each side.</li>
+    <li><b>Autism hand games</b> need only your hands: sit or stand 0.5 to 10 m from the camera. Up to about 4 m the fingers play (1 m is best). Farther away the whole arm plays: hold the hand still on a thing to pick it up, hold still again to let it go. Keep the light in front of the player, not behind. One hand plays at a time; a helper may guide the arm at the wrist or elbow.</li>
     <li>Autism games are calm on purpose: soft colours, quiet sounds, steady speed and no lost lives. Sound can be switched off with ⚙. Show the child the game first, keep it short, and stop if the child is upset. They are for practice and play, not a treatment or a test.</li>
     <li>Use good light, clear the space around you and wear shoes with grip. Jumping games: land softly on a non-slip floor.</li>
     <li>Warm up first. Stop if you feel pain or dizziness. Children play with an adult watching.</li>
@@ -194,45 +194,108 @@ async function handLoad(){
 /* a device that turned out to be slow while playing is treated as slow for the next 14 days */
 let LITE=(()=>{try{if(Date.now()-(+localStorage.getItem('bm_games_slow2')||0)<12096e5)return true;const t=window.BMCam&&BMCam.device?BMCam.device().tier:'';return t?t==='low':(navigator.hardwareConcurrency||4)<6}catch(e){return false}})();
 let TW=null;   // {w, kind, ok, busy, at, ms, gap, sent}
+const triesOf=(f,k)=>{const cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href,model=`https://storage.googleapis.com/mediapipe-models/${k}_landmarker/${f}/float16/1/${f}.task`;return[[loc('vision_bundle.mjs'),loc('wasm'),loc(f+'.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]]};
 function trackStart(kind,n){if(TW&&TW.kind===kind&&TW.ok){TW.busy=false;if(kind==='pose')TW.w.postMessage({n});return Promise.resolve(true)}trackStop();
  return new Promise(done=>{let w;try{if(!window.Worker||!window.createImageBitmap||!window.OffscreenCanvas)return done(false);w=new Worker('track-worker.js')}catch(e){return done(false)}
-  const T=TW={w,kind,ok:false,busy:false,at:0,ms:0,gap:80,sent:0,back:60,next:false,vf:false,cost:0},cdn=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,loc=u=>new URL('../assets/mediapipe/'+u,location.href).href,f=kind==='hand'?'hand_landmarker':'pose_landmarker_lite',model=`https://storage.googleapis.com/mediapipe-models/${kind==='hand'?'hand':'pose'}_landmarker/${f}/float16/1/${f}.task`;
+  const T=TW={w,kind,ok:false,busy:false,at:0,ms:0,gap:80,sent:0,back:60,next:false,vf:false,cost:0},f=kind==='hand'?'hand_landmarker':'pose_landmarker_lite';
   let del='';try{del=localStorage.getItem('bm_trk_'+kind)||''}catch(e){}
   const no=()=>{clearTimeout(tm);try{w.terminate()}catch(e){}if(TW===T)TW=null;done(false)},tm=setTimeout(no,45000);w.onerror=no;
   w.onmessage=e=>{const m=e.data;if(m.ready){clearTimeout(tm);T.ok=true;T.ms=m.ms;try{localStorage.setItem('bm_trk_'+kind,m.delegate)}catch(x){}done(true);return}
    if(m.fail){if(!T.ok)return no();try{localStorage.removeItem('bm_trk_'+kind)}catch(x){}trackStop();(kind==='hand'?handEngine():engine()).then(()=>kind==='pose'&&G&&poses(G.n)).catch(()=>{});return}
-   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;T.back+=(Math.min(300,now-m.at)-T.back)*.2;if(kind==='hand')readHands(now,unzoom(m.res,m.box,m.at),m.at);else readBody(m.res.landmarks,m.at);if(T.next)trackSend(performance.now())};
-  w.postMessage({init:{kind,n,delegate:del,tries:[[loc('vision_bundle.mjs'),loc('wasm'),loc(f+'.task')],[loc('vision_bundle.mjs'),loc('wasm'),model],[cdn+'/vision_bundle.mjs',cdn+'/wasm',model]]}})})}
+   T.busy=false;const now=performance.now();if(!m.res||!G||TW!==T)return;T.ms=m.ms;if(T.at)T.gap+=(Math.min(500,now-T.at)-T.gap)*.2;T.at=now;T.back+=(Math.min(300,now-m.at)-T.back)*.2;if(kind==='hand')readHands(now,unzoom(m.res,m.box,m.at),m.at);else{const L=unzoomPose(m.res,m.box);PM=L.length?0:PM+1;if(L.length||PM>3)readBody(L,m.at);if(L.length)frameBody(now)}if(T.next)trackSend(performance.now())};
+  w.postMessage({init:{kind,n,delegate:del,tries:triesOf(f,kind)}})})}
 function trackStop(){if(TW){try{TW.w.terminate()}catch(e){}TW=null}}
 /* send the newest camera picture, one at a time: never a queue of old ones */
 function trackSend(now){const T=TW;if(!T||!T.ok)return;if(T.busy&&now-T.sent<4000){T.next=true;return}T.busy=true;T.next=false;T.sent=now;const at=Math.min(now,Math.max(VFT||now,now-120));   // at: when this picture came from the camera
- if(T.kind==='hand'){const z=zoomNext(now),c=zoomPic(z),out=b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at,box:z,cut:z.cut},[b]);else b.close()};if(!ZOFF)try{out(c.transferToImageBitmap());return}catch(e){ZOFF=true;ZC=null;T.busy=false;return}
-  createImageBitmap(c).then(out,()=>{T.busy=false});return}
- createImageBitmap(vid,{resizeWidth:DC.width,resizeHeight:DC.height,resizeQuality:'low'}).then(b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at},[b]);else b.close()},()=>{T.busy=false})}
+ {const z=T.kind==='hand'?zoomNext(now):poseNext(),c=zoomPic(z,T.kind==='pose'),out=b=>{if(TW===T)T.w.postMessage({frame:b,ts:now,at,box:z,cut:z.cut},[b]);else b.close()};if(!ZOFF)try{out(c.transferToImageBitmap());return}catch(e){ZOFF=true;ZCS[0]=ZCS[1]=null;T.busy=false;return}
+  createImageBitmap(c).then(out,()=>{T.busy=false})}}
 
 /* ---------- zoom on the hand ----------
    A player who stands 2–3 m away has a hand of only 30–40 pixels, far too few for the hand model when it gets the whole picture made small.
    So the model gets a square cut out of the full camera picture, always centred on the hand (moved on by its speed). While no hand is known,
    the whole picture and overlapping tiles of it are searched in turn. Everything here is in camera pixels, not mirrored. */
-let ZL=null,ZI=0,ZW='',ZOFF=false,ZC=null;
+let ZL=null,ZI=0,ZW='',ZOFF=false;const ZCS=[null,null];
 const zfull=()=>({x:0,y:0,w:vid.videoWidth,h:vid.videoHeight,m:'full'});
 function zoomNext(now){const vw=vid.videoWidth,vh=vid.videoHeight,m=Math.min(vw,vh),clampBox=(cx,cy,s,k)=>({x:Math.max(0,Math.min(vw-s,cx-s/2)),y:Math.max(0,Math.min(vh-s,cy-s/2)),w:s,h:s,m:k});let z=null;
  if(ZL&&ZL.miss<6){const s=Math.max(m*.14,ZL.z*(ZL.miss>1?1.7:1));if(s>m*(ZW==='full'?.72:.95))z=zfull();else{const t=ZL.miss?0:Math.min(120,Math.max(0,now-ZL.at));z=clampBox(ZL.x+ZL.vx*t,ZL.y+ZL.vy*t,s,'zoom')}}
  else{ZL=null;const T=[],s=Math.round(m*.62),nx=Math.max(1,Math.ceil((vw-s)/(s*.62))+1),ny=Math.max(1,Math.ceil((vh-s)/(s*.62))+1);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)T.push([nx>1?i/(nx-1):.5,ny>1?j/(ny-1):.5]);
   T.sort((a,b)=>Math.hypot(a[0]-.5,a[1]-.45)-Math.hypot(b[0]-.5,b[1]-.45));const n=T.length+Math.ceil(T.length/3),k=ZI++%n;if(k%4===0)z=zfull();else{const q=T[(k-1-Math.floor(k/4))%T.length];z={x:q[0]*(vw-s),y:q[1]*(vh-s),w:s,h:s,m:'scan'+k}}}
  z.cut=z.m!==ZW;ZW=z.m;return z}
-function zoomPic(z){const w=z.m==='full'?DC.width:320,h=z.m==='full'?DC.height:320;if(!ZC||ZC.width!==w||ZC.height!==h){ZC=window.OffscreenCanvas&&!ZOFF?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h})}
+function zoomPic(z,body){const sq=Math.abs(z.w-z.h)<2,w=sq?320:DC.width,h=sq?320:DC.height;let ZC=ZCS[body?1:0];if(!ZC||ZC.width!==w||ZC.height!==h){ZC=ZCS[body?1:0]=window.OffscreenCanvas&&!ZOFF?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h})}
  const q=ZC.getContext('2d');q.drawImage(vid,z.x,z.y,z.w,z.h,0,0,w,h);return ZC}
 /* the answer in the cut-out → the whole picture, and where to look next */
 function unzoom(R,z,at){if(!z||!R)return R;const L=R.landmarks&&R.landmarks[0],vw=vid.videoWidth||1,vh=vid.videoHeight||1;
  if(!L){if(ZL)ZL.miss++;return R}
  const P=L.map(p=>({x:(z.x+p.x*z.w)/vw,y:(z.y+p.y*z.h)/vh,z:(p.z||0)*z.w/vw})),X=P.map(p=>p.x*vw),Y=P.map(p=>p.y*vh),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),x=(x0+x1)/2,y=(y0+y1)/2,
   len=Math.max(Math.hypot(X[0]-X[9],Y[0]-Y[9]),1.2*Math.hypot(X[5]-X[17],Y[5]-Y[17])),want=Math.max(x1-x0,y1-y0,len*1.7)*2.1;
+ /* the body is known: a small 'hand' that is nowhere near a wrist is something else in the room */
+ if(FAR.L&&at-FAR.Lat<1500&&len<Math.min(vw,vh)*.1){const p=person(FAR.L);if(p&&(p.T*.17<HMIN*.95||![15,16].some(i=>{const w=inCam(FAR.L,i,.2);return w&&Math.hypot(w.x-x,w.y-y)<p.T*.75}))){ZL=null;return{landmarks:[],handednesses:[]}}}
  if(!ZL)ZL={x,y,vx:0,vy:0,z:want,at,miss:0,n:1};
  else{const g=Math.max(8,at-ZL.at),k=ZL.miss?0:.6;ZL.vx+=((x-ZL.x)/g-ZL.vx)*k;ZL.vy+=((y-ZL.y)/g-ZL.vy)*k;if(ZL.miss)ZL.vx=ZL.vy=0;ZL.x=x;ZL.y=y;ZL.z+=(want-ZL.z)*(want>ZL.z?.5:.2);ZL.at=at;ZL.miss=0;ZL.n++}
  /* a small shape seen once may be anything: it counts as a hand when the zoomed picture shows it again */
- if(len<Math.min(vw,vh)*.1&&ZL.n<3)return{landmarks:[],handednesses:[]};
+ if(len<Math.min(vw,vh)*.1&&ZL.n<(FAR.on?5:3))return{landmarks:[],handednesses:[]};
  return{landmarks:[P],handednesses:R.handednesses||R.handedness}}
+
+/* ---------- zoom on the body (1 to 10 m) ----------
+   The body model also finds a small person only in a cut-out. LAST holds the people in the whole camera picture (0…1). FR is the part of the
+   camera picture that is shown (null = all of it): it is set so that the player stands about 70% of the picture high, near or far, so every body game
+   works the same at every distance. PR is where FR is going; the model always looks at PR. */
+let FR=null,PR=null,PM=9,PI=0,PZW='',PBAD=0,PT=0,PCUT=0;
+const fr=()=>FR||zfull();
+const inCam=(L,i,v=.4)=>L&&L[i]&&(L[i].visibility??1)>v?{x:L[i].x*vid.videoWidth,y:L[i].y*vid.videoHeight}:null;
+const mid2=(a,b)=>a&&b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2}:a||b;
+function tiles(k){const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.round(Math.min(vw,vh)*k),nx=Math.max(1,Math.ceil((vw-s)/(s*.62))+1),ny=Math.max(1,Math.ceil((vh-s)/(s*.62))+1),T=[];for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)T.push([nx>1?i/(nx-1):.5,ny>1?j/(ny-1):.5]);
+ T.sort((a,b)=>Math.hypot(a[0]-.5,a[1]-.5)-Math.hypot(b[0]-.5,b[1]-.5));return T.map(q=>({x:q[0]*(vw-s),y:q[1]*(vh-s),w:s,h:s}))}
+function poseNext(){let z;const vw=vid.videoWidth,vh=vid.videoHeight;if(PM<5){const r=PR||zfull(),k=PR?.08:0,x=Math.max(0,r.x-r.w*k),y=Math.max(0,r.y-r.h*k);z={x,y,w:Math.min(vw,r.x+r.w*(1+k))-x,h:Math.min(vh,r.y+r.h*(1+k))-y,m:'fr'+Math.round(r.x)+'_'+Math.round(r.w)}}
+ else{const T=tiles(.62),i=PI++%(T.length+2);z=i===0||i===5?Object.assign(zfull(),{m:'full'}):Object.assign(T[(i>5?i-2:i-1)%T.length],{m:'t'+i})}
+ z.cut=z.m!==PZW;PZW=z.m;return z}
+function unzoomPose(R,z){const vw=vid.videoWidth||1,vh=vid.videoHeight||1;return((R&&R.landmarks)||[]).map(L=>L.map(p=>({x:(z.x+p.x*z.w)/vw,y:(z.y+p.y*z.h)/vh,z:p.z,visibility:p.visibility})))}
+/* height, middle and trunk length of one person, in camera pixels (null: feet or trunk not in view) */
+function person(L){const hd=inCam(L,0)||mid2(inCam(L,7),inCam(L,8)),sh=mid2(inCam(L,11),inCam(L,12)),hp=mid2(inCam(L,23),inCam(L,24)),a=inCam(L,27),b=inCam(L,28),an=a&&b?(a.y>b.y?a:b):a||b;if(!hd||!sh||!hp)return null;const T=Math.hypot(sh.x-hp.x,sh.y-hp.y),h=an?an.y-hd.y:0;return{hd,sh,hp,T,foot:an?an.y:0,h:h>T*1.6&&h<T*5?h:0}}
+function frameWant(Ps){const vw=vid.videoWidth,vh=vid.videoHeight,ar=vw/vh;if(!Ps.length)return null;/* hand games: the trunk is enough, a table may hide the legs. Body games: the same guess, but only to zoom out */const est=!!(G&&G.g.hand)||Ps.some(p=>!p.h),H1=p=>est?p.T*3.1:p.h,h=Math.max(...Ps.map(H1)),foot=Math.max(...Ps.map(p=>est?p.hd.y+H1(p):p.foot)),xs=Ps.map(p=>p.hp.x),x0=Math.min(...xs),x1=Math.max(...xs);
+ let fh=Math.max(vh*.13,h/.7,h*.9/ar);/* upright screens: room for the arms at both sides */if(Ps.length>1)fh=Math.max(fh,(x1-x0)*2/ar);else if(G&&G.n>1)fh=Math.max(fh,h*3.4/ar);/* the second player is still to be found: leave room for one at each side */if(fh>vh*.86)return zfull();const fw=fh*ar;return{x:Math.max(0,Math.min(vw-fw,(x0+x1)/2-fw/2)),y:Math.max(0,Math.min(vh-fh,foot-fh*.9)),w:fw,h:fh,T:Ps[0].T,out:est&&!(G&&G.g.hand)}}
+/* new reading: is the player well framed? Before the game at once; during the game only after a good second, so jumps and squats never move the picture */
+function frameBody(now){const n=G?G.n:1,cx0=(PR||zfull()).x+(PR||zfull()).w/2;let P=LAST.map(person).filter(Boolean);if(!P.length){/* someone is there, but head or hips are cut off: the picture is zoomed in too far */if(PR&&LAST.length){if(!PCUT)PCUT=now;if(now-PCUT>600){PCUT=0;const h=PR.h*1.7,w=PR.w*1.7,vw=vid.videoWidth,vh=vid.videoHeight;PR=h>vh*.86?null:{x:Math.max(0,Math.min(vw-w,PR.x-PR.w*.35)),y:Math.max(0,Math.min(vh-h,PR.y-PR.h*.35)),w,h};PT=0}}return}PCUT=0;P.sort((a,b)=>Math.abs(a.hp.x-cx0)-Math.abs(b.hp.x-cx0));P=P.slice(0,n);const w=frameWant(P);if(!w)return;
+ const c=PR||zfull();if(w.out&&w.h<c.h*1.12){PBAD=0;return}const live=G&&(G.phase==='count'||G.phase==='play');let bad;
+ if(live){const k=P[0].T/(PT||P[0].T);bad=k<.62||k>1.6||P.some(p=>p.hp.x<c.x+c.w*.01||p.hp.x>c.x+c.w*.99)}else bad=Math.abs(w.h/c.h-1)>.18||Math.abs(w.x+w.w/2-c.x-c.w/2)>c.w*.12||Math.abs(w.y+w.h-c.y-c.h)>c.h*.12;
+ if(!bad){PBAD=0;if(!PT)PT=P[0].T;return}if(!PBAD)PBAD=now;if(now-PBAD<(live?1200:250))return;PBAD=0;PT=P[0].T;PR=w.m==='full'?null:w;
+ if(live&&G.base){const y=v=>(v-w.y)/w.h*H();G.base={hip:y(P[0].hp.y),head:y(P[0].hd.y),span:P[0].h/w.h*H()}}}
+function frameGlide(dt){const t=PR||zfull();if(!FR&&!PR)return;const f=FR||zfull(),a=1-Math.exp(-dt/140),n={x:f.x+(t.x-f.x)*a,y:f.y+(t.y-f.y)*a,w:f.w+(t.w-f.w)*a,h:f.h+(t.h-f.h)*a};FR=!PR&&Math.abs(n.w-t.w)<2?null:n}
+const toWin=Ls=>{if(!FR)return Ls;const vw=vid.videoWidth,vh=vid.videoHeight;return Ls.map(L=>L.map(p=>({x:(p.x*vw-FR.x)/FR.w,y:(p.y*vh-FR.y)/FR.h,z:p.z,visibility:p.visibility})))};
+
+/* ---------- hand games from far away ----------
+   Beyond about 4–5 m a hand has too few pixels for the fingers. Then a second worker follows the body and the arm moves the hand on the screen:
+   holding still on a thing picks it up, holding still over the goal lets it go. As soon as the fingers can be seen again, the fingers count again. */
+let FAR={on:false,w:null,ok:false,busy:false,sent:0,none:0,tries:0,seed:0,h:null,L:null,side:0,Lat:0,was:false,gone:[],force:0};
+function farHelper(){if(FAR.w||FAR.dead||!window.Worker||!window.OffscreenCanvas)return;try{const w=FAR.w=new Worker('track-worker.js'),dead=()=>{try{w.terminate()}catch(e){}if(FAR.w===w)Object.assign(FAR,{w:null,ok:false,dead:true,on:false})};let del='';try{del=localStorage.getItem('bm_trk_pose')||''}catch(e){}w.onerror=dead;
+ w.onmessage=e=>{const m=e.data;if(m.ready){FAR.ok=true;return}if(m.fail)return dead();FAR.busy=false;if(!m.res||!G||!G.g.hand)return;const L=unzoomPose(m.res,m.box);if(L.length){PM=0;LAST=L;frameBody(performance.now())}else{PM++;if(PM>4)LAST=[]}farRead(performance.now(),m.at)};
+ w.postMessage({init:{kind:'pose',n:1,delegate:del,tries:triesOf('pose_landmarker_lite','pose')}})}catch(e){FAR.dead=true}}
+function farSend(now){if(!FAR.ok||FAR.busy&&now-FAR.sent<4000)return;FAR.busy=true;FAR.sent=now;const z=poseNext(),c=zoomPic(z,1);createImageBitmap(c).then(b=>{if(FAR.w)FAR.w.postMessage({frame:b,ts:now,at:now,box:z,cut:z.cut},[b]);else b.close()},()=>{FAR.busy=false})}
+function farOff(){FAR.on=false;FAR.h=null;FAR.none=0;FAR.tries=0;HANDS=HANDS.filter(h=>!h.far);PR=FR=null;PT=0;PM=9;LAST=[]}
+/* called for every new camera picture of a hand game: who looks at it? */
+function farStep(now){const r=HANDS.find(h=>!h.far),small=r&&r.len<S()*.075;
+ /* a small hand that comes and goes: three times in 7 seconds is too unsteady to play with, the arm takes over for a while */
+ if(FAR.was&&!r){FAR.gone=FAR.gone.filter(t=>now-t<7000);FAR.gone.push(now);if(FAR.gone.length>=3){FAR.force=now+20000;FAR.gone=[]}}FAR.was=!!small;
+ if(now<FAR.force){farHelper();if(FAR.ok){farSend(now);if(FAR.L){ZL=null;return false}}return !FAR.on}
+ if(r){FAR.none=0;if(FAR.on)farOff();/* the body is looked up only while getting ready or when the hand was lost lately: a steady hand gets the whole processor */const chk=small&&G.phase!=='play';if(chk||FAR.gone.length&&now-FAR.gone[FAR.gone.length-1]<7000){farHelper();if(FAR.ok&&now-FAR.sent>(chk?700:1200))farSend(now)}return true}
+ if(!FAR.none)FAR.none=now;const wait=G.phase==='play'?200:900;if(now-FAR.none>wait)farHelper();if(FAR.ok&&(FAR.on||now-FAR.none>wait))farSend(now);return !FAR.on||!!ZL}
+const holding=()=>{const h=FAR.h;return!!(h&&h.shut)};
+function farRead(now,at){let L=null,P=null;for(const l of LAST){const p=person(l);/* a clear, upright person, not a shape on the wall */if(p&&p.T>8&&[0,11,12,23,24].every(i=>(l[i].visibility??1)>.6)&&p.hd.y<p.sh.y&&p.sh.y<p.hp.y){L=l;P=p;break}}FAR.L=L;if(!L)return;FAR.Lat=now;const forced=now<FAR.force;if(forced&&HANDS.some(h=>!h.far))HANDS=[];const vw=vid.videoWidth,vh=vid.videoHeight,C=[0,1].map(s=>{const w=inCam(L,15+s,.35),e=inCam(L,13+s,.3),sh=inCam(L,11+s,.3);if(!w||!sh)return null;const f=e?Math.hypot(w.x-e.x,w.y-e.y):P.T*.5;return{s,w,e,sh,x:e?w.x+(w.x-e.x)*.35:w.x,y:e?w.y+(w.y-e.y)*.35:w.y,pl:Math.max(P.T*.17,f*.33),up:(P.hp.y-w.y)/P.T}});
+ let c=null;for(const q of C)if(q&&(!c||q.up+(q.s===FAR.side?.25:0)>c.up+(c.s===FAR.side?.25:0)))c=q;if(holding()&&C[FAR.side])c=C[FAR.side];if(!c)return;
+ /* first choice is always the real hand: show the hand model the place where the body model sees it */
+ if(!forced&&!holding()&&c.pl>=HMIN*(FAR.on?1.25:1)&&now-FAR.seed>(FAR.on?1500:300)&&!ZL&&c.up>.05){FAR.seed=now;FAR.tries++;ZL={x:c.x,y:c.y,vx:0,vy:0,z:c.pl*3.6,at:now,miss:2,n:0}}
+ if(!FAR.on){if((forced||FAR.none&&now-FAR.none>(G.phase==='play'?450:900)&&(c.pl<HMIN||FAR.tries>0))&&c.up>.05){FAR.on=true}else return}
+ FAR.side=c.s;const T=P.T,out=c.sh.x-P.sh.x>=0?1:-1,rx=(c.x-c.sh.x-out*.2*T)/T,ry=(c.y-(P.sh.y-.15*T))/(1.05*T),q={x:W()/2+(MIR()?-rx:rx)*W()/2,y:H()*.5+ry*H()*.42},m={x:Math.max(W()*.04,Math.min(W()*.96,q.x)),y:Math.max(H()*.12,Math.min(H()*.93,q.y))};
+ let h=FAR.h;if(!h||h.s!==c.s||now-h.at>1500){h=FAR.h={id:9000+c.s,far:true,s:c.s,side:c.s?'R':'L',len:S()*.15,m,q:m,vx:0,vy:0,ts:at,at:now,pinch:1,shut:false,open:0,dw:0,act:'',ax:m.x,ay:m.y,v:0};h.p=h.raw=signHand([1,1,1,1],m.x,m.y,h.len)}
+ else{const g=Math.max(8,at-h.ts);const vx=(m.x-h.q.x)/g,vy=(m.y-h.q.y)/g,go=Math.min(1,Math.max(0,Math.hypot(vx,vy)*1000/S()-.25)/.4);h.vx+=(vx*go-h.vx)*.6;h.vy+=(vy*go-h.vy)*.6;h.q=m;h.ts=at;h.at=now}
+ h.open=Math.max(0,Math.min(1,(P.hp.y-c.w.y)/Math.max(1,P.hp.y-P.hd.y)));h.rel={x:(MIR()?-1:1)*(c.w.x-c.sh.x)/T,y:(c.w.y-c.sh.y)/T,out:(MIR()?-1:1)*out};
+ const dx=Math.abs(c.w.x-c.sh.x)/T;h.arm=c.w.y<P.hd.y-.4*T&&dx<.75?0:dx>.62&&Math.abs(c.w.y-c.sh.y)<.38*T?1:Math.hypot(c.w.x-P.hd.x,c.w.y-(P.hd.y-.15*T))<.45*T?2:Math.abs(c.w.x-P.hp.x)<.45*T&&c.w.y>c.sh.y+.35*T&&c.w.y<P.hp.y+.2*T?3:-1;h.up=c.up;HANDS=[h]}
+const HMIN=18;   // palm in camera pixels: below this the fingers cannot be told apart
+const PINCHED=()=>{const P=signHand([1,1,1,1],0,0,1);P[4]={x:P[5].x-.22,y:P[5].y-.42,z:-.3};P[3]={x:P[5].x-.36,y:P[5].y-.12,z:-.2};P[2]={x:P[5].x-.3,y:P[5].y+.2,z:0};P[6]={x:P[5].x-.1,y:P[5].y-.36,z:-.2};P[7]={x:P[5].x-.18,y:P[5].y-.52,z:-.3};P[8]={x:P[5].x-.22,y:P[5].y-.46,z:-.35};return P};let GLOVES=null;
+function farGlide(now,dt){const h=FAR.h;if(!h||!HANDS.includes(h))return;if(now-h.at>900){HANDS=[];return}const t=Math.min(130,now-h.ts),a=1-Math.exp(-dt/45);h.m={x:h.m.x+(h.q.x+h.vx*t-h.m.x)*a,y:h.m.y+(h.q.y+h.vy*t-h.m.y)*a};
+ GLOVES=GLOVES||[signHand([1,1,1,1],0,0,1),PINCHED()];const fl=(h.side==='R')===MIR()?1:-1;h.len=S()*.15;h.p=h.raw=GLOVES[h.shut?1:0].map(q=>({x:h.m.x+q.x*h.len*fl,y:h.m.y+q.y*h.len,z:q.z*h.len}));
+ const act=G&&G.phase==='play'&&G.game&&G.game.far?G.game.far(h):'';if(act!==h.act||Math.hypot(h.m.x-h.ax,h.m.y-h.ay)>S()*.055){h.act=act;h.ax=h.m.x;h.ay=h.m.y;h.dw=0}
+ if(act==='grab'&&!h.shut||act==='drop'){h.dw+=dt;if(h.dw>650){h.shut=act==='grab';h.dw=0}}else if(h.shut&&act!=='held'){h.dw+=dt;if(h.dw>250){h.shut=false;h.dw=0}}else h.dw=0}
 
 /* ---------- camera + drawing helpers ---------- */
 const cv=$('cv'),cx=cv.getContext('2d'),vid=$('vid');
@@ -242,9 +305,9 @@ const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navi
 const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
 async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
- if(G&&G.g.hand){/* the hand model works on a small picture: that small picture is cut out of an HD one (see zoom), so a hand 3 m away is still sharp */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:LITE?30:60}},audio:false})}
+ if(G&&G.g.hand){/* the hand model works on a small picture: that small picture is cut out of an HD one (see zoom), so a hand 3 m away is still sharp */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:LITE?1280:1920},height:{ideal:LITE?720:1080},frameRate:{ideal:LITE?30:60}},audio:false})}
  else if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
- {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?(G.vid?1280:sharp()):L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
+ {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?(G.vid?1280:sharp()):MOBILE?Math.min(L,1280):L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 /* hand games are drawn, not filmed: on a sharp screen the picture is made as fine as the screen shows it */
 const sharp=()=>Math.round(Math.min(1600,Math.max(1280,Math.max(innerWidth,innerHeight)*(window.devicePixelRatio||1)*.9)));
 function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -271,7 +334,7 @@ function glow(x,y,r,c){let g=GLOW[c];if(!g){g=document.createElement('canvas');g
 const LOGO=new Image();LOGO.src='logo.png';let VIG=null,LOGOS=null;
 function logoSprite(){if(LOGOS)return LOGOS;if(!LOGO.complete||!LOGO.naturalWidth)return null;const w=720,h=Math.round(w*LOGO.naturalHeight/LOGO.naturalWidth),pd=28,c=document.createElement('canvas');c.width=w+pd*2;c.height=h+pd*2;
  const q=c.getContext('2d');q.shadowColor='rgba(0,0,0,.85)';q.shadowBlur=18;q.drawImage(LOGO,pd,pd,w,h);q.shadowBlur=5;q.shadowColor='rgba(0,0,0,.7)';q.drawImage(LOGO,pd,pd,w,h);q.shadowBlur=0;q.drawImage(LOGO,pd,pd,w,h);return LOGOS=c}
-function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();if(MIR()){cx.translate(W(),0);cx.scale(-1,1)}cx.drawImage(vid,0,0,W(),H());cx.restore();
+function drawFrame(Ls){cx.imageSmoothingQuality='high';cx.save();if(MIR()){cx.translate(W(),0);cx.scale(-1,1)}{const f=fr();cx.drawImage(vid,f.x,f.y,f.w,f.h,0,0,W(),H())}cx.restore();
  if(!VIG){VIG=cx.createRadialGradient(W()/2,H()/2,S()*.5,W()/2,H()/2,Math.max(W(),H())*.75);VIG.addColorStop(0,'rgba(0,0,0,0)');VIG.addColorStop(1,'rgba(8,12,40,.45)')}cx.fillStyle=VIG;cx.fillRect(0,0,W(),H());
  if(Ls.length>1){const g=cx.createLinearGradient(W()/2-3,0,W()/2+3,0);cx.fillStyle='rgba(255,255,255,.7)';for(let y=0;y<H();y+=26)cx.fillRect(W()/2-2,y,4,14)}
  const ft=G&&G.g&&G.g.feet;
@@ -494,12 +557,13 @@ function drawPoseIcon(P,x,y,s){const [,,A,Lg,dn]=P,q=([a,b])=>[x+a*s,y+(b+dn)*s]
  cx.beginPath();cx.arc(...q([0,-.78]),s*.14,0,7);cx.stroke()}
 /* ---------- hand games: tracked hands, a hand drawn in code, and the "show your hand" check ----------
    HANDS = [{id, side 'L'/'R', p: 21 points in canvas pixels (mirrored like the picture), len: palm length, pinch, shut, at}] */
-let HANDS=[],HID=0;
+let HANDS=[],HID=0,TICK=0;const tick=()=>TICK=Math.max(TICK+1,Math.round(performance.now()));   // time for the library: whole milliseconds, always rising
 const d3=(a,b,k=1)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*k);
 function readHands(now,R,at=now){
- if(R===undefined){R=null;try{const z=zoomNext(now),c=zoomPic(z);R=handmarker.detectForVideo(c,now);if(z.cut&&!(R.landmarks||[]).length)R=handmarker.detectForVideo(c,now+.4);R=unzoom(R,z,at);BAD=0}
+ if(R===undefined){R=null;try{const z=zoomNext(now),c=zoomPic(z);R=handmarker.detectForVideo(c,tick());if(z.cut&&!(R.landmarks||[]).length)R=handmarker.detectForVideo(c,tick());R=unzoom(R,z,at);BAD=0}
  catch(e){if(++BAD===15&&VIS&&FS){const old=handmarker;VIS.HandLandmarker.createFromOptions(FS,handOpt('CPU')).then(l=>{handmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
  const used=new Set(),sd=(R&&(R.handednesses||R.handedness))||[];
+ if(now<FAR.force&&FAR.L)return;if(R&&R.landmarks&&R.landmarks.length&&FAR.on)farOff();
  ((R&&R.landmarks)||[]).forEach((L,i)=>{const p=L.map(q=>({x:(MIR()?1-q.x:q.x)*W(),y:q.y*H(),z:(q.z||0)*W()}));
   const len=Math.max(d3(p[0],p[9]),1.2*d3(p[5],p[17]),1);
   /* the model expects a mirrored picture; ours is not mirrored, so its left / right labels are swapped */
@@ -516,9 +580,9 @@ function readHands(now,R,at=now){
   /* pinch: gap from the thumb tip to the index or middle finger tip, in palm lengths (so distance to the camera does not matter) */
   h.pinch=Math.min(d3(h.raw[4],h.raw[8],.5),d3(h.raw[4],h.raw[12],.5))/h.len;h.shut=h.shut?h.pinch<.48:h.pinch<.32});
  dropHands(now)}
-const dropHands=now=>{const w=Math.max(280,TW?TW.gap*3.2:0);HANDS=HANDS.filter(h=>now-h.at<w)};
+const dropHands=now=>{const w=Math.max(280,TW?TW.gap*3.2:0);HANDS=HANDS.filter(h=>h.far||now-h.at<w)};
 /* every picture: move the hand on in its own direction since the last reading, and slide there without a jump */
-function glideHands(now,dt){dropHands(now);const e=1-Math.exp(-dt/14);for(const h of HANDS){const t=Math.min(130,now-h.ts),tx=h.vx*t,ty=h.vy*t;h.dx+=(tx-h.dx)*e;h.dy+=(ty-h.dy)*e;h.p=h.raw.map(q=>({x:q.x+h.dx,y:q.y+h.dy,z:q.z}))}}
+function glideHands(now,dt){dropHands(now);const e=1-Math.exp(-dt/14);for(const h of HANDS){if(h.far)continue;const t=Math.min(130,now-h.ts),tx=h.vx*t,ty=h.vy*t;h.dx+=(tx-h.dx)*e;h.dy+=(ty-h.dy)*e;h.p=h.raw.map(q=>({x:q.x+h.dx,y:q.y+h.dy,z:q.z}))}}
 /* a glowing glove from the 21 hand points */
 const FING=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
 const HL=document.createElement('canvas'),hlx=HL.getContext('2d');
@@ -534,8 +598,10 @@ function drawHand(p,len,o={}){const c=o.c||'#ff8a1f',al=o.al||1,main=cv.getConte
  F.forEach(f=>{finger(f,len*.035,'rgba(190,80,20,.4)');finger(f,0,'#fff6ec');for(const k of[1,2]){cx.fillStyle='rgba(242,106,27,.45)';cx.beginPath();cx.arc(f[k].x,f[k].y,w*.16,0,7);cx.fill()}});
  cx.restore();if(al<1){main.globalAlpha=al;main.drawImage(HL,0,0);main.globalAlpha=1}}
 function handGuide(now){let msg='Show one hand to the camera',col='#ff3b52';const h=HANDS[0];
- if(h){const k=h.len/S(),e=h.p.some(q=>q.x<0||q.y<0||q.x>W()||q.y>H());
+ if(h&&h.far){if(h.up>.05){msg='Perfect – hold still';col='#22c55e'}else{msg='Raise one hand';col='#f59e0b'}}
+ else if(h){const k=h.len/S(),e=h.p.some(q=>q.x<0||q.y<0||q.x>W()||q.y>H());
   if(k>.42){msg='Move your hand back a little';col='#f59e0b'}else if(k<.028){msg='Bring your hand closer';col='#f59e0b'}else if(e){msg='Keep the whole hand in view';col='#f59e0b'}else{msg='Perfect – hold still';col='#22c55e'}}
+ else if(FAR.L){msg='Raise one hand';col='#f59e0b'}
  note(msg,H()*.93,col);return col==='#22c55e'}
 function note(t,y,col='#fff'){let fs=Math.max(16,S()*.045);cx.font=`900 ${fs}px system-ui`;const mx=W()*.92-fs*1.6,m=cx.measureText(t).width;if(m>mx){fs*=mx/m;cx.font=`900 ${fs}px system-ui`}
  const tw=cx.measureText(t).width+fs*1.6;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='rgba(11,16,48,.82)';rr(W()/2-tw/2,y-fs*.85,tw,fs*1.7,fs*.85);cx.fill();cx.fillStyle=col;cx.fillText(t,W()/2,y)}
@@ -543,18 +609,18 @@ function note(t,y,col='#fff'){let fs=Math.max(16,S()*.045);cx.font=`900 ${fs}px 
 /* ---------- helpers for the calm (autism) games: soft colours, no penalties, quiet sounds, steady speed ---------- */
 /* how far the hand has to move: near the camera 1.3 times its own way. A player far away can only reach a small part of the picture,
    so there the way counts more (up to 2.3 times) and starts from where the hand is; at the edge of the screen the start moves along. */
-function reach(dt){const h=HANDS[0];if(!h||!G)return;const u=Math.min(2.3,Math.max(1.3,.2*S()/h.len));if(!G.mp){const t=(u-1.3);G.mp={g:u,ox:W()/2*(1-t)+h.p[9].x*t,oy:H()/2*(1-t)+h.p[9].y*t};return}
+function reach(dt){const h=HANDS[0];if(!h||!G||h.far)return;const u=Math.min(2.3,Math.max(1.3,.2*S()/h.len));if(!G.mp){const t=(u-1.3);G.mp={g:u,ox:W()/2*(1-t)+h.p[9].x*t,oy:H()/2*(1-t)+h.p[9].y*t};return}
  const M=G.mp,g=M.g+(u-M.g)*Math.min(1,dt/4000);if(g!==M.g){/* keep the hand where it is while the scale changes */const q=M.g/g;M.ox=h.p[9].x-(h.p[9].x-M.ox)*q;M.oy=h.p[9].y-(h.p[9].y-M.oy)*q;M.g=g}
  if(M.g>1.45){const x=W()/2+(h.p[9].x-M.ox)*M.g,y=H()/2+(h.p[9].y-M.oy)*M.g,a=Math.max(W()*.04,Math.min(W()*.96,x)),b=Math.max(H()*.12,Math.min(H()*.93,y));M.ox+=(x-a)/M.g;M.oy+=(y-b)/M.g}}
 /* tracked hand -> hand on the screen: always the same size, with a little extra reach. at: 'pinch' (between thumb and finger) or 'tip' (index finger tip) */
-function putHand(h,size,at='pinch'){const c=at==='tip'?h.p[8]:{x:(h.p[4].x+h.p[8].x)/2,y:(h.p[4].y+h.p[8].y)/2},f=size/h.len,M=G&&G.mp||{g:1.3,ox:W()/2,oy:H()/2},m={x:W()/2+(c.x-M.ox)*M.g,y:H()/2+(c.y-M.oy)*M.g};
+function putHand(h,size,at='pinch'){const c=at==='tip'?h.p[8]:{x:(h.p[4].x+h.p[8].x)/2,y:(h.p[4].y+h.p[8].y)/2},f=size/h.len,M=G&&G.mp||{g:1.3,ox:W()/2,oy:H()/2},m={x:W()/2+(c.x-M.ox)*M.g,y:H()/2+(c.y-M.oy)*M.g};if(h.far){m.x=h.m.x;m.y=h.m.y}
  m.x=Math.max(W()*.03,Math.min(W()*.97,m.x));m.y=Math.max(H()*.1,Math.min(H()*.95,m.y));
  return{m,p:h.p.map(q=>({x:m.x+(q.x-c.x)*f,y:m.y+(q.y-c.y)*f,z:q.z*f}))}}
 /* small camera picture, so the player can see that the hand is in view */
-function pip(){const r=S(),pw=W()*(H()>W()?.2:.12),ph=pw*H()/W(),px=r*.025,py=H()-ph-r*.025;cx.save();rr(px,py,pw,ph,r*.02);cx.clip();if(MIR()){cx.translate(px*2+pw,0);cx.scale(-1,1)}cx.drawImage(vid,px,py,pw,ph);cx.restore();cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=2;rr(px,py,pw,ph,r*.02);cx.stroke()}
+function pip(){const r=S(),pw=W()*(H()>W()?.2:.12),ph=pw*H()/W(),px=r*.025,py=H()-ph-r*.025;cx.save();rr(px,py,pw,ph,r*.02);cx.clip();if(MIR()){cx.translate(px*2+pw,0);cx.scale(-1,1)}{const f=fr();cx.drawImage(vid,f.x,f.y,f.w,f.h,px,py,pw,ph)}cx.restore();cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=2;rr(px,py,pw,ph,r*.02);cx.stroke()}
 /* which of the four fingers are straight (index … little), and how open the hand is (0 fist … 1 open) */
 const fingersUp=h=>[5,9,13,17].map(i=>d3(h.p[i+3],h.p[0],.6)>d3(h.p[i+1],h.p[0],.6)*1.12);
-const openness=h=>avg([5,9,13,17].map(i=>Math.max(0,Math.min(1,(d3(h.p[i+3],h.p[i],.6)/h.len-.4)/.38))));
+const openness=h=>h.far?h.open:avg([5,9,13,17].map(i=>Math.max(0,Math.min(1,(d3(h.p[i+3],h.p[i],.6)/h.len-.4)/.38))));
 let ROOM=null;
 function room(){if(ROOM&&ROOM.width===W()&&ROOM.height===H())return ROOM;const c=ROOM=document.createElement('canvas'),w=c.width=W(),h=c.height=H(),q=c.getContext('2d');
  let g=q.createLinearGradient(0,0,0,h);g.addColorStop(0,'#8fb9bd');g.addColorStop(.6,'#cfe0d6');g.addColorStop(1,'#efe5d2');q.fillStyle=g;q.fillRect(0,0,w,h);
@@ -583,6 +649,11 @@ function feelBio(x,y,r,e){cx.save();cx.translate(x,y);cx.lineCap=cx.lineJoin='ro
  cx.restore()}
 /* hand shapes for Copy My Hand: [name, straight fingers index…little] */
 const SIGNS=[['Open hand',[1,1,1,1]],['Fist',[0,0,0,0]],['One finger',[1,0,0,0]],['Two fingers',[1,1,0,0]],['Three fingers',[1,1,1,0]]];
+/* arm positions for Copy My Hand from far away: [name, wrist from the shoulder in trunk lengths (to the outside, down)] */
+const ARMS=[['Arm up',[.1,-1.05]],['Arm to the side',[1.05,0]],['Hand on your head',[-.2,-.55]],['Hand on your tummy',[-.25,.75]]];
+function armBio(x,y,r,[ax,ay],e,al=1,out=1){cx.save();cx.globalAlpha=al;cx.translate(x,y);cx.lineCap=cx.lineJoin='round';const T=r*1.15,sx=.32*T*out;cx.strokeStyle='#2f4b9b';cx.fillStyle='#4f8fd6';cx.lineWidth=r*.12;rr(-.36*T,-.08*T,.72*T,T,r*.22);cx.fill();
+ const w={x:sx+ax*T*out,y:ay*T+.05*T},s={x:sx,y:.05*T},d=Math.hypot(w.x-s.x,w.y-s.y),k=Math.sqrt(Math.max(0,.3-(d/T/2)**2))*T,m={x:(s.x+w.x)/2,y:(s.y+w.y)/2},el={x:m.x+out*Math.abs(w.y-s.y)/(d||1)*k,y:m.y+Math.abs(w.x-s.x)/(d||1)*k};
+ cx.strokeStyle='#ee7a2b';cx.lineWidth=r*.2;cx.beginPath();cx.moveTo(-sx,.05*T);cx.lineTo(-sx*1.35,.75*T);cx.stroke();feelBio(0,-.55*T,r*.46,e);cx.globalAlpha=al;cx.lineCap='round';cx.strokeStyle='#ee7a2b';cx.lineWidth=r*.2;cx.beginPath();cx.moveTo(s.x,s.y);cx.lineTo(el.x,el.y);cx.lineTo(w.x,w.y);cx.stroke();cx.fillStyle='#ffd9b3';cx.strokeStyle='#ee7a2b';cx.lineWidth=r*.05;cx.beginPath();cx.arc(w.x,w.y,r*.17,0,7);cx.fill();cx.stroke();cx.restore()}
 function signHand(up,x,y,len){const o=up.every(Boolean),A=[[-.3,-.98],[0,-1.03],[.25,-.96],[.47,-.82]],D=[[-.13,-.99],[0,-1],[.12,-.99],[.26,-.96]],L=[.92,1.05,.95,.74];
  const P=[[0,0,0]].concat(o?[[-.32,-.22,0],[-.6,-.5,0],[-.82,-.78,0],[-1,-1.02,0]]:[[-.32,-.22,-.5],[-.46,-.52,-1],[-.22,-.7,-1.4],[.06,-.7,-1.5]]);
  A.forEach(([a,b],i)=>{P.push([a,b,0]);const[u,v]=D[i];if(up[i])for(const t of[.45,.75,1])P.push([a+u*L[i]*t,b+v*L[i]*t,0]);else P.push([a+u*.2,b-.24,-.4],[a+u*.1,b-.02,-.8],[a*.9,b+.2,-.9])});
@@ -679,6 +750,7 @@ const MAKE={
       if(on){s.pad++;s.pts+=5;f.y=pd.y+rnd(-.12,.12)*pd.r;beep(1150,.07);fx(f.x,f.y-S()*.05,'+5','#7CFC9A')}}return true});
     if(s.fl.pt.every(p=>!p.on)&&!Object.values(s.hold).length&&!s.fall.some(f=>!f.land)){s.done++;s.pts+=10;beep(1320,.18);fx(hd.x,hd.y,'+10','#ffd400');bloom(now)}
     return s.pts+' pts'},
+   far(h){const o=s.hold[h.id],pd=padAt();if(o)return o.free&&Math.abs(h.m.x-pd.x)<pd.r&&Math.abs(h.m.y-pd.y)<S()*.17?'drop':'held';if(!s.fl)return'';const hd=head(gt);return hd.g>=1&&s.fl.pt.some(p=>p.on&&dist(h.m,rest(p.k,hd))<GRAB())?'grab':''},
    paint(Hs,now){cx.drawImage(pond(),0,0);const t=now/1000;
     cx.lineWidth=Math.max(1.5,S()*.003);for(let k=0;k<14;k++){const y=H()*(.45+.52*Math.pow(k/14,1.2)),x=((k*.377+t*.012*(k%2?1:-1))%1+1)%1*W(),w=S()*(.03+k*.008);cx.strokeStyle=`rgba(255,225,190,${.1+.1*Math.sin(t*1.4+k*2)})`;cx.beginPath();cx.moveTo(x-w,y);cx.quadraticCurveTo(x,y-S()*.008,x+w,y);cx.stroke()}
     for(let k=0;k<12;k++)glow(((k*.191+Math.sin(t*.13+k)*.05)%1)*W(),H()*(.3+.4*((k*.37)%1)+.02*Math.sin(t+k*2)),S()*(.009+.005*Math.sin(t*2+k)),'#ffcf6b');
@@ -701,7 +773,7 @@ const MAKE={
      if(!h.shut){cx.fillStyle='rgba(255,255,255,.9)';cx.beginPath();cx.arc(v.m.x,v.m.y,r*.008,0,7);cx.fill()}});
     pip();
     if(!(G&&G.phase==='play')||s.pad>=2)return;
-    note(carry?'Carry it over the lily pad and open your fingers':held.length?'Now pull the petal off':'Pinch a petal with thumb and finger',H()*.26)},
+    note(FAR.on?(carry?'Hold your hand still over the lily pad':held.length?'Now pull the petal off':'Hold your hand still on a petal'):carry?'Carry it over the lily pad and open your fingers':held.length?'Now pull the petal off':'Pinch a petal with thumb and finger',H()*.26)},
    result(){return{score:s.pts,stats:[['Petals plucked',s.got],['Dropped on the lily pad',s.got?`${s.pad} (${Math.round(s.pad/s.got*100)}%)`:'0'],['Left hand · right hand',s.L+' · '+s.R],['Average time per petal',s.times.length?(avg(s.times)/1000).toFixed(1)+' s':'—'],['Flowers finished',s.done]]}}}},
  /* Block Match: pinch a coloured shape, carry it to the outline that looks the same, open the fingers. A wrong place just sends it back. */
  blocks(){const s={ok:0,first:0,L:0,R:0,sets:0,t:[],last:0,b:[],holes:[],hold:{},was:{},msg:''};let gt=0;const R=()=>S()*.085,HD=()=>S()*.15,port=()=>H()>W();
@@ -719,10 +791,11 @@ const MAKE={
     s.b.forEach(b=>{if(!b.done&&!Object.values(s.hold).includes(b)){const a=Math.min(1,dt/160);b.x+=(b.hx-b.x)*a;b.y+=(b.hy-b.y)*a}});
     if(s.b.every(b=>b.done)){if(!s.doneAt)s.doneAt=now;if(now-s.doneAt>1300){s.doneAt=0;s.sets++;s.last=now;deal()}}
     return `Matched ${s.ok}`},
+   far(h){const b=s.hold[h.id];if(b)return s.holes.some(q=>!q.full&&dist(q,h.m)<R()*1.3)?'drop':'held';return s.b.some(b=>!b.done&&dist(b,h.m)<R()*1.3)?'grab':''},
    paint(Hs,now){cx.drawImage(room(),0,0);const r=R();s.holes.forEach(q=>{if(!q.full)block(q.k,q.x,q.y,r*1.08,{hole:true})});
     const V=Hs.map(h=>({h,v:putHand(h,HD())}));s.b.forEach(b=>{const held=Object.values(s.hold).includes(b);if(!held)block(b.k,b.x,b.y,r,{hot:!b.done&&V.some(({h,v})=>!s.hold[h.id]&&dist(v.m,b)<r*1.5)})});
     V.forEach(({h,v})=>{const b=s.hold[h.id];if(b)block(b.k,v.m.x,v.m.y,r,{hot:true})});V.forEach(({v})=>drawHand(v.p,HD(),{al:.85,flat:1}));
-    text(s.msg&&gt-s.msgAt<1600?s.msg:Object.keys(s.hold).length?'Put it on the same shape':'Pinch a shape',W()/2,H()*.27,S()*.055);pip()},
+    text(s.msg&&gt-s.msgAt<1600?s.msg:Object.keys(s.hold).length?(FAR.on?'Hold it still over the same shape':'Put it on the same shape'):FAR.on?'Hold your hand still on a shape':'Pinch a shape',W()/2,H()*.27,S()*.055);pip()},
    result(){return{score:s.ok,stats:[['Right on the first try',s.ok?`${s.first} (${Math.round(s.first/s.ok*100)}%)`:'0'],['Average time per shape',s.t.length?(avg(s.t)/1000).toFixed(1)+' s':'—'],sideTxt(s),['Boards finished',s.sets]]}}}},
  /* Feelings Match: look at Bio, then hold the hand on the card with the same feeling */
  feel(){const s={ok:0,first:0,tries:0,q:'',txt:'',cards:[],hold:0,on:-1,won:0,miss:{}};let gt=0;const K=Object.keys(FEEL),HD=()=>S()*.13,port=()=>H()>W();
@@ -743,19 +816,19 @@ const MAKE={
    result(){const w=Object.entries(s.miss).sort((a,b)=>b[1]-a[1])[0];return{score:s.ok,stats:[['Right on the first try',s.ok?`${s.first} (${Math.round(s.first/s.ok*100)}%)`:'0'],['Practise more',w?FEEL[w[0]][0]:'—']]}}}},
  /* Copy My Hand: Bio shows a hand shape (my turn), then the player copies it and holds (your turn) */
  copy(){const s={ok:0,i:-1,at:0,hold:0,won:0,t:[],L:0,R:0,by:{}};let gt=0;const port=()=>H()>W();
-  const next=now=>{const o=s.i;do{s.i=Math.floor(Math.random()*(s.ok<3?3:5))}while(s.i===o);s.at=now;s.hold=0;s.won=0};
+  const next=now=>{const o=s.i;s.far=FAR.on;const N=s.far?4:s.ok<3?3:5;do{s.i=Math.floor(Math.random()*N)}while(s.i===o);s.at=now;s.hold=0;s.won=0};
   const A=()=>port()?{x:W()*.5,y:H()*.415}:{x:W()*.27,y:H()*.57},B=()=>port()?{x:W()*.5,y:H()*.69}:{x:W()*.73,y:H()*.57};
-  return{tick(Hs,now,el,dt){gt=now;if(s.i<0)next(now);if(s.won){if(now-s.won>1300)next(now);return `Copied ${s.ok}`}
-    if(now-s.at<1600)return `Copied ${s.ok}`;const up=SIGNS[s.i][1],h=Hs.find(h=>fingersUp(h).every((u,k)=>u===!!up[k]));
+  return{tick(Hs,now,el,dt){gt=now;if(s.i<0||s.far!==FAR.on&&!s.won)next(now);if(s.won){if(now-s.won>1300)next(now);return `Copied ${s.ok}`}
+    if(now-s.at<1600)return `Copied ${s.ok}`;const up=s.far?0:SIGNS[s.i][1],h=s.far?Hs.find(h=>h.far&&h.arm===s.i):Hs.find(h=>!h.far&&fingersUp(h).every((u,k)=>u===!!up[k]));
     s.hold=h?s.hold+dt:Math.max(0,s.hold-dt*2);
     if(s.hold>900){s.ok++;s[h.side]++;s.t.push((now-s.at-1600-900)/G.k);s.won=now;beep(660,.18);const b=B();fx(b.x,b.y-S()*.25,'✓','#3f9a6b')}
     else if(now-s.at>14000)next(now);return `Copied ${s.ok}`},
    paint(Hs,now){cx.drawImage(room(),0,0);if(s.i<0)return;const a=A(),b=B(),sz=S()*(port()?.1:.15),mine=gt-s.at<1600&&!s.won,bw=S()*(port()?.52:.66),bh=S()*(port()?.33:.54);
     for(const[q,on,t]of[[a,mine,'My turn'],[b,!mine,'Your turn']]){cx.fillStyle=on?'rgba(255,253,247,.92)':'rgba(255,253,247,.45)';rr(q.x-bw/2,q.y-bh/2,bw,bh,S()*.04);cx.fill();cx.strokeStyle=on?'#f26a1b':'rgba(36,54,74,.2)';cx.lineWidth=S()*.008;cx.stroke();text(t,q.x,q.y-bh/2+S()*.045,S()*.04,on?'#a8430c':INK)}
-    drawHand(signHand(SIGNS[s.i][1],a.x,a.y+S()*.07,sz),sz,{flat:1});feelBio(a.x-bw*.37,a.y+bh*.32,S()*.045,s.won?'happy':'calm');
-    const h=Hs[0];if(h){const f=sz/h.len,c=h.p[9];drawHand(h.p.map(q=>({x:b.x+(q.x-c.x)*f,y:b.y+S()*.045+(q.y-c.y)*f,z:q.z*f})),sz,{al:mine?.4:.95,flat:1})}
+    const nm=(s.far?ARMS:SIGNS)[s.i][0];if(s.far)armBio(a.x,a.y+S()*.02,sz*.95,ARMS[s.i][1],s.won?'happy':'calm');else{drawHand(signHand(SIGNS[s.i][1],a.x,a.y+S()*.07,sz),sz,{flat:1});feelBio(a.x-bw*.37,a.y+bh*.32,S()*.045,s.won?'happy':'calm')}
+    const h=Hs[0];if(h&&h.far&&s.far)armBio(b.x,b.y+S()*.02,sz*.95,[h.rel.x*(h.rel.out||1),h.rel.y],'calm',mine?.4:1,h.rel.out);else if(h&&!s.far&&!h.far){const f=sz/h.len,c=h.p[9];drawHand(h.p.map(q=>({x:b.x+(q.x-c.x)*f,y:b.y+S()*.045+(q.y-c.y)*f,z:q.z*f})),sz,{al:mine?.4:.95,flat:1})}
     if(s.hold>0&&!s.won){cx.fillStyle='rgba(36,54,74,.15)';rr(b.x-bw*.4,b.y+bh*.43,bw*.8,S()*.018,4);cx.fill();cx.fillStyle='#3f9a6b';rr(b.x-bw*.4,b.y+bh*.43,bw*.8*Math.min(1,s.hold/900),S()*.018,4);cx.fill()}
-    text(s.won?'Well done!':mine?'Watch: '+SIGNS[s.i][0]:'Now you: '+SIGNS[s.i][0],W()/2,H()*(port()?.245:.26),S()*.055);pip()},
+    text(s.won?'Well done!':mine?'Watch: '+nm:'Now you: '+nm,W()/2,H()*(port()?.245:.26),S()*.055);pip()},
    result(){return{score:s.ok,stats:[['Average time to copy',s.t.length?(avg(s.t.map(x=>Math.max(0,x)))/1000).toFixed(1)+' s':'—'],sideTxt(s)]}}}},
  /* Breathe with Bio: open the hand slowly while breathing in, close it slowly while breathing out */
  breathe(){const IN=4000,OUT=5000,s={ok:0,all:0,t:0,mx:0,mn:1,o:0,er:[]};
@@ -765,7 +838,7 @@ const MAKE={
    paint(Hs,now){cx.drawImage(room(),0,0);const inn=s.t<IN,a=inn?s.t/IN:1-(s.t-IN)/OUT,e=.5-.5*Math.cos(Math.PI*a),x=W()/2,y=H()*.6,r=S()*(.09+.1*e);
     for(const k of[1.75,1.45,1.2]){cx.fillStyle=`rgba(255,255,255,${.13+(1.75-k)*.16})`;cx.beginPath();cx.arc(x,y,r*k,0,7);cx.fill()}
     feelBio(x,y,r,'calm');cx.strokeStyle='rgba(63,154,107,.8)';cx.lineWidth=S()*.012;cx.beginPath();cx.arc(x,y,S()*(.09+.1*s.o)*1.2,0,7);cx.stroke();
-    text(inn?'Breathe in …':'Breathe out …',x,H()*.255,S()*.06);text(inn?'Open your hand slowly':'Close your hand slowly',x,H()*.32,S()*.042);
+    text(inn?'Breathe in …':'Breathe out …',x,H()*.255,S()*.06);text(FAR.on?(inn?'Raise your arm slowly':'Lower your arm slowly'):inn?'Open your hand slowly':'Close your hand slowly',x,H()*.32,S()*.042);
     const h=Hs[0];if(h){const z=S()*.09,f=z/h.len,c=h.p[9],hx=W()*(H()>W()?.84:.8),hy=H()*(H()>W()?.78:.62);drawHand(h.p.map(q=>({x:hx+(q.x-c.x)*f,y:hy+(q.y-c.y)*f,z:q.z*f})),z,{flat:1})}pip()},
    result(){return{score:s.ok,stats:[['Breaths shown',s.all],['Hand followed Bio',s.er.length?Math.round(Math.max(0,1-avg(s.er))*100)+'%':'—'],['Pace','4 s in · 5 s out at 1× speed']]}}}},
  trail(){const s={n:0,sets:0,dots:[],i:0,times:[],at:0};
@@ -886,7 +959,7 @@ const MAKE={
 /* ---------- flow ---------- */
 /* camera opening: a branded card with live steps, camera and body tracking load at the same time, and the camera picture shows while tracking finishes */
 function loadCard(steps){$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
-async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];ZL=null;ZI=0;ZW='';show('stage');hud('','');$('ht').textContent='';
+async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];ZL=null;ZI=0;ZW='';FR=PR=null;PM=9;PI=0;PZW='';PT=0;PBAD=0;LAST=[];LV=null;Object.assign(FAR,{on:false,h:null,L:null,none:0,tries:0,seed:0,busy:false,was:false,gone:[],force:0});show('stage');hud('','');$('ht').textContent='';
  beep(10,.01,.001); /* unlock sound on the Play tap */
  const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
  const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=trackStart(g.hand?'hand':'pose',G.n).then(ok=>ok||(g.hand?handEngine():engine())).then(()=>{st.trk='done';draw()});
@@ -927,7 +1000,7 @@ function readBody(Ls,at){const old=LAST,g=Math.max(8,at-LAT),mx=L=>L[23]?(L[23].
  LV=Ls.map(L=>{let o=null,b=.25;old.forEach((q,i)=>{const d=Math.abs(mx(q)-mx(L));if(d<b){b=d;o={q,v:LV&&LV[i]}}});if(!o||g>250)return L.map(()=>[0,0]);
   return L.map((p,j)=>{const q=o.q[j],vx=(p.x-q.x)/g,vy=(p.y-q.y)/g,go=Math.min(1,Math.max(0,Math.hypot(vx,vy)*1000-.2)/.3),u=o.v?o.v[j]:[0,0];return[u[0]+(vx*go-u[0])*.7,u[1]+(vy*go-u[1])*.7]})});LAST=Ls;LAT=at}
 const glideBody=now=>{if(!TW||!LV||LV.length!==LAST.length)return LAST;const t=Math.min(100,now-LAT);return LAST.map((L,i)=>L.map((p,j)=>({x:p.x+LV[i][j][0]*t,y:p.y+LV[i][j][1]*t,z:p.z,visibility:p.visibility})))};
-function vfc(){if(!vid.requestVideoFrameCallback)return;vid.requestVideoFrameCallback(()=>{VF++;VFT=performance.now();if(TW&&G&&G.phase!=='load'){SEEN=VF;trackSend(VFT)}vfc()})}
+function vfc(){if(!vid.requestVideoFrameCallback)return;vid.requestVideoFrameCallback(()=>{VF++;VFT=performance.now();if(TW&&G&&G.phase!=='load'){SEEN=VF;if(!G.g.hand||farStep(VFT))trackSend(VFT)}vfc()})}
 async function poses(n){if(landmarker&&NP!==n){try{await landmarker.setOptions({numPoses:n});NP=n}catch(e){}}}
 /* every screen refresh: draw the game, then add the picture to the video while recording */
 let LOOPAT=0,PACE={t:0,n:0,bad:0};
@@ -938,9 +1011,9 @@ function loop(){raf=requestAnimationFrame(loop);const t=performance.now();if(t-L
 function frame(){if(!G||vid.readyState<2)return;
  const HG=!!G.g.hand;if(G.phase==='load'||!(TW&&TW.ok||(HG?handmarker:landmarker))){drawFrame([]);return}
  let now=performance.now();if(now<=lastTs)now=lastTs+1;const dt=lastTs?Math.min(100,now-lastTs):16;lastTs=now;
- let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;if(TW)trackSend(now);else if(HG)readHands(now);else try{dcx.drawImage(vid,0,0,DC.width,DC.height);LAST=all=landmarker.detectForVideo(DC,now).landmarks||[];BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
- if(HG){glideHands(now,dt);if(G.phase==='play'||G.phase==='count')reach(dt)}else if(TW)all=glideBody(now);const Ls=HG?[]:smooth(players(all)),L=HG?HANDS:Ls[0];
- if(HG&&G.game)G.game.paint(HANDS,now);else{drawFrame(Ls);if(HG)HANDS.forEach(h=>drawHand(h.p,h.len))}
+ let all=LAST;const fr=vid.requestVideoFrameCallback?VF:-1;if(fr!==SEEN||fr<0){SEEN=fr;if(TW){if(!HG||farStep(now))trackSend(now)}else if(HG)readHands(now);else try{const z=poseNext(),c=zoomPic(z,1);let r=landmarker.detectForVideo(c,tick());if(z.cut&&!(r.landmarks||[]).length)r=landmarker.detectForVideo(c,tick());const q=unzoomPose(r,z);PM=q.length?0:PM+1;if(q.length||PM>3)LAST=all=q;if(q.length)frameBody(now);BAD=0}catch(e){if(++BAD===15&&VIS&&FS){const old=landmarker;VIS.PoseLandmarker.createFromOptions(FS,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'VIDEO',numPoses:2}).then(l=>{landmarker=l;BAD=0;try{old.close()}catch(_){}}).catch(()=>{})}}}
+ frameGlide(dt);if(HG){glideHands(now,dt);farGlide(now,dt);if(G.phase==='play'||G.phase==='count')reach(dt)}else if(TW)all=glideBody(now);const Ls=HG?[]:smooth(players(toWin(all))),L=HG?HANDS:Ls[0];
+ if(HG&&G.game){G.game.paint(HANDS,now);const h=FAR.on&&HANDS[0];if(h&&h.far&&h.dw>60&&(h.act==='grab'||h.act==='drop'))ring(h.m.x,h.m.y,S()*.075,h.dw/650)}else{drawFrame(Ls);if(HG)HANDS.forEach(h=>drawHand(h.p,h.len))}
  if(G.phase==='intro'||G.phase==='check'||G.phase==='count')topBar('','','');
  if(G.phase==='intro'){const g=G.g;$('msg').innerHTML=`<div style="max-width:620px;background:rgba(0,0,0,.6);border-radius:18px;padding:22px"><div style="font-size:54px">${g.ico}</div><div style="font-size:30px">${esc(g.name)}${G.n>1?' · 2 players':''}</div><div style="font-size:18px;font-weight:600;margin-top:8px">${esc(g.what)}</div><div style="font-size:15px;font-weight:600;margin-top:10px;opacity:.85">${G.sec} seconds · ${esc(g.sp)} · speed ${G.g.calm&&G.k===.9?'Calm':G.auto?'Auto':G.k+'×'}</div></div>`;
   if(now-G.t0>3200){G.phase='check';G.okSince=0}return}
