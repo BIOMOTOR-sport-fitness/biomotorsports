@@ -19,6 +19,14 @@ const files = [
     fs.writeFileSync(path.join(out, name), buf);
     console.log('✓', name, (buf.length / 1048576).toFixed(1), 'MB');
   }
+  // hand model for the hand games (Lotus Pluck). If it cannot be downloaded the games load it from Google instead, so this never stops a release.
+  try {
+    const r = await fetch('https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    fs.writeFileSync(path.join(out, 'hand_landmarker.task'), buf);
+    console.log('✓ hand_landmarker.task', (buf.length / 1048576).toFixed(1), 'MB');
+  } catch (e) { console.warn('! hand_landmarker.task not bundled:', e.message); }
   fs.writeFileSync(path.join(out, 'VERSION.txt'), `@mediapipe/tasks-vision ${V}\nPose Landmarker lite / full / heavy (float16)\n`);
   console.log('MediaPipe ready in', out);
 })().catch(e => { console.error('MediaPipe download failed:', e.message); process.exit(1); });

@@ -5756,7 +5756,7 @@ P['motion-lab']=()=>{const t=location.hash==='#motion-results'?'res':'lab';MOTIO
    Scores are kept on this device only for now (personal best per game). */
 {const i=NAV.findIndex(g=>g[0]==='3D MOTION LAB');NAV.splice(i>=0?i+1:NAV.length-1,0,['GAMES',[['games','Games']]]);TITLES['games']='BIOMOTOR Games'}
 try{if(!ATH_NAV.some(g=>g[0]==='GAMES')){const i=ATH_NAV.findIndex(g=>g[0]==='ACCOUNT');ATH_NAV.splice(i>=0?i:ATH_NAV.length,0,['GAMES',[['games','Games']]])}if(!PORTAL_PAGES.includes('games'))PORTAL_PAGES.push('games')}catch(e){}
-P['games']=()=>head('Games','BIOMOTOR Games','Move your body to play: reaction, agility, squat and balance games tracked by the camera. Video stays on this device.')+
+P['games']=()=>head('Games','BIOMOTOR Games','Move your body to play: reaction, agility, squat and balance games, plus calm hand games for autism, tracked by the camera. Video stays on this device.')+
  `<iframe id="gamesFrame" src="games/" class="vbt-frame" allow="camera *; fullscreen *; screen-wake-lock *; autoplay *; web-share *" allowfullscreen title="BIOMOTOR Games"></iframe><p class="muted" style="font-size:12px">Games are for fun and fitness. Scores are kept on this device. Warm up first and play in a clear space; children play with an adult watching.</p>`;
 
 /* ---------- 3D Motion Lab athlete PDF (pdf-lib, same look as the other BIOMOTOR reports) ---------- */
@@ -9271,7 +9271,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v257-2026-12-22';
+const BM_APP_VER='biomotor-v258-2026-12-22';
 var UPD={shown:false,t:null};
 function updCheck(){if(UPD.shown||!/^https?:$/.test(location.protocol)||globalThis.BIOMOTOR_NATIVE)return;
  fetch('sw.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/VERSION\s*=\s*'([^']+)'/);if(!m||m[1]===BM_APP_VER)return;
