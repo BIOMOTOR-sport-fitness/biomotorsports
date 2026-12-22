@@ -30,7 +30,7 @@ try {
  const all = T.map(t => [t[0], t[1]]), g = NAVG.find(x => x.id === 'expx'); if (g) g.items.push(...all);
  NAVG.push({ id: 'autism', label: 'Autism', ico: (typeof SKMAP !== 'undefined' && SKMAP['expx-autism']) || 'clin', items: [['expx-autism', 'Autism guide'], ...all] },
   { id: SP, label: 'Speech & Communication (Autism)', ico: SP, items: inF(SP).map(t => [t[0], t[1]]) }, { id: GA, label: 'Autism Games', ico: GA, items: inF(GA).map(t => [t[0], t[1]]) });
- const st = document.createElement('style'); st.textContent = '#nav .nav-sub .nav-sub a{padding-left:46px!important}#nav .nav-sub .nav-sub .nav-sub a{padding-left:60px!important}'; document.head.appendChild(st);
+ const st = document.createElement('style'); st.textContent = '#nav .nav-sub .nav-sub a{padding-left:46px!important}#nav .nav-sub .nav-sub .nav-sub a{padding-left:60px!important}#nav .nav-sub[data-g=expx]{background:rgba(0,0,0,.14);border-radius:14px;margin:2px 0 6px;padding:2px 0}#nav .nav-sub[data-g=autism]{border-left:2px solid rgba(255,255,255,.35);margin-left:18px}#nav .nav-sub[data-g=autism] a{padding-left:20px!important}#nav .nav-sub[data-g=autism] .nav-sub a{padding-left:36px!important}'; document.head.appendChild(st);
 } catch (e) { console.warn('autism tools nav', e); }
 
 /* ---- save results to an athlete ---- */
