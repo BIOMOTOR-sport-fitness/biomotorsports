@@ -22,7 +22,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.steps button{padding:7px 4px;font-size:15px;min-height:56px}.steps button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 @media(max-width:560px){.steps{grid-template-columns:repeat(6,minmax(0,1fr))}.steps button{grid-column:span 2}.steps button:nth-child(n+4){grid-column:span 3}h1{font-size:24px}header img{height:30px}}
 </style>
-<header><div class="w"><div><h1>Count With Me (Autism)</h1><p>Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
+<header><div class="w"><div><a id="menu" href="./" hidden style="padding:8px 0;color:var(--you);font-weight:700">← All games</a><h1>Count With Me (Autism)</h1><p>Bio says it, then you say it.</p></div><img src="logo.png" alt="BIOMOTOR Sport &amp; Fitness"></div></header>
 <div class="w" style="padding-top:0"><div class="steps" id="steps"></div></div>
 <style>
 .stage{background:var(--card);border-radius:26px;padding:16px 14px 18px}
@@ -64,6 +64,8 @@ const $=i=>document.getElementById(i),STEP=['Together','Repeat','Whole row','On 
 const W={en:['one','two','three','four','five','six','seven','eight','nine','ten'],hi:['एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ','दस'],mr:['एक','दोन','तीन','चार','पाच','सहा','सात','आठ','नऊ','दहा']},LN={en:'English',hi:'हिन्दी',mr:'मराठी'};
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const C=Object.assign({s:1,n:3,l:'en',w:5},get('bm_count_cfg',{}));let LOG=get('bm_count_log',[]);
+/* inside the platform (EX.PX Clinical → Autism) staff can choose an athlete: that athlete's rounds are shown and each new round goes to the record */
+let WHO=null;const PA=window.parent!==window?window.parent:null,tell=m=>{try{PA&&PA.postMessage(m,location.origin)}catch(e){}};
 let run=0,i=0,st=[],turn=false,tm=0,demo=false,timers=[];
 const wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms)));
 const mine=k=>C.s!==4||k%2===1,bios=k=>C.s<3||(C.s===4&&k%2===0);
@@ -91,13 +93,13 @@ async function yes(){if(!turn)return;const r=run;shut();const e=$('y'+i);e.class
 /* skipped: nothing is wrong or lost, the empty circle simply still waits */
 async function skip(){if(!turn)return;const r=run,k=i;shut();st[k]='skip';say(`Bio said ${k+1}. Now you say ${k+1}`);if(C.s>1)say(`${k+1} is still waiting`);$('y'+k).classList.remove('hide');await wait(500);if(r!==run)return;await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
 async function help(){if(!turn)return;const r=run,k=i;shut();if(st[k]!=='skip')st[k]='help';$('y'+k).classList.remove('hide');await speak(k);if(r===run)open(k,`Your turn. Say ${k+1}`)}
-async function finish(r){const m=st.map((x,k)=>[k,x]).filter(([k])=>mine(k));if(!demo){LOG.push({t:Date.now(),s:C.s,n:C.n,r:m});LOG=LOG.slice(-200);put('bm_count_log',LOG);progress()}
+async function finish(r){const m=st.map((x,k)=>[k,x]).filter(([k])=>mine(k));if(!demo){LOG.push({t:Date.now(),s:C.s,n:C.n,r:m});LOG=LOG.slice(-200);if(WHO)tell({type:'bm-count',who:WHO.id,round:LOG[LOG.length-1]});else put('bm_count_log',LOG);progress()}
  mouth('h');say(`You said ${m.map(([k])=>k+1).join(', ')}!`);await wait(1700);if(r!==run)return;mouth('');$('go').textContent='Start';demo=false;run++;ready()}
 const last=()=>LOG.filter(x=>x.s===C.s&&x.n===C.n).slice(-3);
 function ready(){const L=last();if(L.length===3&&L.every(x=>x.r.every(q=>q[1]==='own')))say(C.s<4?`3 rounds without help. Try step ${C.s+2}`:'3 rounds without help. Try more numbers')}
-function progress(){const T={};LOG.forEach(x=>x.r.forEach(([k,v])=>{(T[k]=T[k]||{own:0,help:0,skip:0})[v]++}));const K=Object.keys(T).map(Number).sort((a,b)=>a-b);$('wipe').hidden=!K.length;
+function progress(){const T={};LOG.forEach(x=>x.r.forEach(([k,v])=>{(T[k]=T[k]||{own:0,help:0,skip:0})[v]++}));const K=Object.keys(T).map(Number).sort((a,b)=>a-b);$('wipe').hidden=!!WHO||!K.length;const kept=WHO?`Saved in the record of ${WHO.name}.`:'Results are kept on this device only.';
  const worst=K.filter(k=>T[k].skip).sort((a,b)=>T[b].skip/(T[b].own+T[b].help+T[b].skip)-T[a].skip/(T[a].own+T[a].help+T[a].skip))[0];
- $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}. ${worst!=null?`Skipped most: ${worst+1}.`:'Nothing skipped.'} Results are kept on this device only.`:'No rounds yet. Results are kept on this device only.';
+ $('sum').textContent=K.length?`${LOG.length} round${LOG.length>1?'s':''}. ${worst!=null?`Skipped most: ${worst+1}.`:'Nothing skipped.'} ${kept}`:'No rounds yet. '+kept;
  $('bars').innerHTML=K.map(k=>{const q=T[k],n=q.own+q.help+q.skip,p=v=>v/n*100;return `<div class="bar"><b>${k+1}</b><div class="tr"><i style="width:${p(q.own)}%;background:#2c7d56"></i><i style="width:${p(q.help)}%;background:#6fa3d2"></i><i style="width:${p(q.skip)}%;background:#e2a21f"></i></div><span style="font-size:15px">${[q.own&&`${q.own} alone`,q.help&&`${q.help} helped`,q.skip&&`${q.skip} skipped`].filter(Boolean).join(', ')}</span></div>`}).join('')}
 /* controls */
 const chips=(id,L,k)=>{$(id).innerHTML=L.map(([v,t])=>`<button data-v="${v}" class="${String(C[k])===String(v)?'on':''}" aria-pressed="${String(C[k])===String(v)}">${t}</button>`).join('');$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{C[k]=isNaN(b.dataset.v)?b.dataset.v:+b.dataset.v;stop();put('bm_count_cfg',C);draw();grid();say('Press Start')})};
@@ -108,6 +110,9 @@ $('go').onclick=()=>{if($('go').textContent==='Stop'){stop();say('Press Start')}
 $('demo').onclick=async()=>{note();begin(true);const r=run,my=async(k,f,t)=>{while(r===run&&!(turn&&i===k))await wait(100);if(r!==run)return;await wait(1100);if(r!==run)return;if(t){say(t);await wait(1700);if(r!==run)return}f()};await my(0,yes);await my(1,skip,'The child skips 2 …');await my(1,yes);await my(2,yes)};
 $('wipe').onclick=()=>{LOG=[];put('bm_count_log',LOG);progress()};
 draw();grid();progress();
+if(location.hash==='#menu')$("menu").hidden=false;
+addEventListener('message',e=>{const m=e.data;if(!PA||e.source!==PA||e.origin!==location.origin||!m||m.type!=='bm-count-who')return;if(!$('yes').disabled||$('go').textContent==='Stop')stop();WHO=m.id?{id:String(m.id),name:String(m.name)}:null;LOG=WHO?(Array.isArray(m.log)?m.log:[]):get('bm_count_log',[]);grid();say('Press Start');progress()});
+tell({type:'bm-count-ready'});
 }
 </script>
 </body></html>
