@@ -76,3 +76,22 @@ repository, sk/config.sk or a chat.
 - Step 3: body markers / joint angles the same way, and group sessions (2–4 athletes). More than 3 people will need a
   video server (SFU) instead of phone-to-phone, because each phone would upload one video per person.
 - Saving a set clip or a session summary into the athlete profile.
+
+## v273 additions (Dec 23)
+
+- BIOMOTOR logo in the room's top bar and a small mark on the video.
+- Cues show in the middle of the screen above the timer boxes (no longer hidden on Android) and are spoken aloud on
+  the athlete's and parent's phone (browser voice; inside the Android app through the app's own voice part).
+- **📋 Workout (EX.PX)** in the coach panel: Warm-up → Main training → Cool-down rows (exercise, sets, reps, load,
+  rest, notes), **＋ Add row**, ✕ delete, ✓ tick, ▶ start an exercise.
+- **📥 Load from program:** copies a Quick Programs session (warm / main / conditioning / cool) or a Periodisation
+  Step 5 workout into the live sheet (replace or add).
+- **Auto / Manual:** Auto – the last rep of a set ends the set and starts the row's rest; the last set ticks the
+  exercise and starts the next one. Manual – the coach does each step.
+- Rest timer (green "REST" box) on every phone, coach picks the time; 3 beeps at the last seconds, an alarm and
+  "Rest over. Go!" at zero. Voice on / off and show / hide for the athlete's screen.
+- Athlete and parent: **📋 Workout** button shows the whole sheet with ticks.
+
+Test: coach panel → 📥 Load from program → pick a session → ▶ on the first main exercise → +1 REP up to the target
+→ the set ends, the rest box counts down on the athlete phone with the alarm, the athlete phone says "Rest … seconds"
+and "Rest over. Go!". Send a cue → it shows in the middle and is spoken.

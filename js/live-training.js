@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v272, step 1: sidebar page + live video room, join link, timer, sets & reps)
+/* BIOMOTOR – BIOMOTOR Live Session (v273: live video room, join link, workout sheet EX.PX, timer / rest, spoken cues)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -50,7 +50,7 @@ TITLES[KEY] = NAMEP;
 /* ---------- state ---------- */
 const LT = window.BMLIVE = {
   on: false, id: '', role: '', title: '', athlete: '', minor: false, myName: '', pid: '', ch: null, local: null, ice: STUN,
-  peers: {}, main: '', facing: 'user', mic: true, cam: true, st: null, tickT: null, panel: 'work', cueT: null, statT: null, helloT: null, wake: null,
+  peers: {}, main: '', facing: 'user', mic: true, cam: true, st: null, tickT: null, panel: 'sheet', cueT: null, statT: null, helloT: null, wake: null,
   list: null, listAt: 0, listErr: '', busy: false, handlers: {}, joinedAt: 0, noRelay: false, n5: 0, lastBeep: 0, endBeep: 0
 };
 const me = () => { try { return authUser(); } catch (e) { return null; } };
@@ -78,7 +78,25 @@ if (!document.getElementById('ltCss')) {
 .lt-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden}
 .lt-stage video{width:100%;height:100%;object-fit:contain;background:#000}
 .lt-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:#c8cfdc;font-size:15px}
-.lt-cue{position:absolute;left:50%;top:12%;transform:translateX(-50%);max-width:92%;background:rgba(242,106,27,.94);color:#fff;font-size:clamp(22px,6vw,54px);font-weight:800;padding:10px 22px;border-radius:16px;text-align:center;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.lt-cue{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);z-index:6;max-width:92%;background:rgba(242,106,27,.94);color:#fff;font-size:clamp(22px,6vw,54px);font-weight:800;padding:10px 22px;border-radius:16px;text-align:center;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.lt-logo{height:30px;width:auto;flex:0 0 auto}@media(max-width:600px){.lt-logo{height:22px}}
+.lt-mark{position:absolute;right:10px;bottom:10px;height:26px;opacity:.55;pointer-events:none;z-index:1}
+.lt-ex{font-size:clamp(16px,4.2vw,30px);font-weight:800;line-height:1.15;max-width:46vw;overflow-wrap:anywhere}
+.lt-box.rest{border-color:#22c55e}.lt-box.rest small{color:#86efac}.lt-next{font-size:13px;font-weight:700;border-width:1px;opacity:.9}
+@media(max-width:600px){.lt-hud{max-width:58%}.lt-box{padding:4px 10px}.lt-clk{font-size:30px}.lt-big{font-size:20px}}
+.lt-coach{max-height:46vh;overflow:auto}
+.lt-now{width:100%;background:#151a25;border:1px solid #343a4d;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center}.lt-now-t{font-weight:800;font-size:14px;text-align:center}
+.lt-coach button.on{background:#f26a1b;border-color:#f26a1b}
+.lt-sheet{width:100%;display:flex;flex-direction:column;gap:4px}.lt-sheet-h{font-weight:800;font-size:14px;color:#ffb27f;margin-top:4px}
+.lt-sec{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin-top:8px}
+.lt-r{display:grid;grid-template-columns:22px 34px minmax(110px,2fr) 52px 64px 72px 60px minmax(90px,1.5fr) 30px;gap:4px;align-items:center}
+.lt-r.lt-rh span{font-size:11px;color:#9aa3b5}.lt-r input{padding:5px 6px;font-size:13px;min-width:0}.lt-r input[type=checkbox]{width:18px;height:18px}
+.lt-r.on{background:rgba(242,106,27,.18);border-radius:8px}.lt-r.done input:not([type=checkbox]){opacity:.55;text-decoration:line-through}
+.lt-coach .lt-go,.lt-coach .lt-del{padding:5px 0}.lt-coach .lt-add{align-self:flex-start;padding:5px 10px;font-size:12px}
+@media(max-width:700px){.lt-r{grid-template-columns:22px 30px minmax(90px,1fr) 44px 54px 30px}.lt-r>:nth-child(6),.lt-r>:nth-child(7),.lt-r>:nth-child(8){display:none}}
+.lt-sheetv{position:absolute;left:10px;top:10px;max-width:min(78%,360px);max-height:70%;overflow:auto;background:rgba(5,7,11,.88);border:1px solid #343a4d;border-radius:12px;padding:8px 10px;z-index:4;display:none;font-size:13px}
+.lt-sv-h{font-weight:800;color:#ffb27f;margin-bottom:4px}.lt-sv-s{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin:6px 0 2px}
+.lt-sv-r{display:grid;grid-template-columns:22px 1fr;column-gap:4px;padding:3px 0}.lt-sv-r i{grid-column:2;font-style:normal;color:#9aa3b5;font-size:12px}.lt-sv-r.on b{color:#ffb27f}.lt-sv-r.done b{text-decoration:line-through;opacity:.7}
 .lt-tap{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);z-index:3;padding:14px 22px;border-radius:14px;border:0;background:#f26a1b;color:#fff;font:inherit;font-size:17px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}
 .lt-diag{position:absolute;left:10px;top:10px;max-width:min(92%,420px);background:rgba(5,7,11,.9);border:1px solid #343a4d;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45;color:#dfe5f0;z-index:4;display:none}
 .lt-open #modal{z-index:9050}.lt-open #toast{z-index:9100}
@@ -144,9 +162,9 @@ function ltAthNote() { const s = document.getElementById('ltAth'), n = document.
 
 function tipsCard(staff, u) {
   return `<div class="card"><b>How it works</b><ol style="margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55">
-   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel</b>: set the exercise, sets and reps and tap <b>+1 REP</b> for every rep; start a countdown or stopwatch; send cues. The athlete sees it all live.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
+   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
      : u && u.role === 'Parent' ? `<li>When the coach starts a session for your child, it shows here.</li><li>Press <b>Watch</b> to see the session live. Your camera and microphone stay off.</li><li>Under each session you can see who joined and left.</li>`
-     : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you, talks to you, and you see the timer, your sets and your reps on the screen.</li>`}
+     : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you and talks to you. You see the exercise, your sets and reps and the rest timer on the screen, and hear the coach's cues. <b>📋 Workout</b> shows the whole session.</li>`}
   </ol><div class="muted" style="font-size:12.5px;margin-top:10px">Best on Wi-Fi or a strong 4G/5G signal. Keep the phone charging for long sessions. The video goes straight between the phones and is not saved anywhere.</div></div>`;
 }
 
@@ -297,7 +315,7 @@ async function ltJoin(id) {
   try { const { data, error } = await SB.rpc('live_join', { p_session: id }); if (error) throw error; info = data || {}; }
   catch (e) { return modalNote('Could not join', notReady(e) ? 'The server is not set up for live sessions yet.' : errText(e)); }
   Object.assign(LT, { on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, myName: info.name || (me() || {}).name || '',
-    pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'work', joinedAt: Date.now() });
+    pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'sheet', joinedAt: Date.now() });
   showRoom(); status('Starting camera…');
   LT.local = await getMedia(LT.role);
   if (!LT.on || LT.id !== id) { stopLocal(); return; }
@@ -402,53 +420,84 @@ function dropPeer(id) {
 /* the data channel: cues + one shared "state" (timer / stopwatch, sets & reps) that only a coach changes.
    Later steps register their own message types with BMLIVE.listen(type, fn). */
 function onData(p, d) {
-  if (d.t === 'cue' && p.role === 'coach') return showCue(String(d.text || '').slice(0, 80));
+  if (d.t === 'cue' && p.role === 'coach') { const t = String(d.text || '').slice(0, 80); showCue(t); if (d.say !== false && LT.st && LT.st.sheet && LT.st.sheet.voice) speak(t.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, '')); return; }
   if (d.t === 'state' && p.role === 'coach' && d.st) return applySt(d.st, true);
   if (d.t === 'want' && LT.role === 'coach') return sendSt(p.id);             // someone joined late: send them the state
   const h = LT.handlers[d.t]; if (h) h.forEach(fn => { try { fn(d, { from: p.id, role: p.role, name: p.name }); } catch (e) { console.warn(e); } });
 }
 LT.send = (msg, to) => { const s = JSON.stringify(msg); Object.values(LT.peers).forEach(p => { if ((!to || p.id === to) && p.dc && p.dc.readyState === 'open') try { p.dc.send(s); } catch (e) {} }); };
 LT.listen = (type, fn) => { (LT.handlers[type] = LT.handlers[type] || []).push(fn); };
-function sendCue(text) { text = String(text || '').trim().slice(0, 80); if (!text) return; LT.send({ t: 'cue', text }); showCue(text); }
-function showCue(text) { const c = document.getElementById('ltCue'); if (!c) return; c.textContent = text; c.style.display = text ? 'block' : 'none'; clearTimeout(LT.cueT); LT.cueT = setTimeout(() => { c.style.display = 'none'; }, 5000); beep(880, 0.12); }
-
-/* ---------- shared state: timer / stopwatch + sets & reps ----------
-   clock: mode 'off' | 'down' (countdown) | 'up' (stopwatch); dur = countdown length (ms); el = time already run (ms)
-          while paused; run = running. On the wire "el" is the time run at the moment of sending, so the phones'
-          own clocks do not need to agree. work: exercise, target sets and reps, current set, reps done in each set. */
+function showCue(text) { const c = document.getElementById('ltCue'); if (!c) return; c.textContent = text; c.style.display = text ? 'block' : 'none'; clearTimeout(LT.cueT); LT.cueT = setTimeout(() => { c.style.display = 'none'; }, 6000); beep(880, 0.12); }
+/* ---------- shared state: workout sheet (EX.PX) + timer / stopwatch / rest ----------
+   clock: mode 'off' | 'down' (countdown) | 'up' (stopwatch); rest = the countdown is a rest; dur = countdown length (ms);
+          el = time already run (ms) while paused; run = running. On the wire "el" is the time run at the moment of
+          sending, so the phones' own clocks do not need to agree.
+   sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), cur = the row being done,
+          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, load, rest (s), note, done, set (current set), log (reps per set) }.
+   Only a coach changes the state; everybody else shows it. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(+n || 0)));
-function blankSt() { return { v: 0, clock: { mode: 'off', run: false, dur: 60000, el: 0, at: 0 }, work: { on: false, ex: '', sets: 3, reps: 10, set: 1, done: [0, 0, 0], rest: 0 } }; }
-function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.work) { j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
+const SECS = [['warm', 'Warm-up'], ['main', 'Main training'], ['cool', 'Cool-down']];
+const rid2 = () => 'r' + Math.random().toString(36).slice(2, 9);
+const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', load: '', rest: sec === 'main' ? 60 : 0, note: '', done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
+const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return isFinite(n) && n > 0 ? n : 0; };
+function blankSt() { return { v: 0, clock: { mode: 'off', run: false, rest: false, dur: 60000, el: 0, at: 0 },
+  sheet: { title: '', auto: true, voice: true, show: true, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
+function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
 function keepSt() { try { if (LT.role === 'coach' && LT.id) sessionStorage.setItem('bm_live_st_' + LT.id, JSON.stringify(LT.st)); } catch (e) {} }
 function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
-function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, dur: c.dur, el: elapsed(c) }, work: st.work }; }
+function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, rest: c.rest, dur: c.dur, el: elapsed(c) }, sheet: st.sheet }; }
 function sendSt(to) { if (LT.role === 'coach' && LT.st) LT.send({ t: 'state', st: wire() }, to); }
-function changed() { LT.st.v = Date.now(); keepSt(); sendSt(); drawHud(); drawCoach(); }
-function applySt(w, remote) {
-  if (!w || typeof w !== 'object' || !w.clock || !w.work) return;
-  const prev = LT.st || blankSt(), c = w.clock, k = w.work;
-  const modes = ['off', 'down', 'up'];
-  const sets = clamp(k.sets, 1, 20), done = Array.from({ length: sets }, (_, i) => clamp((k.done || [])[i], 0, 999));
-  const next = { v: +w.v || 0,
-    clock: { mode: modes.includes(c.mode) ? c.mode : 'off', run: !!c.run, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now() },
-    work: { on: !!k.on, ex: String(k.ex || '').slice(0, 60), sets, reps: clamp(k.reps, 1, 200), set: clamp(k.set, 1, sets), done, rest: clamp(k.rest, 0, 600) } };
-  // the athlete hears every new rep and sees it big
-  if (remote) {
-    const before = (prev.work.done || [])[prev.work.set - 1] || 0, now = next.work.done[next.work.set - 1] || 0;
-    if (next.work.on && next.work.set === prev.work.set && now === before + 1) flash('+1');
-    else if (next.work.on && next.work.set === prev.work.set + 1) flash('SET ' + next.work.set);
-  }
-  LT.st = next; LT.endBeep = 0; drawHud();
+// redraw = false while the coach types in the sheet, so the field being typed in keeps its place
+function changed(redraw) { LT.st.v = Date.now(); keepSt(); sendSt(); drawHud(); drawSheetView(); if (redraw !== false) drawCoach(); }
+function cleanRow(r) {
+  const sets = clamp(r.sets, 1, 30);
+  return { id: /^r[a-z0-9]{3,12}$/.test(String(r.id)) ? String(r.id) : rid2(), sec: ['warm', 'main', 'cool'].includes(r.sec) ? r.sec : 'main',
+    name: String(r.name || '').slice(0, 80), sets, reps: String(r.reps == null ? '' : r.reps).slice(0, 20), load: String(r.load || '').slice(0, 30),
+    rest: clamp(r.rest, 0, 900), note: String(r.note || '').slice(0, 160), done: !!r.done, set: clamp(r.set, 1, sets),
+    log: Array.from({ length: sets }, (_, i) => clamp((r.log || [])[i], 0, 999)) };
 }
-function flash(t) { const f = document.getElementById('ltFlash'); if (!f) return; f.textContent = t; f.style.display = 'block'; clearTimeout(LT.flashT); LT.flashT = setTimeout(() => { f.style.display = 'none'; }, 700); beep(t === '+1' ? 1250 : 990, 0.09); }
+function applySt(w, remote) {
+  if (!w || typeof w !== 'object' || !w.clock || !w.sheet) return;
+  const prev = LT.st || blankSt(), c = w.clock, k = w.sheet;
+  const rows = (Array.isArray(k.rows) ? k.rows : []).slice(0, 80).map(cleanRow);
+  const next = { v: +w.v || 0,
+    clock: { mode: ['off', 'down', 'up'].includes(c.mode) ? c.mode : 'off', run: !!c.run, rest: !!c.rest, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now() },
+    sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, show: k.show !== false, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
+  if (remote) announce(prev, next);
+  LT.st = next; LT.endBeep = 0; drawHud(); drawSheetView();
+}
+/* what the athlete's phone shows big and says aloud when the coach changes something */
+function announce(a, b) {
+  const ra = curRow(a), rb = curRow(b), say = b.sheet.voice;
+  if (rb && (!ra || ra.id !== rb.id)) { flash('NEXT'); if (say) speak('Next exercise. ' + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + ' sets of ' + (rb.reps || 'reps') : '')); return; }
+  if (rb && ra && ra.id === rb.id) {
+    const x = ra.log[ra.set - 1] || 0, y = rb.log[rb.set - 1] || 0;
+    if (rb.set === ra.set && y === x + 1) { flash('+1'); if (say) speak(String(y)); }
+    else if (rb.set === ra.set + 1) { flash('SET ' + rb.set); if (say && !b.clock.rest) speak('Set ' + rb.set); }
+    if (rb.done && !ra.done && say) speak(rb.name + ' done. Well done.');
+  }
+  const ca = a.clock, cb = b.clock;
+  if (cb.rest && cb.run && cb.mode === 'down' && !(ca.rest && ca.run) && say) speak('Rest ' + Math.round(cb.dur / 1000) + ' seconds');
+}
+const curRow = st => st && st.sheet ? st.sheet.rows.find(r => r.id === st.sheet.cur) || null : null;
+function speak(t) {
+  try {
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' || !t) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(t).slice(0, 200)); u.lang = 'en-IN'; u.rate = 1;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function flash(t) { const f = document.getElementById('ltFlash'); if (!f) return; f.textContent = t; f.style.display = 'block'; clearTimeout(LT.flashT); LT.flashT = setTimeout(() => { f.style.display = 'none'; }, 800); beep(t === '+1' ? 1250 : 990, 0.09); }
 const fmtT = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 function clockText() {
   const c = LT.st && LT.st.clock; if (!c || c.mode === 'off') return null;
   if (c.mode === 'up') return { label: 'Stopwatch' + (c.run ? '' : ' · paused'), text: fmtT(elapsed(c)), end: false };
-  const left = c.dur - elapsed(c);
-  if (left <= 0) return { label: 'Countdown', text: 'TIME', end: true };
-  return { label: c.run ? 'Countdown' : 'Countdown · paused', text: fmtT(Math.ceil(left / 1000) * 1000), end: false };
+  const left = c.dur - elapsed(c), L = c.rest ? 'Rest' : 'Countdown';
+  if (left <= 0) return { label: L, text: c.rest ? 'GO!' : 'TIME', end: true };
+  return { label: c.run ? L : L + ' · paused', text: fmtT(Math.ceil(left / 1000) * 1000), end: false };
 }
+function alarm() { [0, 260, 520].forEach((d, i) => setTimeout(() => beep(i === 2 ? 1320 : 990, 0.28), d)); }
 function tickClock() {
   if (!LT.on || !LT.st) return;
   const c = LT.st.clock, el = document.getElementById('ltClk');
@@ -456,79 +505,198 @@ function tickClock() {
     const left = Math.ceil((c.dur - elapsed(c)) / 1000);
     if (left > 0) LT.endBeep = 0;
     if (left <= 3 && left > 0 && left !== LT.lastBeep) { LT.lastBeep = left; beep(660, 0.1); }
-    if (left <= 0 && !LT.endBeep) { LT.endBeep = 1; beep(990, 0.45); if (LT.role === 'coach') { c.el = c.dur; c.run = false; changed(); return; } }
+    if (left <= 0 && !LT.endBeep) {
+      LT.endBeep = 1; alarm();
+      if (LT.role !== 'coach' && LT.st.sheet.voice) speak(c.rest ? 'Rest over. Go!' : 'Time');
+      if (LT.role === 'coach') { c.el = c.dur; c.run = false; changed(); return; }
+    }
   }
   const t = clockText(); if (el && t) { el.textContent = t.text; el.className = 'lt-clk' + (t.end ? ' end' : ''); }
 }
 function drawHud() {
   const h = document.getElementById('ltHud'); if (!h || !LT.st) return;
-  const t = clockText(), w = LT.st.work;
+  const t = clockText(), sh = LT.st.sheet, r = curRow(LT.st);
   let x = '';
-  if (t) x += `<div class="lt-box"><small id="ltClkL">${E(t.label)}</small><div class="lt-clk${t.end ? ' end' : ''}" id="ltClk">${E(t.text)}</div></div>`;
-  if (w.on) {
-    const r = w.done[w.set - 1] || 0, all = w.done.every((n, i) => n >= w.reps || i > w.set - 1) && w.set === w.sets && r >= w.reps;
-    x += `<div class="lt-box">${w.ex ? `<small>${E(w.ex)}</small>` : '<small>Sets & reps</small>'}
-      <div class="lt-big">SET <b>${w.set}</b>/${w.sets}</div><div class="lt-big">REPS <b>${r}</b>/${w.reps}</div>
-      <div class="lt-dots">${w.done.map((n, i) => (i === w.set - 1 ? '▸' : '') + n).join(' · ')}${all ? ' · ✅ done' : ''}</div></div>`;
+  if (t) x += `<div class="lt-box${LT.st.clock.rest ? ' rest' : ''}"><small>${E(t.label)}</small><div class="lt-clk${t.end ? ' end' : ''}" id="ltClk">${E(t.text)}</div></div>`;
+  if (sh.show && r) {
+    const tg = repTarget(r), n = r.log[r.set - 1] || 0, sec = (SECS.find(s => s[0] === r.sec) || [])[1] || '';
+    x += `<div class="lt-box"><small>${E(sec)}${r.done ? ' · ✅ done' : ''}</small><div class="lt-ex">${E(r.name || 'Exercise')}</div>
+      ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${r.sets}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : r.reps ? ' <span style="font-size:.55em">(' + E(r.reps) + ')</span>' : ''}</div>
+      ${r.load ? `<div class="lt-dots">${E(r.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
+    const nx = nextRow(sh, r); if (nx) x += `<div class="lt-box lt-next"><small>Next</small>${E(nx.name || 'Exercise')}</div>`;
   }
   h.innerHTML = x;
 }
+const nextRow = (sh, r) => { const L = orderRows(sh.rows), i = r ? L.findIndex(x => x.id === r.id) : -1; return L.slice(i + 1).find(x => !x.done && x.name) || null; };
+const orderRows = rows => SECS.flatMap(([k]) => rows.filter(r => r.sec === k));
 
-/* coach panel: Sets & reps · Timer · Cues */
+/* the full workout sheet, read-only, for the athlete and the parent (📋 Workout button) */
+function drawSheetView() {
+  const v = document.getElementById('ltSheetView'); if (!v || !LT.st || v.style.display !== 'block') return;
+  const sh = LT.st.sheet;
+  v.innerHTML = `<div class="lt-sv-h">EX.PX · ${E(sh.title || 'Workout sheet')}</div>` + SECS.map(([k, l]) => {
+    const L = sh.rows.filter(r => r.sec === k && r.name); if (!L.length) return '';
+    return `<div class="lt-sv-s">${E(l)}</div>` + L.map(r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || k === 'main' ? r.sets + ' × ' + (r.reps || '–') : r.reps, r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`).join('');
+  }).join('') || '<div class="lt-sv-s">The coach has not written the workout yet.</div>';
+}
+
+/* ---------- coach actions ---------- */
+function rowOf(id) { return LT.st.sheet.rows.find(r => r.id === id); }
+function setCur(id, say) { const sh = LT.st.sheet; sh.cur = id || ''; const r = rowOf(id); if (r) { r.done = false; r.set = Math.min(r.set || 1, r.sets); } changed(); if (say !== false && r) sendCue(r.name || 'Next exercise', true); }
+function startRest(sec) { if (!sec) return; LT.st.clock = { mode: 'down', run: true, rest: true, dur: sec * 1000, el: 0, at: Date.now() }; changed(); }
+function addRep(d) {
+  const r = curRow(LT.st); if (!r) return toast('Tap ▶ on an exercise first');
+  const i = r.set - 1; r.log[i] = Math.max(0, Math.min(999, (r.log[i] || 0) + d)); changed();
+  if (d > 0) { flash('+1'); const tg = repTarget(r); if (tg && r.log[i] === tg && LT.st.sheet.auto) setDone(); }
+}
+// one set finished: next set (and rest), or the exercise is done (tick) and the next one starts
+function setDone() {
+  const sh = LT.st.sheet, r = curRow(LT.st); if (!r) return toast('Tap ▶ on an exercise first');
+  if (r.set < r.sets) { r.set++; if (sh.auto && r.rest) startRest(r.rest); else changed(); sendCue('Set ' + (r.set - 1) + ' done', true); return; }
+  exDone(r);
+}
+function exDone(r) {
+  const sh = LT.st.sheet; r.done = true;
+  const nx = nextRow(sh, r);
+  if (sh.auto) {
+    if (nx) { sh.cur = nx.id; nx.set = 1; if (r.rest) LT.st.clock = { mode: 'down', run: true, rest: true, dur: r.rest * 1000, el: 0, at: Date.now() }; changed(); sendCue('Next: ' + (nx.name || 'exercise'), true); }
+    else { sh.cur = r.id; changed(); sendCue('Workout done! 💪'); }
+  } else changed();
+}
+function sendCue(text, quiet) { text = String(text || '').trim().slice(0, 80); if (!text) return; LT.send({ t: 'cue', text, say: !quiet }); showCue(text); }
+
+/* "Load from program": Quick Programs (sessions with warm / main / cond / cool blocks) and Periodisation plans (Step 5 workouts) */
+function progSources() {
+  const out = [];
+  (db.programs || []).filter(p => p && p.status !== 'Archived').forEach(p => (p.sessions || []).forEach((s, i) => {
+    const b = s.blocks || {}, n = ['warm', 'main', 'cond', 'cool'].reduce((a, k) => a + (b[k] || []).length, 0);
+    if (n) out.push({ key: 'q:' + p.id + ':' + i, grp: 'Quick program · ' + (p.name || 'Program'), label: (s.name || 'Session ' + (i + 1)) + (s.day ? ' · ' + s.day : '') + ' (' + n + ' ex)', title: (p.name || '') + ' · ' + (s.name || ''), rows: () => fromQuick(b) });
+  }));
+  (db.pdPrograms || []).filter(r => r && r.status !== 'Archived' && Array.isArray(r.micros)).forEach(r => r.micros.forEach(m => (m.days || []).forEach(d => (d.items || []).forEach(it => {
+    if (!it || !it.wo || !Array.isArray(it.wo.sections)) return;
+    const n = it.wo.sections.reduce((a, q) => a + (q.ex || []).length, 0); if (!n) return;
+    out.push({ key: 'p:' + (r.id || '') + ':' + m.week + ':' + (d.d || '') + ':' + (it.n || it.t || ''), grp: 'Periodisation · ' + (r.title || r.name || 'Plan'), label: 'Week ' + m.week + ' · ' + (d.d || '') + ' · ' + (it.n || it.t || 'Session') + ' (' + n + ' ex)', title: (r.title || '') + ' · Week ' + m.week + ' ' + (d.d || ''), rows: () => fromPlan(it.wo) });
+  }))));
+  return out;
+}
+const num = v => { const n = parseInt(String(v == null ? '' : v), 10); return isFinite(n) ? n : 0; };
+function fromQuick(b) {
+  const R = [], mk = (sec, e, extra) => newRow(sec, Object.assign({ name: e.ex || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : e.work ? e.work + ' s' : '', load: [e.load, e.unit].filter(Boolean).join(' '), rest: num(e.rest || e.restInt), note: e.notes || '' }, extra || {}));
+  (b.warm || []).forEach(e => R.push(mk('warm', e)));
+  (b.main || []).forEach(e => R.push(mk('main', e)));
+  (b.cond || []).forEach(e => R.push(mk('main', e, { note: ['Conditioning', e.notes].filter(Boolean).join(' · ') })));
+  (b.cool || []).forEach(e => R.push(mk('cool', e)));
+  return R.filter(r => r.name);
+}
+function fromPlan(wo) {
+  const R = [];
+  wo.sections.forEach(q => {
+    const nm = String(q.n || ''), sec = /warm|prep|ramp|activ|mobil/i.test(nm) ? 'warm' : /cool|recover|down|stretch/i.test(nm) ? 'cool' : 'main';
+    (q.ex || []).forEach(e => R.push(newRow(sec, { name: e.name || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : e.dur ? e.dur + ' min' : e.dist ? e.dist + ' m' : '',
+      load: e.kg ? e.kg + ' kg' : e.pct ? e.pct + '% 1RM' : e.rpe ? 'RPE ' + e.rpe : '', rest: num(e.rs), note: e.cue || e.note || '' })));
+  });
+  return R.filter(r => r.name);
+}
+function loadProgram() {
+  const S = progSources();
+  if (!S.length) return modalNote('No workouts found', 'Write a session in Quick Programs or a Step 5 workout in Periodisation Program Design first.');
+  const grps = [...new Set(S.map(s => s.grp))];
+  modal(`<h3 style="margin-top:0">📥 Load a workout from a program</h3>
+   <label class="muted" style="font-size:12px">Program</label><select id="ltPg" style="width:100%;margin:3px 0 8px"></select>
+   <label class="muted" style="font-size:12px">Session</label><select id="ltPs" style="width:100%;margin:3px 0 8px"></select>
+   <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltPadd" style="width:auto"> Add to the rows already in the sheet (else they are replaced)</label>
+   <div class="row" style="gap:8px;margin-top:12px;justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="ltPgo">Load into the live session</button></div>`);
+  const pg = document.getElementById('ltPg'), ps = document.getElementById('ltPs');
+  grps.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; pg.appendChild(o); });
+  const fill = () => { ps.innerHTML = ''; S.filter(s => s.grp === pg.value).forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.label; ps.appendChild(o); }); };
+  pg.onchange = fill; fill();
+  document.getElementById('ltPgo').onclick = () => {
+    const s = S.find(x => x.key === ps.value); if (!s) return;
+    const rows = s.rows().slice(0, 80), sh = LT.st.sheet, add = document.getElementById('ltPadd').checked;
+    sh.rows = add ? sh.rows.filter(r => r.name).concat(rows).slice(0, 80) : rows;
+    sh.title = add && sh.title ? sh.title : s.title.slice(0, 80);
+    sh.cur = ''; LT.panel = 'sheet'; closeModal(); changed(); toast(rows.length + ' exercises loaded');
+  };
+}
+
+/* coach panel: Workout sheet · Timer · Cues */
 function drawCoach() {
   const c = document.getElementById('ltCoach'); if (!c || !c.classList.contains('open') || LT.role !== 'coach' || !LT.st) return;
-  const st = LT.st, w = st.work, k = st.clock;
+  const st = LT.st, sh = st.sheet, k = st.clock;
   const el = (tag, txt, fn, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (fn) e.onclick = fn; if (cls) e.className = cls; return e; };
-  const num = (label, val, set) => { const d = el('span', null, null, 'lt-num'); d.appendChild(el('span', label + ' ')); d.appendChild(el('button', '−', () => set(val - 1))); d.appendChild(el('b', String(val))); d.appendChild(el('button', '+', () => set(val + 1))); return d; };
+  const keep = c.scrollTop;
   c.innerHTML = '';
   const tabs = el('div', null, null, 'lt-tabs');
-  [['work', '🏋 Sets & reps'], ['clock', '⏱ Timer'], ['cue', '🗣 Cues']].forEach(([k2, l]) => tabs.appendChild(el('button', l, () => { LT.panel = k2; drawCoach(); }, LT.panel === k2 ? 'on' : '')));
+  [['sheet', '📋 Workout (EX.PX)'], ['clock', '⏱ Timer'], ['cue', '🗣 Cues']].forEach(([k2, l]) => tabs.appendChild(el('button', l, () => { LT.panel = k2; drawCoach(); }, LT.panel === k2 ? 'on' : '')));
   c.appendChild(tabs);
   const pane = el('div', null, null, 'lt-pane'); c.appendChild(pane);
-  if (LT.panel === 'work') {
-    const ex = el('input'); ex.maxLength = 60; ex.placeholder = 'Exercise, e.g. Back squat'; ex.value = w.ex; ex.onchange = () => { w.ex = ex.value.trim().slice(0, 60); w.on = true; changed(); }; pane.appendChild(ex);
-    pane.appendChild(num('Sets', w.sets, n => { w.sets = clamp(n, 1, 20); w.done = Array.from({ length: w.sets }, (_, i) => w.done[i] || 0); w.set = Math.min(w.set, w.sets); w.on = true; changed(); }));
-    pane.appendChild(num('Reps', w.reps, n => { w.reps = clamp(n, 1, 200); w.on = true; changed(); }));
-    const rs = el('select'); [['0', 'No auto rest'], ['30', 'Rest 30 s'], ['60', 'Rest 60 s'], ['90', 'Rest 90 s'], ['120', 'Rest 2 min'], ['180', 'Rest 3 min']].forEach(([v, l]) => { const o = el('option', l); o.value = v; if (+v === w.rest) o.selected = true; rs.appendChild(o); });
-    rs.onchange = () => { w.rest = clamp(rs.value, 0, 600); changed(); }; pane.appendChild(rs);
+  if (LT.panel === 'sheet' || LT.panel === 'work') {
+    LT.panel = 'sheet';
+    // the exercise being done now
+    const r = curRow(st), now = el('div', null, null, 'lt-now');
+    now.appendChild(el('div', r ? '▶ ' + (r.name || 'Exercise') + (r.sets > 1 || r.sec === 'main' ? ' · set ' + r.set + '/' + r.sets : '') + ' · reps ' + (r.log[r.set - 1] || 0) + (repTarget(r) ? '/' + repTarget(r) : '') : 'Tap ▶ on an exercise to start it', null, 'lt-now-t'));
     const row = el('div', null, null, 'lt-pane');
-    row.appendChild(el('button', '−1 rep', () => { const i = w.set - 1; w.done[i] = Math.max(0, (w.done[i] || 0) - 1); w.on = true; changed(); }));
-    row.appendChild(el('button', '+1 REP', () => {
-      const i = w.set - 1; w.on = true; w.done[i] = Math.min(999, (w.done[i] || 0) + 1); changed(); flash('+1');
-      if (w.done[i] === w.reps) sendCue(w.set < w.sets ? 'Set ' + w.set + ' done!' : 'Last set done! 💪');
-    }, 'lt-plus'));
-    row.appendChild(el('button', w.set < w.sets ? 'Set done ▶ next' : 'Finish', () => {
-      w.on = true;
-      if (w.set < w.sets) { w.set++; if (w.rest) { st.clock = { mode: 'down', run: true, dur: w.rest * 1000, el: 0, at: Date.now() }; } }
-      else sendCue('Workout done! 💪');
-      changed();
-    }));
-    row.appendChild(el('button', 'Reset', () => { if (!confirm('Reset the sets and reps to 0?')) return; w.set = 1; w.done = w.done.map(() => 0); changed(); }));
-    row.appendChild(el('button', w.on ? 'Hide from screen' : 'Show on screen', () => { w.on = !w.on; changed(); }));
-    pane.appendChild(row);
+    row.appendChild(el('button', '−1', () => addRep(-1)));
+    row.appendChild(el('button', '+1 REP', () => addRep(1), 'lt-plus'));
+    row.appendChild(el('button', r && r.set < r.sets ? 'Set done ▶' : 'Exercise done ✓', () => setDone()));
+    const rs = el('select'); [['', 'Rest…'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min'], ['180', '3 min'], ['240', '4 min'], ['300', '5 min']].forEach(([v, l]) => { const o = el('option', l); o.value = v; rs.appendChild(o); });
+    if (r && r.rest) { const o = el('option', 'Row rest ' + r.rest + ' s'); o.value = String(r.rest); rs.insertBefore(o, rs.children[1]); }
+    rs.onchange = () => { if (rs.value) startRest(+rs.value); };
+    row.appendChild(rs);
+    row.appendChild(el('button', 'Next exercise ⏭', () => { const nx = nextRow(sh, r); if (nx) { if (r) r.done = true; setCur(nx.id); } else toast('No next exercise'); }));
+    now.appendChild(row); pane.appendChild(now);
+    // settings
+    const opt = el('div', null, null, 'lt-pane');
+    const ti = el('input'); ti.maxLength = 80; ti.placeholder = 'Workout name'; ti.value = sh.title; ti.oninput = () => { sh.title = ti.value.slice(0, 80); changed(false); }; ti.style.maxWidth = '220px'; opt.appendChild(ti);
+    opt.appendChild(el('button', sh.auto ? '⚙ Auto' : '✋ Manual', () => { sh.auto = !sh.auto; changed(); toast(sh.auto ? 'Auto: sets, rest and next exercise follow by themselves' : 'Manual: you tick, rest and move on yourself'); }, sh.auto ? 'on' : ''));
+    opt.appendChild(el('button', sh.voice ? '🔊 Voice on' : '🔇 Voice off', () => { sh.voice = !sh.voice; changed(); }, sh.voice ? 'on' : ''));
+    opt.appendChild(el('button', sh.show ? '👁 On screen' : '🙈 Hidden', () => { sh.show = !sh.show; changed(); }));
+    opt.appendChild(el('button', '📥 Load from program', loadProgram));
+    opt.appendChild(el('button', 'Reset ticks', () => { if (!confirm('Clear the ticks and the reps of every exercise?')) return; sh.rows.forEach(x => { x.done = false; x.set = 1; x.log = x.log.map(() => 0); }); sh.cur = ''; changed(); }));
+    pane.appendChild(opt);
+    // the sheet: three sections in order, editable rows, + Add row
+    const tb = el('div', null, null, 'lt-sheet');
+    tb.appendChild(el('div', 'EX.PX · ' + (sh.title || 'Workout sheet'), null, 'lt-sheet-h'));
+    SECS.forEach(([sk, sl]) => {
+      tb.appendChild(el('div', sl, null, 'lt-sec'));
+      const hd = el('div', null, null, 'lt-r lt-rh'); ['✓', '', 'Exercise', 'Sets', 'Reps', 'Load', 'Rest s', 'Notes', ''].forEach(t => hd.appendChild(el('span', t))); tb.appendChild(hd);
+      sh.rows.filter(x => x.sec === sk).forEach(x => {
+        const line = el('div', null, null, 'lt-r' + (x.id === sh.cur ? ' on' : '') + (x.done ? ' done' : ''));
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = x.done; cb.onchange = () => { if (cb.checked && x.id === sh.cur) exDone(x); else { x.done = cb.checked; changed(); } }; line.appendChild(cb);
+        line.appendChild(el('button', x.id === sh.cur ? '●' : '▶', () => setCur(x.id), 'lt-go'));
+        const f = (key, w, type) => { const i = el('input'); i.value = x[key] == null ? '' : x[key]; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets); } changed(false); }; line.appendChild(i); return i; };
+        f('name', '100%'); f('sets', '52px', 'number'); f('reps', '64px'); f('load', '72px'); f('rest', '60px', 'number'); f('note', '100%');
+        line.appendChild(el('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; changed(); }, 'lt-del'));
+        tb.appendChild(line);
+      });
+      tb.appendChild(el('button', '＋ Add row', () => { if (sh.rows.length >= 80) return toast('80 rows at most'); sh.rows.push(newRow(sk)); changed(); }, 'lt-add'));
+    });
+    pane.appendChild(tb);
   } else if (LT.panel === 'clock') {
-    pane.appendChild(el('button', 'Countdown', () => { st.clock = { mode: 'down', run: false, dur: k.dur || 60000, el: 0, at: Date.now() }; changed(); }, k.mode === 'down' ? 'on' : ''));
-    pane.appendChild(el('button', 'Stopwatch', () => { st.clock = { mode: 'up', run: false, dur: k.dur, el: 0, at: Date.now() }; changed(); }, k.mode === 'up' ? 'on' : ''));
+    pane.appendChild(el('button', 'Countdown', () => { st.clock = { mode: 'down', run: false, rest: false, dur: k.dur || 60000, el: 0, at: Date.now() }; changed(); }, k.mode === 'down' && !k.rest ? 'on' : ''));
+    pane.appendChild(el('button', 'Rest timer', () => { st.clock = { mode: 'down', run: false, rest: true, dur: k.dur || 60000, el: 0, at: Date.now() }; changed(); }, k.mode === 'down' && k.rest ? 'on' : ''));
+    pane.appendChild(el('button', 'Stopwatch', () => { st.clock = { mode: 'up', run: false, rest: false, dur: k.dur, el: 0, at: Date.now() }; changed(); }, k.mode === 'up' ? 'on' : ''));
     if (k.mode === 'down') {
-      [30, 45, 60, 90, 120, 180, 300].forEach(s => pane.appendChild(el('button', s < 60 ? s + ' s' : s / 60 + ' min', () => { st.clock = { mode: 'down', run: true, dur: s * 1000, el: 0, at: Date.now() }; changed(); })));
+      [30, 45, 60, 90, 120, 180, 300].forEach(s => pane.appendChild(el('button', s < 60 ? s + ' s' : s / 60 + ' min', () => { st.clock = { mode: 'down', run: true, rest: k.rest, dur: s * 1000, el: 0, at: Date.now() }; changed(); })));
       const m = el('input'); m.type = 'number'; m.min = 0; m.max = 360; m.placeholder = 'min'; m.style.maxWidth = '70px';
       const sx = el('input'); sx.type = 'number'; sx.min = 0; sx.max = 59; sx.placeholder = 'sec'; sx.style.maxWidth = '70px';
       pane.appendChild(m); pane.appendChild(sx);
-      pane.appendChild(el('button', 'Set', () => { const d = (clamp(m.value, 0, 360) * 60 + clamp(sx.value, 0, 59)) * 1000; if (!d) return toast('Type minutes and / or seconds'); st.clock = { mode: 'down', run: false, dur: d, el: 0, at: Date.now() }; changed(); }));
+      pane.appendChild(el('button', 'Set', () => { const d = (clamp(m.value, 0, 360) * 60 + clamp(sx.value, 0, 59)) * 1000; if (!d) return toast('Type minutes and / or seconds'); st.clock = { mode: 'down', run: false, rest: k.rest, dur: d, el: 0, at: Date.now() }; changed(); }));
     }
     if (k.mode !== 'off') {
-      const runNow = k.run;
-      pane.appendChild(el('button', runNow ? '⏸ Pause' : '▶ Start', () => {
+      pane.appendChild(el('button', k.run ? '⏸ Pause' : '▶ Start', () => {
         const c2 = st.clock; if (c2.run) { c2.el = elapsed(c2); c2.run = false; } else { if (c2.mode === 'down' && c2.el >= c2.dur) c2.el = 0; c2.at = Date.now(); c2.run = true; } changed();
       }, 'lt-plus'));
       pane.appendChild(el('button', 'Reset', () => { const c2 = st.clock; c2.el = 0; c2.run = false; c2.at = Date.now(); changed(); }));
-      pane.appendChild(el('button', 'Hide', () => { st.clock = { mode: 'off', run: false, dur: k.dur, el: 0, at: Date.now() }; changed(); }));
+      pane.appendChild(el('button', 'Hide', () => { st.clock = { mode: 'off', run: false, rest: false, dur: k.dur, el: 0, at: Date.now() }; changed(); }));
     }
   } else {
-    ['Go!', 'Slow down', 'Go deeper', 'Knees out', 'Chest up', 'Brace your core', 'Good rep!', 'Last rep'].forEach(t => pane.appendChild(el('button', t, () => sendCue(t))));
-    const i = el('input'); i.maxLength = 80; i.placeholder = 'Type a cue and press Enter'; i.onkeydown = ev => { if (ev.key === 'Enter') { sendCue(i.value); i.value = ''; } }; pane.appendChild(i);
+    ['Go!', 'Slow down', 'Go deeper', 'Knees out', 'Chest up', 'Brace your core', 'Breathe', 'Good rep!', 'Last rep', 'Rest now'].forEach(t => pane.appendChild(el('button', t, () => sendCue(t))));
+    const i = el('input'); i.maxLength = 80; i.placeholder = 'Type a cue and press Enter (spoken on the athlete\'s phone)'; i.onkeydown = ev => { if (ev.key === 'Enter') { sendCue(i.value); i.value = ''; } }; pane.appendChild(i);
   }
+  c.scrollTop = keep;
 }
+
 let AC = null;
 function beep(f, d) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; g.gain.value = 0.15; o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + d); } catch (e) {} }
 
@@ -538,12 +706,12 @@ function showRoom() {
   if (!r) { r = document.createElement('div'); r.id = 'ltRoom'; r.className = 'lt-room'; document.body.appendChild(r); }
   r.style.display = 'flex';
   const RN = { coach: 'Coach', client: 'Athlete', parent: 'Parent (watching)' };
-  r.innerHTML = `<div class="lt-top"><div style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
+  r.innerHTML = `<div class="lt-top"><img class="lt-logo" src="assets/bm-logo.png" alt="BIOMOTOR"><div style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
     ${LT.minor ? '<span class="lt-chip minor" title="Under 18: the parent can watch this session">👪 Under 18 · parent can watch</span>' : ''}
     <span class="lt-chip" id="ltNet" style="cursor:pointer" title="Tap for connection details">Connecting…</span><span class="lt-chip" id="ltClock">0:00</span>${LT.role === 'coach' ? '<button class="lt-chip" id="ltInvite" style="border:0;cursor:pointer;background:#f26a1b;color:#fff">🔗 Invite link</button>' : ''}</div>
    <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted disablepictureinpicture poster="${BLANK}"></video><div id="ltAudio" style="display:none"></div>
     <div class="lt-wait" id="ltWait"><div style="font-size:34px">📡</div><div id="ltWaitTx">Starting…</div><button class="btn" id="ltSound" style="display:none">🔊 Tap for sound</button></div>
-    <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
+    <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><div class="lt-sheetv" id="ltSheetView"></div><img class="lt-mark" src="assets/bm-mark.png" alt=""><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
    <div class="lt-coach" id="ltCoach"></div><div class="lt-bar" id="ltBar"></div>`;
   document.getElementById('ltTitleTop').textContent = LT.title || NAMEP;
   document.getElementById('ltSubTop').textContent = [LT.athlete, RN[LT.role] || ''].filter(Boolean).join(' · ');
@@ -572,6 +740,7 @@ function drawBar() {
   if (hasA) b.appendChild(btn('ltMic', LT.mic ? '🎙 Mic' : '🔇 Mic off', LT.mic ? '' : 'off', () => { LT.mic = !LT.mic; LT.local.getAudioTracks().forEach(t => { t.enabled = LT.mic; }); drawBar(); }));
   if (hasV) b.appendChild(btn('ltCam', LT.cam ? '📷 Camera' : '🚫 Camera off', LT.cam ? '' : 'off', () => { LT.cam = !LT.cam; LT.local.getVideoTracks().forEach(t => { t.enabled = LT.cam; }); drawBar(); }));
   if (hasV) b.appendChild(btn('ltFlip', '🔄 Flip', '', flipCam));
+  if (LT.role !== 'coach') b.appendChild(btn('ltSheetBtn', '📋 Workout', '', () => { const v = document.getElementById('ltSheetView'); if (v) { v.style.display = v.style.display === 'block' ? 'none' : 'block'; drawSheetView(); } }));
   if (LT.role === 'coach') b.appendChild(btn('ltTools', '🎛 Coach panel', document.getElementById('ltCoach') && document.getElementById('ltCoach').classList.contains('open') ? 'pri' : '', () => { const c = document.getElementById('ltCoach'); if (c) { c.classList.toggle('open'); drawCoach(); drawBar(); } }));
   b.appendChild(btn('ltLeave', 'Leave', LT.role === 'coach' ? '' : 'red', () => ltLeave('')));
   if (LT.role === 'coach') b.appendChild(btn('ltEndAll', 'End for everyone', 'red', () => ltEnd(LT.id)));
