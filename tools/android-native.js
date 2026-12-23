@@ -1,6 +1,7 @@
 // Adds BIOMOTOR's own native parts to the Android project made by "npx cap add android":
 //  - MainActivity (screenshot block FLAG_SECURE + keep running in the background while a device is connected)
-//  - KeepAliveService + KeepAlivePlugin (foreground service with a notification, like music / fitness apps)
+//  - KeepAliveService + KeepAlivePlugin (foreground service with a notification, like music / fitness apps;
+//    camera + microphone type while a BIOMOTOR Live Session runs, so the call goes on in the background)
 //  - SpeechPlugin (the phone's voice and speech recognition for the Autism speech pages)
 //  - the Android permissions and the service entry in AndroidManifest.xml
 //  - CAMERA (+ microphone) permission: without it Android blocks getUserMedia inside the app
@@ -15,11 +16,11 @@ const src = path.join(root, 'apps/mobile/native-android');
 fs.readdirSync(src).filter(f => f.endsWith('.java')).forEach(f => { fs.copyFileSync(path.join(src, f), path.join(pkgDir, f)); console.log('copied', f); });
 const mf = path.join(android, 'app/src/main/AndroidManifest.xml');
 let x = fs.readFileSync(mf, 'utf8');
-const perms = ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
+const perms = ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
 perms.forEach(p => { if (!x.includes('"' + p + '"')) x = x.replace(/(\s*)<application/, `$1<uses-permission android:name="${p}" />$1<application`); });
 // camera is used but not required, so the app still installs on devices without one
 ['android.hardware.camera', 'android.hardware.camera.autofocus'].forEach(f => { if (!x.includes('"' + f + '"')) x = x.replace(/(\s*)<application/, `$1<uses-feature android:name="${f}" android:required="false" />$1<application`); });
-if (!x.includes('KeepAliveService')) x = x.replace(/<\/application>/, '    <service android:name="com.biomotor.sportsfitness.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice" />\n    </application>');
+if (!x.includes('KeepAliveService')) x = x.replace(/<\/application>/, '    <service android:name="com.biomotor.sportsfitness.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|camera|microphone" />\n    </application>');
 // voice and listener of the phone (SpeechPlugin): Android 11+ shows them to an app only when it asks for them here
 if (!x.includes('android.intent.action.TTS_SERVICE')) x = x.replace(/<\/manifest>/, '    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n        <intent><action android:name="android.speech.RecognitionService" /></intent>\n    </queries>\n</manifest>');
 fs.writeFileSync(mf, x);

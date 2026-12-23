@@ -95,3 +95,26 @@ repository, sk/config.sk or a chat.
 Test: coach panel → 📥 Load from program → pick a session → ▶ on the first main exercise → +1 REP up to the target
 → the set ends, the rest box counts down on the athlete phone with the alarm, the athlete phone says "Rest … seconds"
 and "Rest over. Go!". Send a cue → it shows in the middle and is spoken.
+
+## v274 additions (Dec 23)
+
+Server: run `supabase/stage3/65_live_group.sql` after 63 (adds group sessions). Do not run 63 again after 65.
+Without 65 the app still works for one-athlete sessions; ticking 2 or more athletes shows "needs the server update".
+
+- **Group on one link:** tick up to 12 athletes when you start or schedule. Everyone opens the same join link.
+  Under-18 athletes need a linked parent; their parent can watch. Athletes and parents see only the title and the
+  group size in the list (not the other names).
+- **Big screen:** tap any video – yours or another person's – to make it big; tap the big video to go back. With 3 or
+  more people the coach sees everybody in a grid. **⛶ Full screen** fills the phone / computer screen.
+- **Background:** **⧉ Mini window** (Chrome, Safari, Edge) keeps the video floating while you use another app. The
+  Android app keeps the camera and microphone running with a "BIOMOTOR Live Session" notification – this needs the
+  new Android app (APK) build. iPhone browsers pause your camera while another app is open; sound and the other
+  people's video continue in the mini window where the iPhone allows it.
+- **Screen sharing:** **🖥 Share screen** on a laptop / computer (Chrome, Edge, Safari) for coach and athlete. Phones
+  and tablets cannot share their screen from a browser. Screenshots and screen recording are blocked inside the
+  Android app (already on); a web page cannot block them in a browser, so the video shows a faint name / date mark.
+- **Schedule and reminders:** schedule once or every week (× 2–12). The 📅 Schedule card lists the next 14 days.
+  Reminders 30 minutes before, each On / Off on this device: notification, alarm sound + Join window (while BIOMOTOR is
+  open, also in the background) and a WhatsApp reminder button (WhatsApp opens with the message and join link – you press
+  Send; fully automatic WhatsApp needs the paid WhatsApp Business API). **📅 Calendar** puts the session in the phone's
+  calendar with an alarm 30 minutes before, which rings even when BIOMOTOR is closed.

@@ -11,7 +11,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-// JavaScript: Capacitor.Plugins.BmKeepAlive.start({title, text}) / update({text}) / stop()
+// JavaScript: Capacitor.Plugins.BmKeepAlive.start({title, text, since, call}) / update({text}) / stop()
+// call: true while a BIOMOTOR Live Session runs, so the camera and microphone keep working while another app is open
 @CapacitorPlugin(name = "BmKeepAlive")
 public class KeepAlivePlugin extends Plugin {
 
@@ -27,6 +28,7 @@ public class KeepAlivePlugin extends Plugin {
             i.putExtra("title", call.getString("title", "BIOMOTOR Device Nexus"));
             i.putExtra("text", call.getString("text", "Device connected"));
             i.putExtra("since", call.getDouble("since", 0.0));
+            i.putExtra("call", Boolean.TRUE.equals(call.getBoolean("call", false)));
             ContextCompat.startForegroundService(getContext(), i);
             call.resolve();
         } catch (Exception e) {

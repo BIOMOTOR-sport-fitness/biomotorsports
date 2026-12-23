@@ -94,7 +94,16 @@ public class KeepAliveService extends Service {
             since = (long) intent.getDoubleExtra("since", 0);
         }
         Notification n = build(this);
-        if (Build.VERSION.SDK_INT >= 29) {
+        boolean call = intent != null && intent.getBooleanExtra("call", false);
+        if (Build.VERSION.SDK_INT >= 30 && call) {
+            // live video session: camera + microphone keep running while another app is open
+            try {
+                startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } catch (Exception e) {
+                startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            }
+        } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
         } else {
             startForeground(NOTE_ID, n);
