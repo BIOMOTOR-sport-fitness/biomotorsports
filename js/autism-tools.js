@@ -1,6 +1,6 @@
 /* BIOMOTOR – Autism folder in the sidebar (EX.PX Clinical → Autism):
      Autism guide
-     Speech & Communication (Autism)   Count With Me, picture board, home practice, progress
+     Speech & Communication (Autism)   Count With Me, Speak Read & Write, picture board, home practice, progress
      Autism Games                      five calm hand games
    Each item has its own page and opens the same files as the Games page (games/). Game scores stay on this device;
    Count With Me rounds and a daily speech summary can be saved to an athlete's record (db.autismLog). */
@@ -10,6 +10,7 @@ if (typeof P === 'undefined' || typeof NAV === 'undefined' || !P['expx-autism'])
 const SP = 'autism-speech', GA = 'autism-games';
 const T = [ // page, name, address, icon, short text, folder
  ['autism-count', 'Count With Me: 123 & ABC', 'games/count.html', '<path d="M5 7l2-1.500V18M11 8a2.500 2.500 0 1 1 4.500 1.500L11 18h5M19 6v12"/>', 'Numbers and alphabet in English, Hindi and Marathi. Bio says one, then waits until the child has said it.', SP],
+ ['autism-read', 'Speak, Read & Write: Indian languages', 'games/read.html', '<path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14M6 9h3M6 12h3M15 9h3"/>', 'Vowels, consonants, joined signs and words in 22 Indian languages and English. BIOMOTOR says it and writes it, then listens to the child.', SP],
  ['autism-board', 'Picture Board', 'games/speech.html#board', '<rect x="3" y="3" width="8" height="8" rx="1.500"/><rect x="13" y="3" width="8" height="8" rx="1.500"/><rect x="3" y="13" width="8" height="8" rx="1.500"/><rect x="13" y="13" width="8" height="8" rx="1.500"/>', 'The child taps a picture and the board says the word. Showing words on a board does not stop a child from learning to speak.', SP],
  ['autism-home', 'Home Practice', 'games/speech.html#home', '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>', 'Six short cards for parents, inside things the family already does.', SP],
  ['autism-progress', 'Speech Progress', 'games/speech.html#prog', '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>', 'Pictures the child chose and words an adult heard.', SP],
@@ -38,28 +39,32 @@ let who = '';
 const STEP = ['Together', 'Repeat', 'Whole row', 'On my own', 'Take turns'], LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' }, SAVES = inF(SP).map(t => t[0]);
 const canSave = () => { const me = authUser(); return !!me && !roUser(me) && !portalUser(me); };
 const recs = (id, act) => (db.autismLog || []).filter(x => x.act === act && x.athlete === id);
-const isSpeech = k => k !== 'autism-count' && SAVES.includes(k);
+const isSpeech = k => k !== 'autism-count' && k !== 'autism-read' && SAVES.includes(k);
+const RSTEP = ['Vowels', 'Consonants', 'Join signs', 'Words', 'Own words', 'Build a word'], RLANG = { en: 'English', hi: 'Hindi', mr: 'Marathi', ml: 'Malayalam', te: 'Telugu', ta: 'Tamil', kn: 'Kannada', gu: 'Gujarati', bn: 'Bengali', pa: 'Punjabi', or: 'Odia', as: 'Assamese', ur: 'Urdu', kok: 'Konkani', ne: 'Nepali', sa: 'Sanskrit', mai: 'Maithili', doi: 'Dogri', brx: 'Bodo', mni: 'Manipuri', sat: 'Santali', sd: 'Sindhi', ks: 'Kashmiri' };
 function whoBox(k) {
  if (!canSave()) return ''; if (who && !byId('athletes', who)) who = '';
  return `<div class="card" style="padding:12px 16px"><label for="acWho" style="display:block"><b>${isSpeech(k) ? 'Child using this board' : 'Save results to'}</b></label><select id="acWho" onchange="acSetWho(this.value)" style="margin-top:6px;max-width:420px"><option value="">This device only</option>${nutAthletes().map(a => `<option value="${esc(a.id)}" ${a.id === who ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${isSpeech(k) ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Each child has an own board and own words on this device. A daily summary goes to the child’s record.</p>' : ''}</div>`; }
-const names = (x, v) => x.r.filter(q => q[1] === v).map(q => esc2(x.kind ? q[0] : q[0] + 1)).join(', ') || '—';
+const names = (x, v) => x.r.filter(q => q[1] === v).map(q => esc2(x.kind || x.act === 'read' ? q[0] : q[0] + 1)).join(', ') || '—';
 function recBox(k) {
  const a = who && byId('athletes', who); if (!a || !canSave()) return '';
- const sp = isSpeech(k), L = recs(who, sp ? 'speech' : 'count').slice().sort((x, y) => y.at - x.at), del = x => `<td><button class="btn sm" onclick="acDel('${x.id}')">Delete</button></td>`, wl = q => (Array.isArray(q) ? q : []).map(esc2).join(', ') || '—';
+ const sp = isSpeech(k), rd = k === 'autism-read', L = recs(who, sp ? 'speech' : rd ? 'read' : 'count').slice().sort((x, y) => y.at - x.at), del = x => `<td><button class="btn sm" onclick="acDel('${x.id}')">Delete</button></td>`, wl = q => (Array.isArray(q) ? q : []).map(esc2).join(', ') || '—';
  const rows = L.slice(0, 20).map(x => sp ? `<tr><td>${fmtDate(x.date)}</td><td>${esc2(x.taps || 0)}</td><td>${wl(x.own)}</td><td>${wl(x.shown)}</td><td>${wl(x.said)}</td><td>${wl(x.copied)}</td>${del(x)}</tr>`
-  : `<tr><td>${fmtDate(x.date)}</td><td>${esc(STEP[x.step] || '')}<div class="muted" style="font-size:12px">${x.kind ? (x.kind === 'a' ? 'Alphabet' : 'Numbers') + ', ' + (LANG[x.lang] || '') : 'Numbers'}</div></td><td>${names(x, 'own')}</td><td>${names(x, 'help')}</td><td>${names(x, 'skip')}</td><td>${esc(x.by || '')}</td>${del(x)}</tr>`).join('');
- return `<div class="card"><h3 style="margin-top:0">${sp ? 'Speech and communication' : 'Count With Me'} – ${esc(a.name)}</h3>${L.length ? `<div class="tbl" style="overflow:auto"><table><tr>${(sp ? ['Date', 'Pictures', 'Chosen alone', 'After showing', 'Said', 'Copied', ''] : ['Date', 'Step', 'Said alone', 'With help', 'Skipped first', 'By', '']).map(h => `<th>${h}</th>`).join('')}</tr>${rows}</table></div>${L.length > 20 ? `<p class="muted" style="font-size:12px">Showing the last 20 of ${L.length}.</p>` : ''}` : '<p class="muted" style="margin:0">Nothing saved yet.</p>'}</div>`; }
+  : `<tr><td>${fmtDate(x.date)}</td><td>${esc((rd ? RSTEP : STEP)[x.step] || '')}<div class="muted" style="font-size:12px">${rd ? RLANG[x.lang] || '' : x.kind ? (x.kind === 'a' ? 'Alphabet' : 'Numbers') + ', ' + (LANG[x.lang] || '') : 'Numbers'}</div></td><td>${names(x, 'own')}</td><td>${names(x, 'help')}</td><td>${names(x, 'skip')}</td><td>${esc(x.by || '')}</td>${del(x)}</tr>`).join('');
+ return `<div class="card"><h3 style="margin-top:0">${sp ? 'Speech and communication' : rd ? 'Speak, Read &amp; Write' : 'Count With Me'} – ${esc(a.name)}</h3>${L.length ? `<div class="tbl" style="overflow:auto"><table><tr>${(sp ? ['Date', 'Pictures', 'Chosen alone', 'After showing', 'Said', 'Copied', ''] : ['Date', 'Step', 'Said alone', 'With help', 'Skipped first', 'By', '']).map(h => `<th>${h}</th>`).join('')}</tr>${rows}</table></div>${L.length > 20 ? `<p class="muted" style="font-size:12px">Showing the last 20 of ${L.length}.</p>` : ''}` : '<p class="muted" style="margin:0">Nothing saved yet.</p>'}</div>`; }
 const page = () => location.hash.slice(1), frame = () => document.getElementById('autismFrame');
 const redraw = () => { const b = document.getElementById('acRec'); if (b) b.innerHTML = recBox(page()); };
 function tellFrame() { const f = frame(), a = who && canSave() && byId('athletes', who); if (!f || !f.contentWindow) return;
+ if (page() === 'autism-read') { f.contentWindow.postMessage(a ? { type: 'bm-read-who', id: a.id, name: a.name, log: recs(a.id, 'read').slice(-200).map(x => ({ t: x.at, s: x.step, l: x.lang, r: x.r })) } : { type: 'bm-read-who', id: '' }, location.origin); return; }
  f.contentWindow.postMessage(isSpeech(page()) ? { type: 'bm-speech-who', id: a ? a.id : '' } : a ? { type: 'bm-count-who', id: a.id, name: a.name, log: recs(a.id, 'count').slice(-200).map(x => ({ t: x.at, s: x.step, kind: x.kind, l: x.lang, r: x.r })) } : { type: 'bm-count-who', id: '' }, location.origin); }
 window.acSetWho = v => { who = v; tellFrame(); redraw(); };
 window.acDel = id => { if (!canSave()) return; db.autismLog = (db.autismLog || []).filter(x => x.id !== id); save(); redraw(); if (!isSpeech(page())) tellFrame(); toast('Deleted'); };
 addEventListener('message', e => {
  const f = frame(), m = e.data; if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !m) return;
- if (m.type === 'bm-count-ready' || m.type === 'bm-speech-ready') { if (who) tellFrame(); return; }
+ if (m.type === 'bm-count-ready' || m.type === 'bm-read-ready' || m.type === 'bm-speech-ready') { if (who) tellFrame(); return; }
  if (!canSave() || !who || m.who !== who || !byId('athletes', who)) return;
  const by = (authUser() || {}).name || '', str = (v, n) => String(v == null ? '' : v).slice(0, n), words = q => (Array.isArray(q) ? q : []).slice(0, 80).map(x => str(x, 24)); db.autismLog = db.autismLog || [];
+ if (m.type === 'bm-read') { const q = m.round || {}, r = (Array.isArray(q.r) ? q.r : []).slice(0, 10).filter(z => Array.isArray(z) && ['own', 'help', 'skip'].includes(z[1])).map(z => [str(z[0], 24), z[1]]); if (!r.length || !RLANG[q.l]) return;
+  db.autismLog.push({ id: uid('au'), act: 'read', athlete: who, date: today(), at: Date.now(), step: Math.max(0, Math.min(5, q.s | 0)), lang: q.l, r, by }); save(); redraw(); }
  if (m.type === 'bm-count') { const q = m.round || {}, r = (Array.isArray(q.r) ? q.r : []).slice(0, 10).filter(z => Array.isArray(z) && ['own', 'help', 'skip'].includes(z[1])).map(z => [str(z[0], 6), z[1]]); if (!r.length) return;
   db.autismLog.push({ id: uid('au'), act: 'count', athlete: who, date: today(), at: Date.now(), step: Math.max(0, Math.min(4, q.s | 0)), kind: q.kind === 'a' ? 'a' : 'n', lang: LANG[q.l] ? q.l : 'en', r, by }); save(); redraw(); }
  if (m.type === 'bm-speech') { const date = /^\d{4}-\d\d-\d\d$/.test(m.date) ? m.date : today(), id = 'as_' + who + '_' + date + '_' + str(m.dev, 8).replace(/\W/g, '');

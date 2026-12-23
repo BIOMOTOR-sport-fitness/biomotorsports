@@ -1,5 +1,5 @@
 -- =====================================================================
--- 63_live_training.sql  (Dec 23, v269 – BIOMOTOR Live Session, step 1)
+-- 63_live_training.sql  (Dec 23, v271 – BIOMOTOR Live Session, step 1)
 -- Run once in the SQL Editor of the TEST project first (biomotor-test), after 2_rules.sql.
 -- Run it on the PRODUCTION project (biomotor-production) only after the test passes and Shubham says yes.
 -- Safe to run twice. Changes no existing data. Adds 2 tables, 7 functions and 2 Realtime rules.

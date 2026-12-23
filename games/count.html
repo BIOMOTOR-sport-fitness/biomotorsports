@@ -67,7 +67,7 @@ header .w{display:flex;gap:14px;align-items:center;justify-content:space-between
 </style>
 <section class="prog"><div class="w" style="padding-block:20px"><h2>What needs practice</h2><p id="sum">No rounds yet. Results are kept on this device only.</p><div id="bars"></div><button id="wipe" hidden style="margin-top:10px">Clear results</button></div></section>
 <section class="info"><div class="w" style="padding-block:20px"><h2>How the five steps work</h2><ul><li><b>1 Together:</b> Bio says each one first, then Bio and the child say it at the same time.</li><li><b>2 Repeat:</b> Bio says 1, the child says 1. Bio says 2, the child says 2. The child’s 2 stays empty until the child says it.</li><li><b>3 Whole row:</b> Bio counts the full row first, then the child counts the full row.</li><li><b>4 On my own:</b> The numbers are hidden and the child starts. Bio speaks only when the child is silent.</li><li><b>5 Take turns:</b> Bio says 1, the child says 2. This is a different game on purpose, so the child learns when to repeat and when to carry on.</li></ul><p style="margin-top:12px">Listening can mishear a child, above all with single letters. The adult’s tap always decides. Practice activity, not a treatment or a test. A speech-language pathologist or special educator should set the goals. Stop if the child is upset.</p></div></section>
-<script src="voice.js"></script>
+<script src="native-voice.js"></script><script src="voice.js"></script>
 <script src="myvoice.js"></script>
 <script>
 {
@@ -99,7 +99,7 @@ const JOKE=/albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|fred|good new
 const best=l=>VO.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(l)&&!JOKE.test(v.name)).sort((a,b)=>vq(b)-vq(a))[0],vq=v=>(/premium|enhanced|natural|neural|siri/i.test(v.name+v.voiceURI)?4:0)+(/google/i.test(v.name)?3:0)+(v.default?1:0);
 const voice=()=>C.l==='mr'?best('mr')||best('hi'):C.l==='hi'?best('hi'):best('en-in')||best('en-gb')||best('en');
 function note(bad){const v=voice(),n=$('note'),none=!!VO.length&&!v;n.hidden=!bad&&!none&&BMVoice.ok&&(!v||!(C.l==='mr'&&!v.lang.toLowerCase().startsWith('mr')));
- n.textContent=!BMVoice.ok?'This app cannot speak. Open app.biomotorsports.com in Chrome or Safari, or say Bio’s part yourself.':none?`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`:bad?'Bio could not speak on this device. Turn the volume up, switch silent mode off, then tap “Test Bio’s voice”.':'No Marathi voice on this device, so a Hindi voice reads the Marathi words.'}
+ n.textContent=!BMVoice.ok?BMNative.tip+' Or say Bio’s part yourself.':none?`No ${LN[C.l]} voice on this device. Please say Bio’s part yourself.`:bad?'Bio could not speak on this device. Turn the volume up, switch silent mode off, then tap “Test Bio’s voice”.':'No Marathi voice on this device, so a Hindi voice reads the Marathi words.'}
 const vopt=()=>({lang:C.l+'-IN',voice:voice(),rate:C.r||.8});
 /* ends when the word has really been said; the child's turn opens only after that */
 async function speak(k){mouth('o');const r=run,t0=spoken(k),v=voice(),own=BMMine.has(C.l+':'+t0)&&await BMMine.play(C.l+':'+t0)==='ok',x=r!==run?'':own?'ok':(!v&&VO.length)?'fail':await BMVoice.say(C.k==='a'&&C.l==='en'&&!demo?t0.toLowerCase():t0,vopt());if(r!==run)return;mouth('');if(own)return;if(x==='fail'){note(1);say(`Adult: say ${lab(k)}`);await wait(1600)}else if(x==='ok')note()}

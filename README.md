@@ -72,6 +72,7 @@ The platform opens only after sign-in.
   1. Put the repo name in `sk/config.sk` → `github = your-user/your-repo`, and push.
   2. GitHub → **Actions** → **Build BIOMOTOR apps** → **Run workflow** (or push a tag like `v1.0.0`).
   3. After ~15 minutes the files appear under **Releases**: `BIOMOTOR-Android.apk`, `BIOMOTOR-Windows-Setup.exe`, `BIOMOTOR-Mac.dmg`, `BIOMOTOR-Linux.AppImage`. The download page links to the latest release automatically.
+- **Android signing key:** the APK is signed with one fixed key kept in the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`, so a new APK installs over the old one as an update (no uninstall, no new sign-in). The repository variable `ANDROID_KEY_SHA256` holds the key's fingerprint, and the build stops if an APK is signed with any other key. Never change or lose this key: a new key means every phone must uninstall the app once more. Without the secrets the build uses a new random key and phones must uninstall the old app first.
 - Android project: `apps/mobile` (Capacitor). Desktop project: `apps/desktop` (Electron). `tools/prepare-web.js` copies the website into each app and bakes in the Supabase keys from `sk/config.sk`.
 - Store publishing (Google Play / Apple App Store) needs developer accounts and app signing — not required for the download page.
 

@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v269, step 1: sidebar page + live video room, join link, timer, sets & reps)
+/* BIOMOTOR – BIOMOTOR Live Session (v271, step 1: sidebar page + live video room, join link, timer, sets & reps)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
