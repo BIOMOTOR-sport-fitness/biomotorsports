@@ -3,7 +3,7 @@
 # Android app (Capacitor): name, version and the parts it is built with.
 {
   "name": "biomotor-mobile",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "BIOMOTOR Sport and Fitness — Android app (Capacitor)",
   "scripts": {

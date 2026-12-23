@@ -1,6 +1,7 @@
 // Adds BIOMOTOR's own native parts to the Android project made by "npx cap add android":
 //  - MainActivity (screenshot block FLAG_SECURE + keep running in the background while a device is connected)
 //  - KeepAliveService + KeepAlivePlugin (foreground service with a notification, like music / fitness apps)
+//  - SpeechPlugin (the phone's voice and speech recognition for the Autism speech pages)
 //  - the Android permissions and the service entry in AndroidManifest.xml
 //  - CAMERA (+ microphone) permission: without it Android blocks getUserMedia inside the app
 //    (Live VBT Track, 3D Motion Lab, Video Jump Test)
@@ -19,6 +20,8 @@ perms.forEach(p => { if (!x.includes('"' + p + '"')) x = x.replace(/(\s*)<applic
 // camera is used but not required, so the app still installs on devices without one
 ['android.hardware.camera', 'android.hardware.camera.autofocus'].forEach(f => { if (!x.includes('"' + f + '"')) x = x.replace(/(\s*)<application/, `$1<uses-feature android:name="${f}" android:required="false" />$1<application`); });
 if (!x.includes('KeepAliveService')) x = x.replace(/<\/application>/, '    <service android:name="com.biomotor.sportsfitness.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice" />\n    </application>');
+// voice and listener of the phone (SpeechPlugin): Android 11+ shows them to an app only when it asks for them here
+if (!x.includes('android.intent.action.TTS_SERVICE')) x = x.replace(/<\/manifest>/, '    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n        <intent><action android:name="android.speech.RecognitionService" /></intent>\n    </queries>\n</manifest>');
 fs.writeFileSync(mf, x);
-const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
+const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && x.includes('TTS_SERVICE') && fs.existsSync(path.join(pkgDir, 'SpeechPlugin.java')) && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
 console.log(ok ? 'BIOMOTOR native parts added (screenshot block + background devices + camera)' : 'Something is missing'); if (!ok) process.exit(1);
