@@ -104,9 +104,13 @@ jobs:
         env:
           KS_FP: ${{ vars.ANDROID_KEY_SHA256 }}
         run: |
-          FP=$(keytool -printcert -jarfile BIOMOTOR-Android.apk | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$AS" ]; then FP=$("$AS" verify --print-certs BIOMOTOR-Android.apk | grep -m1 'SHA-256 digest' | sed 's/.*: *//')
+          else FP=$(keytool -printcert -jarfile BIOMOTOR-Android.apk | grep -m1 'SHA256:' | sed 's/.*SHA256: *//'); fi
+          FP=$(echo "$FP" | tr -d ': ' | tr 'a-f' 'A-F'); WANT=$(echo "$KS_FP" | tr -d ': ' | tr 'a-f' 'A-F')
           echo "APK signing key SHA-256: $FP"
-          if [ -n "$KS_FP" ] && [ "$FP" != "$KS_FP" ]; then echo "::error::The APK is not signed with the fixed BIOMOTOR key ($KS_FP)"; exit 1; fi
+          if [ -z "$FP" ]; then echo "::error::Could not read the APK's signing key"; exit 1; fi
+          if [ -n "$WANT" ] && [ "$FP" != "$WANT" ]; then echo "::error::The APK is not signed with the fixed BIOMOTOR key"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: android, path: BIOMOTOR-Android.apk }
 
