@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v274: live video room, group sessions, join link, workout sheet EX.PX, timer / rest, spoken cues, screen sharing, schedule and reminders)
+/* BIOMOTOR – BIOMOTOR Live Session (v275: live video room, group sessions, join link, workout sheet EX.PX, timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -564,7 +564,7 @@ function showCue(text) { const c = document.getElementById('ltCue'); if (!c) ret
    clock: mode 'off' | 'down' (countdown) | 'up' (stopwatch); rest = the countdown is a rest; dur = countdown length (ms);
           el = time already run (ms) while paused; run = running. On the wire "el" is the time run at the moment of
           sending, so the phones' own clocks do not need to agree.
-   sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), cur = the row being done,
+   sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), vg ('female' | 'male' voice), cur = the row being done,
           rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, load, rest (s), note, done, set (current set), log (reps per set) }.
    Only a coach changes the state; everybody else shows it. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(+n || 0)));
@@ -572,8 +572,10 @@ const SECS = [['warm', 'Warm-up'], ['main', 'Main training'], ['cool', 'Cool-dow
 const rid2 = () => 'r' + Math.random().toString(36).slice(2, 9);
 const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', load: '', rest: sec === 'main' ? 60 : 0, note: '', done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
 const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return isFinite(n) && n > 0 ? n : 0; };
+// the coach's last choice of voice is the start value of the next session
+const VG_KEY = 'bm_live_voice', savedVg = () => { try { return localStorage.getItem(VG_KEY) === 'male' ? 'male' : 'female'; } catch (e) { return 'female'; } };
 function blankSt() { return { v: 0, clock: { mode: 'off', run: false, rest: false, dur: 60000, el: 0, at: 0 },
-  sheet: { title: '', auto: true, voice: true, show: true, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
+  sheet: { title: '', auto: true, voice: true, vg: savedVg(), show: true, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
 function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
 function keepSt() { try { if (LT.role === 'coach' && LT.id) sessionStorage.setItem('bm_live_st_' + LT.id, JSON.stringify(LT.st)); } catch (e) {} }
 function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
@@ -594,13 +596,14 @@ function applySt(w, remote) {
   const rows = (Array.isArray(k.rows) ? k.rows : []).slice(0, 80).map(cleanRow);
   const next = { v: +w.v || 0,
     clock: { mode: ['off', 'down', 'up'].includes(c.mode) ? c.mode : 'off', run: !!c.run, rest: !!c.rest, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now() },
-    sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, show: k.show !== false, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
+    sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, vg: k.vg === 'male' ? 'male' : 'female', show: k.show !== false, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
   if (remote) announce(prev, next);
   LT.st = next; LT.endBeep = 0; drawHud(); drawSheetView();
 }
 /* what the athlete's phone shows big and says aloud when the coach changes something */
 function announce(a, b) {
   const ra = curRow(a), rb = curRow(b), say = b.sheet.voice;
+  if (say && a.v && (a.sheet.vg || 'female') !== b.sheet.vg) { speak(vgSample(b.sheet.vg), b.sheet.vg); return; }
   if (rb && (!ra || ra.id !== rb.id)) { flash('NEXT'); if (say) speak('Next exercise. ' + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + ' sets of ' + (rb.reps || 'reps') : '')); return; }
   if (rb && ra && ra.id === rb.id) {
     const x = ra.log[ra.set - 1] || 0, y = rb.log[rb.set - 1] || 0;
@@ -612,11 +615,30 @@ function announce(a, b) {
   if (cb.rest && cb.run && cb.mode === 'down' && !(ca.rest && ca.run) && say) speak('Rest ' + Math.round(cb.dur / 1000) + ' seconds');
 }
 const curRow = st => st && st.sheet ? st.sheet.rows.find(r => r.id === st.sheet.cur) || null : null;
-function speak(t) {
+/* Female / male voice. Browsers do not say whether a voice is male or female, so the known voice names are listed here
+   (Apple, Google / Samsung on Android, Chrome, Edge, Windows). English (India) first, then UK, US and other English.
+   A device without a known male voice uses its own voice with a lower pitch. */
+const VG_NAMES = {
+  male: /\bmale\b|en-in-x-(end|ene)\b|en-gb-x-(rjs|gbb|gbd)\b|en-us-x-(iom|iol|tpd)\b|SMTm\d|\b(Rishi|Aman|Prabhat|Ravi|Daniel|Arthur|Oliver|Jamie|George|Ryan|Thomas|Aaron|Alex|Evan|Nathan|Tom|David|Mark|Guy|Eric|Steffan|Christopher|Roger|Andrew|AndrewMultilingual|Brian|BrianMultilingual)\b/i,
+  female: /\bfemale\b|en-in-x-(ena|enc)\b|en-gb-x-(gba|gbc|gbg)\b|en-us-x-(tpc|iob|iog|tpf|sfg)\b|SMTf\d|\b(Isha|Tara|Sangeeta|Veena|Neerja|Heera|Kate|Stephanie|Serena|Martha|Hazel|Susan|Sonia|Libby|Samantha|Ava|Zoe|Allison|Nicky|Joelle|Zira|Jenny|Aria|Michelle|Google US English)\b/i
+};
+const vgSample = g => g === 'male' ? 'Male voice' : 'Female voice';
+function pickVoice(g) {
+  try {
+    const rank = v => { const l = String(v.lang).replace('_', '-').toLowerCase(); return (l === 'en-in' ? 0 : l === 'en-gb' ? 2 : l === 'en-us' ? 4 : 6) + (v.localService ? 0 : 1); };
+    return (speechSynthesis.getVoices() || []).filter(v => /^en/i.test(v.lang) && VG_NAMES[g].test(v.name)).sort((a, b) => rank(a) - rank(b))[0] || null;
+  } catch (e) { return null; }
+}
+try { if (window.speechSynthesis) speechSynthesis.getVoices(); } catch (e) {}   // Chrome loads its list only after the first question
+function speak(t, vg, plain) {
   try {
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' || !t) return;
+    const g = (vg || (LT.st && LT.st.sheet && LT.st.sheet.vg)) === 'male' ? 'male' : 'female', v = plain ? null : pickVoice(g);
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(String(t).slice(0, 200)); u.lang = 'en-IN'; u.rate = 1;
+    const u = LT.utt = new SpeechSynthesisUtterance(String(t).slice(0, 200)); u.lang = 'en-IN'; u.rate = 1;
+    if (v) { u.voice = v; u.lang = v.lang.replace('_', '-'); } else if (g === 'male') u.pitch = 0.6;
+    // the chosen voice does not work here (for example an online voice on a weak network): say it with the device's own voice
+    if (v) u.onerror = e => { if (LT.utt === u && !/interrupted|canceled|not-allowed/.test((e && e.error) || '')) speak(t, g, true); };
     speechSynthesis.speak(u);
   } catch (e) {}
 }
@@ -782,6 +804,18 @@ function drawCoach() {
     const ti = el('input'); ti.maxLength = 80; ti.placeholder = 'Workout name'; ti.value = sh.title; ti.oninput = () => { sh.title = ti.value.slice(0, 80); changed(false); }; ti.style.maxWidth = '220px'; opt.appendChild(ti);
     opt.appendChild(el('button', sh.auto ? '⚙ Auto' : '✋ Manual', () => { sh.auto = !sh.auto; changed(); toast(sh.auto ? 'Auto: sets, rest and next exercise follow by themselves' : 'Manual: you tick, rest and move on yourself'); }, sh.auto ? 'on' : ''));
     opt.appendChild(el('button', sh.voice ? '🔊 Voice on' : '🔇 Voice off', () => { sh.voice = !sh.voice; changed(); }, sh.voice ? 'on' : ''));
+    if (sh.voice) {
+      const vs = el('select'); vs.id = 'ltVg'; vs.title = 'Voice on the athlete\'s phone'; vs.setAttribute('aria-label', 'Voice: female or male');
+      [['female', '👩 Female voice'], ['male', '👨 Male voice']].forEach(([v, l]) => { const o = el('option', l); o.value = v; vs.appendChild(o); });
+      vs.value = sh.vg === 'male' ? 'male' : 'female';
+      vs.onchange = () => {
+        sh.vg = vs.value === 'male' ? 'male' : 'female'; try { localStorage.setItem(VG_KEY, sh.vg); } catch (e) {}
+        // the athlete's phone says a sample; while nobody is connected the coach's own phone says it
+        if (!Object.values(LT.peers).some(p => p.dc && p.dc.readyState === 'open')) speak(vgSample(sh.vg), sh.vg);
+        changed();
+      };
+      opt.appendChild(vs);
+    }
     opt.appendChild(el('button', sh.show ? '👁 On screen' : '🙈 Hidden', () => { sh.show = !sh.show; changed(); }));
     opt.appendChild(el('button', '📥 Load from program', loadProgram));
     opt.appendChild(el('button', 'Reset ticks', () => { if (!confirm('Clear the ticks and the reps of every exercise?')) return; sh.rows.forEach(x => { x.done = false; x.set = 1; x.log = x.log.map(() => 0); }); sh.cur = ''; changed(); }));
