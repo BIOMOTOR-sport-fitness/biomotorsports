@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v271, step 1: sidebar page + live video room, join link, timer, sets & reps)
+/* BIOMOTOR – BIOMOTOR Live Session (v272, step 1: sidebar page + live video room, join link, timer, sets & reps)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -27,7 +27,10 @@
 if (typeof P === 'undefined' || typeof NAV === 'undefined') return;
 const E = typeof esc === 'function' ? esc : s => String(s == null ? '' : s);
 const KEY = 'live-session', NAMEP = 'BIOMOTOR Live Session', GRP = 'BIOMOTOR LIVE SESSION';
-const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+// an empty picture: the Android app's video player otherwise shows a big grey "play" picture until the first frame arrives
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const hasRelay = list => (list || []).some(x => [].concat(x.urls || []).some(u => /^turns?:/i.test(String(u))));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /* ---------- sidebar: its own section for staff, and for athletes / parents ---------- */
@@ -76,6 +79,8 @@ if (!document.getElementById('ltCss')) {
 .lt-stage video{width:100%;height:100%;object-fit:contain;background:#000}
 .lt-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:#c8cfdc;font-size:15px}
 .lt-cue{position:absolute;left:50%;top:12%;transform:translateX(-50%);max-width:92%;background:rgba(242,106,27,.94);color:#fff;font-size:clamp(22px,6vw,54px);font-weight:800;padding:10px 22px;border-radius:16px;text-align:center;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.lt-tap{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);z-index:3;padding:14px 22px;border-radius:14px;border:0;background:#f26a1b;color:#fff;font:inherit;font-size:17px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}
+.lt-diag{position:absolute;left:10px;top:10px;max-width:min(92%,420px);background:rgba(5,7,11,.9);border:1px solid #343a4d;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45;color:#dfe5f0;z-index:4;display:none}
 .lt-open #modal{z-index:9050}.lt-open #toast{z-index:9100}
 .lt-hud{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;max-width:60%}
 .lt-box{background:rgba(5,7,11,.78);border:2px solid #f26a1b;border-radius:14px;padding:6px 14px;text-align:right;color:#fff}
@@ -269,7 +274,7 @@ async function iceFor(id) {
     if (r.status === 404) { LT.noRelay = true; return STUN; }
     const j = r.ok ? await r.json() : null;
     const s = j && Array.isArray(j.iceServers) ? j.iceServers.filter(x => x && x.urls) : [];
-    return s.length ? s : STUN;
+    return s.length ? s.concat(STUN) : STUN;
   } catch (e) { return STUN; }
 }
 async function getMedia(role) {
@@ -343,6 +348,7 @@ async function peerSig(p, m) {
       await p.pc.setRemoteDescription(m.d);
       if (m.d.type === 'offer') { await p.pc.setLocalDescription(); sig({ t: 'sdp', to: p.id, d: p.pc.localDescription && p.pc.localDescription.toJSON ? p.pc.localDescription.toJSON() : p.pc.localDescription }); }
     } else if (m.t === 'ice' && m.c) {
+      const t = candType(m.c.candidate); p.theirs[t] = (p.theirs[t] || 0) + 1;
       try { await p.pc.addIceCandidate(m.c); } catch (e) { if (!p.ignore) throw e; }
     }
   } catch (e) { console.warn('live room', e); }
@@ -358,16 +364,17 @@ function newPeer(id, role, name) {
     try { p.making = true; await pc.setLocalDescription(); sig({ t: 'sdp', to: id, d: pc.localDescription && pc.localDescription.toJSON ? pc.localDescription.toJSON() : pc.localDescription }); }
     catch (e) { console.warn('live offer', e); } finally { p.making = false; }
   };
-  pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', to: id, c: e.candidate.toJSON() }); };
+  p.mine = {}; p.theirs = {}; p.born = Date.now();
+  pc.onicecandidate = e => { if (e.candidate) { const t = candType(e.candidate.candidate); p.mine[t] = (p.mine[t] || 0) + 1; sig({ t: 'ice', to: id, c: e.candidate.toJSON() }); } };
   pc.ontrack = e => { p.stream = e.streams && e.streams[0] ? e.streams[0] : (p.stream || new MediaStream()); if (!e.streams || !e.streams[0]) p.stream.addTrack(e.track); playAudio(p); pickMain(); drawThumbs(); };
   pc.onconnectionstatechange = () => {
     const c = pc.connectionState;
     clearTimeout(p.discT);
-    if (c === 'connected') { clearTimeout(p.failT); status(''); pickMain(); if (!p.tuned) { p.tuned = 1; pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') tuneSender(s); }); } }
+    if (c === 'connected') { clearTimeout(p.failT); status(''); pickMain(); playAll(false); if (!p.tuned) { p.tuned = 1; pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') tuneSender(s); }); } }
     else if (c === 'disconnected') { p.discT = setTimeout(() => { try { if (pc.connectionState === 'disconnected') pc.restartIce(); } catch (e) {} }, 6000); status('Connection weak – trying to keep the video…', 'warn'); }
     else if (c === 'failed') {
       try { pc.restartIce(); } catch (e) {}
-      status('The video could not get through this network. Trying again…', 'bad');
+      status(noRoute(), 'bad');
       clearTimeout(p.failT); p.failT = setTimeout(() => { if (LT.peers[id] === p && pc.connectionState !== 'connected') { dropPeer(id); hello(); } }, 20000);
     }
     drawThumbs();
@@ -533,13 +540,15 @@ function showRoom() {
   const RN = { coach: 'Coach', client: 'Athlete', parent: 'Parent (watching)' };
   r.innerHTML = `<div class="lt-top"><div style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
     ${LT.minor ? '<span class="lt-chip minor" title="Under 18: the parent can watch this session">👪 Under 18 · parent can watch</span>' : ''}
-    <span class="lt-chip" id="ltNet">Connecting…</span><span class="lt-chip" id="ltClock">0:00</span>${LT.role === 'coach' ? '<button class="lt-chip" id="ltInvite" style="border:0;cursor:pointer;background:#f26a1b;color:#fff">🔗 Invite link</button>' : ''}</div>
-   <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted></video><div id="ltAudio" style="display:none"></div>
+    <span class="lt-chip" id="ltNet" style="cursor:pointer" title="Tap for connection details">Connecting…</span><span class="lt-chip" id="ltClock">0:00</span>${LT.role === 'coach' ? '<button class="lt-chip" id="ltInvite" style="border:0;cursor:pointer;background:#f26a1b;color:#fff">🔗 Invite link</button>' : ''}</div>
+   <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted disablepictureinpicture poster="${BLANK}"></video><div id="ltAudio" style="display:none"></div>
     <div class="lt-wait" id="ltWait"><div style="font-size:34px">📡</div><div id="ltWaitTx">Starting…</div><button class="btn" id="ltSound" style="display:none">🔊 Tap for sound</button></div>
-    <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-thumbs" id="ltThumbs"></div></div>
+    <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
    <div class="lt-coach" id="ltCoach"></div><div class="lt-bar" id="ltBar"></div>`;
   document.getElementById('ltTitleTop').textContent = LT.title || NAMEP;
   document.getElementById('ltSubTop').textContent = [LT.athlete, RN[LT.role] || ''].filter(Boolean).join(' · ');
+  document.getElementById('ltTap').onclick = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {} playAll(true); };
+  document.getElementById('ltNet').onclick = () => { const d = document.getElementById('ltDiag'); if (d) { d.style.display = d.style.display === 'block' ? 'none' : 'block'; diag(); } };
   document.getElementById('ltSound').onclick = () => { Object.values(LT.peers).forEach(p => { if (p.audio) p.audio.play().catch(() => {}); }); const v = document.getElementById('ltMain'); if (v) v.play().catch(() => {}); document.getElementById('ltSound').style.display = 'none'; status(''); };
   document.body.style.overflow = 'hidden'; document.body.classList.add('lt-open');
   const inv = document.getElementById('ltInvite'); if (inv) inv.onclick = () => ltShare(LT.id);
@@ -574,14 +583,23 @@ function pickMain() {
   if (!LT.main || !LT.peers[LT.main] || !LT.peers[LT.main].stream) LT.main = ids.find(k => LT.peers[k].role === want) || ids[0] || '';
   const v = document.getElementById('ltMain'); if (!v) return;
   const s = LT.main ? LT.peers[LT.main].stream : null;
-  if (v.srcObject !== s) { v.srcObject = s; if (s) v.play().catch(() => {}); }
+  if (v.srcObject !== s) { v.srcObject = s; if (s) v.play().catch(() => { const b = document.getElementById('ltTap'); if (b) b.style.display = ''; }); }
   if (s) status('');
+}
+function playAll(fromTap) {
+  const els = [document.getElementById('ltMain')].concat([...document.querySelectorAll('#ltThumbs video')]).filter(v => v && v.srcObject);
+  Object.values(LT.peers).forEach(p => { if (p.audio && p.audio.srcObject) els.push(p.audio); });
+  let refused = false;
+  Promise.all(els.map(v => v.play().catch(() => { refused = true; }))).then(() => {
+    const b = document.getElementById('ltTap'); if (b) b.style.display = refused ? '' : 'none';
+    if (fromTap && refused) toast('The phone did not allow it – tap once more');
+  });
 }
 function playAudio(p) {
   const box = document.getElementById('ltAudio'); if (!box || !p.stream || !p.stream.getAudioTracks().length) return;
   if (!p.audio) { p.audio = document.createElement('audio'); p.audio.autoplay = true; p.audio.setAttribute('playsinline', ''); box.appendChild(p.audio); }
   if (p.audio.srcObject !== p.stream) p.audio.srcObject = p.stream;
-  p.audio.play().catch(() => { const b = document.getElementById('ltSound'); if (b) { b.style.display = ''; status('Tap the button for sound'); } });
+  p.audio.play().catch(() => { const b = document.getElementById('ltTap'); if (b) b.style.display = ''; });
 }
 function drawSelf() { drawThumbs(); }
 function drawThumbs() {
@@ -591,7 +609,7 @@ function drawThumbs() {
   const make = (key, label, stream, cls, onclick) => {
     want.add(key);
     let d = box.querySelector(`[data-k="${key}"]`);
-    if (!d) { d = document.createElement('div'); d.dataset.k = key; d.innerHTML = '<video playsinline autoplay muted></video><span></span>'; box.appendChild(d); }
+    if (!d) { d = document.createElement('div'); d.dataset.k = key; d.innerHTML = '<video playsinline autoplay muted disablepictureinpicture poster="' + BLANK + '"></video><span></span>'; box.appendChild(d); }
     d.className = 'lt-thumb ' + (cls || '');
     d.querySelector('span').textContent = label;
     const v = d.querySelector('video'); if (v.srcObject !== stream) { v.srcObject = stream || null; if (stream) v.play().catch(() => {}); }
@@ -637,9 +655,29 @@ async function stats() {
     const loss = recv ? lost / (lost + recv) : 0;
     const q = p.pc.connectionState !== 'connected' ? 'bad' : (rtt != null && rtt > 400) || loss > 0.05 || (fps != null && fps < 12) ? 'warn' : 'ok';
     el.className = 'lt-chip ' + q;
+    if (p.pc.connectionState !== 'connected') {
+      el.className = 'lt-chip bad'; el.textContent = p.pc.connectionState === 'failed' ? 'Not connected' : 'Connecting…';
+      if (Date.now() - p.born > 20000 && !LT.saidRoute) { LT.saidRoute = 1; status(noRoute(), 'bad'); }
+      diag(); return;
+    }
+    LT.saidRoute = 0;
     el.textContent = (q === 'ok' ? 'Good' : q === 'warn' ? 'Weak' : 'Poor') + (h ? ' · ' + h + 'p' : '') + (fps != null ? ' ' + fps + 'fps' : '') + (rtt != null ? ' · ' + rtt + ' ms' : '') + (relay ? ' · relay' : '');
     p.stat = { rtt, fps, h, relay, loss };
+    diag();
   } catch (e) {}
+}
+function candType(c) { const m = String(c || '').match(/ typ (host|srflx|prflx|relay)/); return m ? m[1] : 'other'; }
+function noRoute() {
+  return hasRelay(LT.ice) ? 'The video cannot get through, even through the relay server. Check both internet connections and press Leave, then Join again.'
+    : 'The two phones cannot reach each other directly on these networks (common between Wi-Fi and mobile data). A relay server is needed – it is not set up yet.';
+}
+function diag() {
+  const d = document.getElementById('ltDiag'); if (!d || d.style.display !== 'block') return;
+  const fmt = o => Object.keys(o || {}).length ? Object.entries(o).map(([k, n]) => k + ' ' + n).join(', ') : 'none';
+  const rows = Object.values(LT.peers).map(p => `<div style="margin-top:6px"><b>${E(p.name || p.role)}</b>: ${E(p.pc.connectionState)} · network ${E(p.pc.iceConnectionState)} · setup ${E(p.pc.signalingState)}<br>
+    routes found here: ${E(fmt(p.mine))}<br>routes from the other phone: ${E(fmt(p.theirs))}</div>`).join('');
+  d.innerHTML = `<b>Connection details</b> <span style="opacity:.7">(tap the badge to close)</span><br>Relay server: ${hasRelay(LT.ice) ? 'yes' : 'not set up'}${rows || '<div style="margin-top:6px">Nobody else here yet.</div>'}
+    <div style="opacity:.7;margin-top:6px">host = same Wi-Fi, srflx = through the internet, relay = through the relay server</div>`;
 }
 async function wakeOn() { try { if ('wakeLock' in navigator) LT.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (LT.on && document.visibilityState === 'visible') wakeOn(); });
@@ -653,7 +691,7 @@ function ltLeave(note) {
   clearInterval(LT.helloT); clearInterval(LT.statT); clearInterval(LT.clockT); clearInterval(LT.tickT); clearTimeout(LT.cueT); clearTimeout(LT.flashT);
   try { LT.wake && LT.wake.release(); } catch (e) {}
   if (ch) setTimeout(() => { try { SB.removeChannel ? SB.removeChannel(ch) : ch.unsubscribe(); } catch (e) {} }, 300);
-  Object.assign(LT, { on: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null });
+  Object.assign(LT, { on: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null, saidRoute: 0 });
   try { SB.rpc('live_leave', { p_session: id }).then(() => {}, () => {}); } catch (e) {}
   const r = document.getElementById('ltRoom'); if (r) { r.style.display = 'none'; r.innerHTML = ''; }
   document.body.style.overflow = ''; document.body.classList.remove('lt-open');
