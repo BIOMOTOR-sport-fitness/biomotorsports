@@ -1,4 +1,4 @@
-// BIOMOTOR – Online Live Training: relay (TURN) server details for one live session.  (v269, OPTIONAL)
+// BIOMOTOR – BIOMOTOR Live Session: relay (TURN) server details for one live session.  (v269, OPTIONAL)
 //
 // Why: most phones connect straight to each other (STUN only, free). Some mobile networks (for example some Jio
 // connections) block that, and then the video needs a relay (TURN). This function gives a signed-in member of a live

@@ -1,17 +1,24 @@
-# Online Live Training – step 1 test (v269)
+# BIOMOTOR Live Session – step 1 test (v269)
 
 Branch: `online-live-training`. Nothing here touches the live site or the production project.
 
 ## What step 1 has
 
-- A new sidebar section **ONLINE LIVE TRAINING** (staff, athletes and parents).
+- A new sidebar section **BIOMOTOR LIVE SESSION** (staff, athletes and parents).
 - Coach: **Start a live session** for one athlete (now or at a set time), list of sessions, **Join**, **End**, **Who joined**.
 - Athlete: their sessions with a red **LIVE** mark and a **Join** button.
 - Parent of an under-18 athlete: the child's sessions, **Watch** (camera and microphone stay off) and **Who joined**.
 - Live room: full-screen video of the other person, your own picture small, mic / camera / flip camera, connection quality
   (Good / Weak / Poor, resolution, fps, delay, "relay"), session clock.
-- Coach tools in the room: big **cues** on the athlete's screen (Go!, Knees out, typed cues…) and a **rest timer**
-  (30 s – 2 min) that counts down with beeps on every phone.
+- **Join link** like Google Meet (`https://app.biomotorsports.com/#join-<session id>`): coach presses **🔗 Link** in the list or
+  **🔗 Invite link** in the room, copies or shares it. The athlete opens it, signs in if asked and presses **Join**.
+  The link lets in only the people the server allows (table below); anyone else sees "you cannot join this live session".
+- **🎛 Coach panel** in the room, three tabs. Everything shows live on every phone in the session (top right of the video):
+  - **Sets & reps:** exercise name, target sets and reps, **+1 REP** for each rep (big "+1" and a beep on the athlete's
+    phone), −1 rep, **Set done ▶ next**, optional automatic rest countdown after each set, reset, hide / show.
+  - **Timer:** countdown (presets 30 s – 5 min or your own minutes and seconds) or stopwatch; start, pause, reset, hide.
+    The last 3 seconds beep; at zero the screen shows TIME.
+  - **Cues:** big instructions on the athlete's screen (Go!, Knees out, typed cues…).
 - The app does not reload itself for an update while a live session is open.
 
 ## Server rules (checked on a local PostgreSQL copy of 1_tables.sql + 2_rules.sql)
@@ -37,11 +44,16 @@ Branch: `online-live-training`. Nothing here touches the live site or the produc
    Do **not** switch off "Allow public access" in Realtime Settings.
 2. On the laptop, open the branch on localhost with the test project (as for the earlier stage tests).
 3. Window 1 (normal): sign in as the TEST coach. Window 2 (Incognito): sign in as the TEST athlete.
-4. Coach: Online Live Training → choose the test athlete → **Start now**. The room opens.
-5. Athlete: Online Live Training → the session shows **LIVE** → **Join** → allow camera and microphone.
-6. Check: both see each other within about 10 seconds; the quality chip says Good; a cue and a 30 s timer show on the
-   athlete window; **End for everyone** closes the athlete's room with "The coach ended the session."
-7. If the test athlete is under 18: a third window as the TEST parent can **Watch**, and **Who joined** lists everyone.
+4. Coach: BIOMOTOR Live Session → choose the test athlete → **Start now**. The room opens.
+5. Athlete: BIOMOTOR Live Session → the session shows **LIVE** → **Join** → allow camera and microphone.
+6. Check: both see each other within about 10 seconds; the quality chip says Good.
+7. Coach panel → Sets & reps: type "Back squat", 3 sets × 5 reps, tap **+1 REP** five times → the athlete window shows
+   REPS 1/5 … 5/5 with a "+1" each time and "Set 1 done!". Tap **Set done ▶ next** → SET 2/3.
+8. Coach panel → Timer: Countdown 30 s → the athlete window counts down with beeps; Stopwatch → Start / Pause match.
+9. Join link: coach presses **🔗 Invite link**, copies it; open it in the athlete window → **Join** is offered.
+   Open it in a third window signed in as another academy's account → "you cannot join".
+10. **End for everyone** closes the athlete's room with "The coach ended the session."
+11. If the test athlete is under 18: a third window as the TEST parent can **Watch**, and **Who joined** lists everyone.
 
 ## Test 2 – two phones in different places
 
