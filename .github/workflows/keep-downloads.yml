@@ -1,0 +1,31 @@
+# The download page links to releases/latest/download/<file>. When one app could not be built (for example no Mac runner was free),
+# this adds the newest earlier copy of the missing file to the latest release, so no download link breaks.
+name: Keep all downloads working
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Build BIOMOTOR apps']
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add missing files from earlier releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          have=$(gh release view "$latest" --json assets --jq '.assets[].name')
+          for f in BIOMOTOR-Android.apk BIOMOTOR-Windows-Setup.exe BIOMOTOR-Mac.dmg BIOMOTOR-Linux.AppImage; do
+            if echo "$have" | grep -qx "$f"; then echo "$f is there"; continue; fi
+            for t in $(gh release list --limit 20 --exclude-drafts --json tagName --jq '.[].tagName'); do
+              if [ "$t" != "$latest" ] && gh release download "$t" -p "$f" -D keep 2>/dev/null; then gh release upload "$latest" "keep/$f"; echo "$f added from $t"; break; fi
+            done
+          done
