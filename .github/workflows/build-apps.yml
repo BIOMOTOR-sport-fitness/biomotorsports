@@ -69,12 +69,48 @@ jobs:
         run: |
           cp -r android-res/. android/app/src/main/res/
           ls android/app/src/main/res/mipmap-anydpi-v26
+      # One fixed signing key, so a new APK installs over the old one as an update
+      # (no uninstall, no new sign-in). The key lives only in the repository secrets:
+      #   ANDROID_KEYSTORE_BASE64  the keystore file (.p12), base64
+      #   ANDROID_KEYSTORE_PASSWORD  its password (same for the key)
+      #   ANDROID_KEY_ALIAS  the key's name in the keystore
+      # Without these secrets the APK is signed with a new random key, as before, and phones
+      # must uninstall the old app first. Never change or lose the key: a new key means one more uninstall.
       - name: Build APK
         working-directory: apps/mobile/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          set -e
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            KS="$RUNNER_TEMP/biomotor-release.p12"
+            printf '%s' "$KS_B64" | base64 -d > "$KS"
+            echo "Signing with the fixed BIOMOTOR key"
+            ./gradlew assembleDebug --no-daemon \
+              -Pandroid.injected.signing.store.file="$KS" \
+              -Pandroid.injected.signing.store.password="$KS_PASS" \
+              -Pandroid.injected.signing.key.alias="$KS_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KS_PASS"
+            rm -f "$KS"
+          else
+            echo "::warning::No fixed signing key in the repository secrets – this APK gets a new random key, so phones must uninstall the old app first."
+            ./gradlew assembleDebug --no-daemon
+          fi
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/BIOMOTOR-Android.apk"
+      - name: Show the APK's signing key
+        env:
+          KS_FP: ${{ vars.ANDROID_KEY_SHA256 }}
+        run: |
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$AS" ]; then FP=$("$AS" verify --print-certs BIOMOTOR-Android.apk | grep -m1 'SHA-256 digest' | sed 's/.*: *//')
+          else FP=$(keytool -printcert -jarfile BIOMOTOR-Android.apk | grep -m1 'SHA256:' | sed 's/.*SHA256: *//'); fi
+          FP=$(echo "$FP" | tr -d ': ' | tr 'a-f' 'A-F'); WANT=$(echo "$KS_FP" | tr -d ': ' | tr 'a-f' 'A-F')
+          echo "APK signing key SHA-256: $FP"
+          if [ -z "$FP" ]; then echo "::error::Could not read the APK's signing key"; exit 1; fi
+          if [ -n "$WANT" ] && [ "$FP" != "$WANT" ]; then echo "::error::The APK is not signed with the fixed BIOMOTOR key"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: android, path: BIOMOTOR-Android.apk }
 
