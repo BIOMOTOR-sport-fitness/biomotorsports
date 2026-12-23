@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v273: live video room, join link, workout sheet EX.PX, timer / rest, spoken cues)
+/* BIOMOTOR – BIOMOTOR Live Session (v274: live video room, group sessions, join link, workout sheet EX.PX, timer / rest, spoken cues, screen sharing, schedule and reminders)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -97,6 +97,17 @@ if (!document.getElementById('ltCss')) {
 .lt-sheetv{position:absolute;left:10px;top:10px;max-width:min(78%,360px);max-height:70%;overflow:auto;background:rgba(5,7,11,.88);border:1px solid #343a4d;border-radius:12px;padding:8px 10px;z-index:4;display:none;font-size:13px}
 .lt-sv-h{font-weight:800;color:#ffb27f;margin-bottom:4px}.lt-sv-s{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin:6px 0 2px}
 .lt-sv-r{display:grid;grid-template-columns:22px 1fr;column-gap:4px;padding:3px 0}.lt-sv-r i{grid-column:2;font-style:normal;color:#9aa3b5;font-size:12px}.lt-sv-r.on b{color:#ffb27f}.lt-sv-r.done b{text-decoration:line-through;opacity:.7}
+.lt-athbox{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px;margin-top:6px}
+.lt-athrow{display:flex;gap:8px;align-items:center;padding:5px 0;margin:0;font-weight:400;cursor:pointer;border-bottom:1px solid var(--line)}.lt-athrow:last-child{border-bottom:0}
+.lt-sw{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;font-weight:400;cursor:pointer}
+.lt-calday{font-weight:800;font-size:12.5px;margin:10px 0 2px;color:var(--accent)}.lt-calrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
+.lt-grid2{position:absolute;inset:0;display:none;gap:4px;padding:4px;align-content:center}.lt-isgrid .lt-grid2{display:grid}.lt-isgrid #ltMain{visibility:hidden}
+.lt-gtile{position:relative;background:#111;border:2px solid #2a3142;border-radius:10px;overflow:hidden;cursor:pointer;aspect-ratio:3/4;max-height:calc((100vh - 200px) / 2)}
+.lt-gtile video{width:100%;height:100%;object-fit:cover}.lt-gtile span{position:absolute;left:4px;bottom:4px;font-size:11px;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
+.lt-gtile.self video{transform:scaleX(-1)}.lt-gtile.self.back video{transform:none}
+#ltMain{cursor:pointer}#ltMain.mirror{transform:scaleX(-1)}
+.lt-chipp{align-self:flex-end;font-size:11px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px}
+.lt-wm{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.35);pointer-events:none;z-index:2;white-space:nowrap}
 .lt-tap{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);z-index:3;padding:14px 22px;border-radius:14px;border:0;background:#f26a1b;color:#fff;font:inherit;font-size:17px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}
 .lt-diag{position:absolute;left:10px;top:10px;max-width:min(92%,420px);background:rgba(5,7,11,.9);border:1px solid #343a4d;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45;color:#dfe5f0;z-index:4;display:none}
 .lt-open #modal{z-index:9050}.lt-open #toast{z-index:9100}
@@ -130,35 +141,139 @@ if (!document.getElementById('ltCss')) {
 /* ---------- page ---------- */
 P[KEY] = function () {
   const u = me();
-  const h = head('Train online', NAMEP, 'Live video training with a coach, from anywhere. Video goes straight from phone to phone and is never recorded.');
+  const h = head('Train online', NAMEP, 'Live video training with a coach, one athlete or a group, from anywhere. Video goes straight between the phones and is never recorded.');
   if (!cloudOk()) return h + `<div class="card empty">BIOMOTOR Live Session needs the BIOMOTOR cloud and a signed-in account. Check the internet and sign in again.</div>`;
   const staff = !isPortal(u);
   const canCreate = staff && !isViewer(u);
-  setTimeout(() => ltLoad(false), 0);
+  setTimeout(() => { ltLoad(false); ltAthFilter(); }, 0);
   return h + `<div class="lt-grid"><div>
    ${canCreate ? createCard() : ''}
    <div class="card"><div class="row" style="justify-content:space-between"><b>${staff ? 'Live sessions' : u && u.role === 'Parent' ? 'Live sessions of your child' : 'My live sessions'}</b>
      <button class="btn sm" onclick="ltLoad(true)">↻ Refresh</button></div>
      <div id="ltList" style="margin-top:6px">${listHtml()}</div></div>
-  </div><div>${tipsCard(staff, u)}</div></div>`;
+  </div><div>
+   <div class="card"><b>📅 Schedule (next 14 days)</b><div id="ltCal" style="margin-top:6px">${calHtml()}</div></div>
+   ${remCard(staff)}
+   ${tipsCard(staff, u)}</div></div>`;
 };
 
+const athsForCreate = () => (db.athletes || []).filter(a => a && a.status !== 'Inactive' && !a.deletedAt && (!BMT.athUuid || BMT.athUuid(a.id)))
+  .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 function createCard() {
-  const aths = (db.athletes || []).filter(a => a && a.status !== 'Inactive' && !a.deletedAt && (!BMT.athUuid || BMT.athUuid(a.id)))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const aths = athsForCreate();
   if (!aths.length) return `<div class="card"><b>Start a live session</b><p class="muted" style="margin:6px 0 0">Add an athlete first (with a login), then start a live session for them here.</p></div>`;
   const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + 15 * 60000).toISOString().slice(0, 16);
   return `<div class="card"><b>Start a live session</b>
-  <div class="muted" style="font-size:13px;margin:2px 0 10px">The athlete opens ${E(NAMEP)} on their phone and presses Join. Under 18: a parent login must be linked, and the parent can watch.</div>
-  <label class="muted" style="font-size:12px">Athlete</label>
-  <select id="ltAth" style="width:100%;margin:3px 0 8px" onchange="ltAthNote()">${aths.map(a => `<option value="${E(a.id)}">${E(a.name)}${a.sport ? ' · ' + E(a.sport) : ''}</option>`).join('')}</select>
-  <div id="ltAthNote" class="muted" style="font-size:12.5px;margin:-4px 0 8px">${under18(aths[0]) ? '👪 Under 18 (or no date of birth): the parent can watch this session.' : ''}</div>
+  <div class="muted" style="font-size:13px;margin:2px 0 8px">Tick one athlete for personal training, or up to 12 for a group – everyone joins with the same link. Under 18: a parent login must be linked, and the parent can watch.</div>
+  <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><input id="ltAthQ" placeholder="Search athletes" oninput="ltAthFilter()" style="flex:1;min-width:140px"><span class="muted" style="font-size:12.5px" id="ltAthN">0 ticked</span></div>
+  <div id="ltAthBox" class="lt-athbox">${aths.map(a => `<label class="lt-athrow" data-n="${E(String(a.name || '').toLowerCase())}"><input type="checkbox" class="lt-athck" value="${E(a.id)}" onchange="ltAthNote()" style="width:auto"> <span>${E(a.name)}${a.sport ? ' <span class="muted">· ' + E(a.sport) + '</span>' : ''}${under18(a) ? ' <span class="muted">· 👪 under 18</span>' : ''}</span></label>`).join('')}</div>
+  <div id="ltAthNote" class="muted" style="font-size:12.5px;margin:4px 0 8px"></div>
   <label class="muted" style="font-size:12px">Session name</label>
   <input id="ltTitle" maxlength="120" placeholder="e.g. Lower body strength" value="Live training" style="width:100%;margin:3px 0 8px">
-  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" id="ltNowBtn" onclick="ltCreate(true)">● Start now</button>
-   <span class="muted" style="font-size:12px">or</span><input id="ltAt" type="datetime-local" value="${now}" style="min-width:180px"><button class="btn" onclick="ltCreate(false)">Schedule</button></div></div>`;
+  <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" id="ltNowBtn" onclick="ltCreate(true)">● Start now</button>
+   <span class="muted" style="font-size:12px">or schedule</span><input id="ltAt" type="datetime-local" value="${now}" style="min-width:180px">
+   <select id="ltRep" style="width:auto"><option value="1">Once</option>${[2, 3, 4, 6, 8, 12].map(n => `<option value="${n}">Every week × ${n}</option>`).join('')}</select>
+   <button class="btn" onclick="ltCreate(false)">📅 Schedule</button></div></div>`;
 }
-function ltAthNote() { const s = document.getElementById('ltAth'), n = document.getElementById('ltAthNote'); if (!s || !n) return; const a = (db.athletes || []).find(x => String(x.id) === s.value); n.textContent = under18(a) ? '👪 Under 18 (or no date of birth): the parent can watch this session.' : ''; }
+function ltAthFilter() {
+  const q = String((document.getElementById('ltAthQ') || {}).value || '').toLowerCase().trim();
+  document.querySelectorAll('#ltAthBox .lt-athrow').forEach(l => { l.style.display = !q || l.dataset.n.includes(q) ? '' : 'none'; });
+}
+const tickedAths = () => [...document.querySelectorAll('#ltAthBox .lt-athck:checked')].map(c => c.value);
+function ltAthNote() {
+  const ids = tickedAths(), n = document.getElementById('ltAthNote'), c = document.getElementById('ltAthN');
+  if (c) c.textContent = ids.length + ' ticked' + (ids.length > 1 ? ' · group session' : '');
+  if (!n) return;
+  const minors = ids.map(id => (db.athletes || []).find(x => String(x.id) === id)).filter(a => under18(a));
+  n.textContent = (ids.length > 12 ? '12 athletes at most. ' : '') + (minors.length ? '👪 ' + minors.length + ' under 18 (or no date of birth): their parent can watch this session.' : '');
+}
+
+function remCard(staff) {
+  const R = remGet();
+  const sw = (k, l, d) => `<label class="lt-sw"><input type="checkbox" style="width:auto" ${R[k] ? 'checked' : ''} onchange="ltRemSet('${k}',this.checked)"> <span><b>${l}</b><br><span class="muted" style="font-size:12px">${d}</span></span></label>`;
+  return `<div class="card"><b>⏰ Reminders 30 min before</b>
+   ${sw('note', 'Notification', 'A notification on this device. Works while BIOMOTOR is open (also in the background).')}
+   ${sw('alarm', 'Alarm sound', 'An alarm sound and a Join window on this device while BIOMOTOR is open.')}
+   ${staff ? sw('wa', 'WhatsApp reminder', 'The reminder window gets a WhatsApp button per athlete with the message and the join link ready – you press Send in WhatsApp.') : ''}
+   <p class="muted" style="font-size:12px;margin:8px 0 0">For an alarm that rings even when BIOMOTOR is closed, press <b>📅 Calendar</b> on a session: it goes into your phone's calendar with an alarm 30 minutes before.</p></div>`;
+}
+const REMK = 'bm_live_rem';
+function remGet() { let o = {}; try { o = JSON.parse(localStorage.getItem(REMK) || '{}') || {}; } catch (e) {} return Object.assign({ note: true, alarm: true, wa: true }, o); }
+function ltRemSet(k, on) {
+  const o = remGet(); o[k] = !!on; try { localStorage.setItem(REMK, JSON.stringify(o)); } catch (e) {}
+  if (k === 'note' && on && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  toast((on ? 'On: ' : 'Off: ') + ({ note: 'notification', alarm: 'alarm sound', wa: 'WhatsApp reminder' })[k]);
+}
+
+const upcoming = () => (LT.list || []).filter(s => (s.status === 'open' || s.status === 'live') && new Date(s.starts_at) > Date.now() - 3600000 && new Date(s.starts_at) < Date.now() + 14 * 86400000)
+  .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+function calHtml() {
+  if (LT.list === null) return '<p class="muted">Loading…</p>';
+  const L = upcoming(); if (!L.length) return '<p class="muted">Nothing scheduled. Use 📅 Schedule to plan a session.</p>';
+  let day = '';
+  return L.map(s => {
+    const d = new Date(s.starts_at), k = d.toDateString(), id = UUID.test(s.id) ? s.id : '';
+    const hd = k !== day ? (day = k, `<div class="lt-calday">${E(d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }))}</div>`) : '';
+    return hd + `<div class="lt-calrow"><b>${E(d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</b><span style="flex:1;min-width:120px">${E(s.title)}<br><span class="muted" style="font-size:12px">${E(s.athlete_name || '')}</span></span>
+      ${id ? `<button class="btn sm" onclick="ltIcs('${id}')">📅 Calendar</button>` : ''}${id && s.my_role === 'coach' ? `<button class="btn sm" onclick="ltWa('${id}')">💬 WhatsApp</button>` : ''}</div>`;
+  }).join('');
+}
+
+/* calendar: a .ics file (iPhone, Outlook, most Android calendars) with an alarm 30 minutes before, or Google Calendar */
+const icsT = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsEsc = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
+function ltIcs(id) {
+  const s = (LT.list || []).find(x => x.id === id); if (!s) return;
+  const a = new Date(s.starts_at), b = new Date(a.getTime() + 60 * 60000), url = joinUrl(id);
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BIOMOTOR//Live Session//EN', 'BEGIN:VEVENT', 'UID:' + id + '@biomotorsports.com', 'DTSTAMP:' + icsT(new Date()),
+    'DTSTART:' + icsT(a), 'DTEND:' + icsT(b), 'SUMMARY:' + icsEsc('BIOMOTOR Live Session – ' + s.title), 'DESCRIPTION:' + icsEsc('Join: ' + url), 'URL:' + url,
+    'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('BIOMOTOR Live Session in 30 minutes'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const g = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('BIOMOTOR Live Session – ' + s.title) + '&dates=' + icsT(a) + '/' + icsT(b) + '&details=' + encodeURIComponent('Join: ' + url);
+  modal(`<h3 style="margin-top:0">📅 Add to calendar</h3><p class="muted" style="margin-top:0">${E(s.title)} · ${E(fmtWhen(s.starts_at))}</p>
+   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" id="ltIcsBtn">Calendar file (alarm 30 min before)</button><a class="btn" href="${E(g)}" target="_blank" rel="noopener">Google Calendar</a><button class="btn ghost" onclick="closeModal()">Close</button></div>
+   <p class="muted" style="font-size:12.5px;margin:10px 0 0">The calendar file works on iPhone, Outlook and most Android calendars and rings 30 minutes before. Google Calendar uses your own reminder setting (usually 30 minutes).</p>`);
+  document.getElementById('ltIcsBtn').onclick = () => {
+    try { const u = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), l = document.createElement('a'); l.href = u; l.download = 'biomotor-live-session.ics'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+    catch (e) { toast('This device cannot save the file – use Google Calendar'); }
+  };
+}
+/* WhatsApp: the message and the join link are written for you; you press Send in WhatsApp (no automatic sending) */
+function waPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 10) d = '91' + d; if (d.length === 11 && d[0] === '0') d = '91' + d.slice(1); return d.length >= 11 && d.length <= 15 ? d : ''; }
+function ltWa(id) {
+  const s = (LT.list || []).find(x => x.id === id); if (!s) return;
+  const map = (BMT.ctx && BMT.ctx.athApp) || {}, aths = (s.athlete_ids || []).map(u => (db.athletes || []).find(a => String(a.id) === String(map[u]))).filter(Boolean);
+  const msg = `Hi! Reminder: BIOMOTOR Live Session "${s.title}" at ${fmtWhen(s.starts_at)}. Join here: ${joinUrl(id)}`;
+  const link = ph => 'https://wa.me/' + (ph ? ph : '') + '?text=' + encodeURIComponent(msg);
+  modal(`<h3 style="margin-top:0">💬 WhatsApp reminder</h3><p class="muted" style="margin-top:0">WhatsApp opens with the message ready. Check it and press Send.</p>
+   <div style="max-height:50vh;overflow:auto">${aths.map(a => { const p = waPhone(a.phone), pp = under18(a) ? waPhone(a.parentPhone || a.parent_phone) : ''; return `<div class="lt-row"><span style="flex:1">${E(a.name)}</span>${p ? `<a class="btn sm" target="_blank" rel="noopener" href="${E(link(p))}">Athlete</a>` : ''}${pp ? `<a class="btn sm" target="_blank" rel="noopener" href="${E(link(pp))}">Parent</a>` : ''}${!p && !pp ? `<a class="btn sm" target="_blank" rel="noopener" href="${E(link(''))}">Choose contact</a>` : ''}</div>`; }).join('') || `<a class="btn" target="_blank" rel="noopener" href="${E(link(''))}">Open WhatsApp</a>`}</div>
+   <div style="text-align:right;margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
+}
+
+/* reminder engine: while BIOMOTOR is open on this device (also in a background tab), 30 minutes before each session */
+const REMDONE = 'bm_live_remdone';
+function remCheck() {
+  if (!cloudOk() || LT.on) return;
+  const R = remGet(); if (!R.note && !R.alarm && !R.wa) return;
+  let done = {}; try { done = JSON.parse(localStorage.getItem(REMDONE) || '{}') || {}; } catch (e) {}
+  const now = Date.now();
+  const due = upcoming().filter(s => { const t = new Date(s.starts_at).getTime(); return t - now <= 30 * 60000 && t - now > -10 * 60000 && !done[s.id]; });
+  if (!due.length) return;
+  due.forEach(s => { done[s.id] = now; });
+  Object.keys(done).forEach(k => { if (now - done[k] > 3 * 86400000) delete done[k]; });
+  try { localStorage.setItem(REMDONE, JSON.stringify(done)); } catch (e) {}
+  const s = due[0], mins = Math.max(0, Math.round((new Date(s.starts_at) - now) / 60000)), text = `${s.title} starts ${mins ? 'in ' + mins + ' min' : 'now'} (${fmtWhen(s.starts_at)})`;
+  if (R.note && 'Notification' in window && Notification.permission === 'granted') {
+    try { navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration().then(g => g ? g.showNotification('BIOMOTOR Live Session', { body: text, tag: 'live-' + s.id, requireInteraction: true }) : new Notification('BIOMOTOR Live Session', { body: text })).catch(() => {}) : new Notification('BIOMOTOR Live Session', { body: text }); } catch (e) {}
+  }
+  if (R.alarm) { alarm(); setTimeout(alarm, 1500); setTimeout(alarm, 3000); }
+  if (R.alarm || R.wa) {
+    const id = UUID.test(s.id) ? s.id : '';
+    modal(`<h3 style="margin-top:0">⏰ BIOMOTOR Live Session</h3><p>${E(text)}</p><div class="row" style="gap:8px;flex-wrap:wrap">${id && s.joinable ? `<button class="btn pri" onclick="closeModal();ltJoin('${id}')">● Join</button>` : ''}${id && R.wa && s.my_role === 'coach' ? `<button class="btn" onclick="ltWa('${id}')">💬 WhatsApp reminder</button>` : ''}<button class="btn" onclick="closeModal()">Close</button></div>`);
+  }
+}
+setInterval(() => { try { remCheck(); } catch (e) {} }, 30000);
+// keep the list fresh for the reminders even when this page is not open (every 5 minutes)
+setInterval(() => { if (!LT.on && cloudOk() && location.hash !== '#' + KEY) { LT.listAt = 0; ltLoad(true); } }, 5 * 60000);
 
 function tipsCard(staff, u) {
   return `<div class="card"><b>How it works</b><ol style="margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55">
@@ -178,12 +293,13 @@ function listHtml() {
     const btn = !id || !s.joinable ? '' : s.my_role === 'parent' ? `<button class="btn sm pri" onclick="ltJoin('${id}')">👁 Watch</button>` : `<button class="btn sm pri" onclick="ltJoin('${id}')">● Join</button>`;
     const end = id && s.my_role === 'coach' && (live || open) ? `<button class="btn sm ghost danger" onclick="ltEnd('${id}')">${live ? 'End' : 'Cancel'}</button>` : '';
     const log = id && (s.my_role === 'coach' || s.my_role === 'parent') ? `<button class="btn sm ghost" onclick="ltLog('${id}')">Who joined</button>` : '';
-    const link = id && s.my_role === 'coach' && (live || open) ? `<button class="btn sm" onclick="ltShare('${id}')">🔗 Link</button>` : '';
-    return `<div class="lt-row"><div style="flex:1;min-width:180px"><b>${E(s.title)}</b> ${state}${s.minor ? ' <span class="pill" title="Under 18: the parent can watch">👪 Under 18</span>' : ''}
-      <div class="muted" style="font-size:12.5px">${E(s.athlete_name)} · ${E(fmtWhen(s.started_at || s.starts_at))} · by ${E(s.created_by_name)}</div></div>${btn}${link}${end}${log}</div>`;
+    const link = id && s.my_role === 'coach' && (live || open) ? `<button class="btn sm" onclick="ltShare('${id}')">🔗 Link</button><button class="btn sm" onclick="ltWa('${id}')">💬</button>` : '';
+    const cal = id && (live || open) ? `<button class="btn sm ghost" title="Add to calendar" onclick="ltIcs('${id}')">📅</button>` : '';
+    return `<div class="lt-row"><div style="flex:1;min-width:180px"><b>${E(s.title)}</b> ${state}${(s.group_size || 1) > 1 ? ` <span class="pill">👥 ${+s.group_size}</span>` : ''}${s.minor ? ' <span class="pill" title="Under 18: the parent can watch">👪 Under 18</span>' : ''}
+      <div class="muted" style="font-size:12.5px">${E(s.athlete_name)} · ${E(fmtWhen(s.started_at || s.starts_at))} · by ${E(s.created_by_name)}</div></div>${btn}${link}${cal}${end}${log}</div>`;
   }).join('');
 }
-function listDraw() { const el = document.getElementById('ltList'); if (el) el.innerHTML = listHtml(); }
+function listDraw() { const el = document.getElementById('ltList'); if (el) el.innerHTML = listHtml(); const c = document.getElementById('ltCal'); if (c) c.innerHTML = calHtml(); }
 
 async function ltLoad(force) {
   if (!cloudOk() || LT.busy) return;
@@ -199,20 +315,31 @@ async function ltLoad(force) {
   } finally { LT.busy = false; LT.listAt = Date.now(); listDraw(); }
 }
 async function ltCreate(now) {
-  const s = document.getElementById('ltAth'), t = document.getElementById('ltTitle'), at = document.getElementById('ltAt');
-  if (!s || !s.value) return toast('Choose an athlete');
-  const aid = BMT.athUuid ? BMT.athUuid(s.value) : null;
-  if (!aid) return toast('This athlete is not saved in the cloud yet. Wait for the sync and try again.');
+  const t = document.getElementById('ltTitle'), at = document.getElementById('ltAt'), rep = document.getElementById('ltRep');
+  const ids = tickedAths(); if (!ids.length) return toast('Tick at least one athlete');
+  if (ids.length > 12) return toast('12 athletes at most');
+  const uu = ids.map(i => BMT.athUuid ? BMT.athUuid(i) : null);
+  if (uu.some(x => !x)) return toast('An athlete is not saved in the cloud yet. Wait for the sync and try again.');
   let when = new Date();
   if (!now) { when = at && at.value ? new Date(at.value) : null; if (!when || isNaN(when)) return toast('Choose the date and time'); }
+  const times = now ? 1 : Math.max(1, Math.min(12, +(rep && rep.value) || 1)), title = (t && t.value || '').trim() || 'Live training';
   const b = document.getElementById('ltNowBtn'); if (b) b.disabled = true;
+  let first = '', made = 0;
   try {
-    const { data, error } = await SB.rpc('live_create', { p_org: BMT.org, p_athlete: aid, p_title: (t && t.value || '').trim() || 'Live training', p_starts_at: when.toISOString() });
-    if (error) throw error;
-    toast(now ? 'Session created – opening the room' : 'Session scheduled');
+    for (let w = 0; w < times; w++) {
+      const d = new Date(when.getTime() + w * 7 * 86400000);
+      let r = await SB.rpc('live_create_group', { p_org: BMT.org, p_athletes: uu, p_title: title, p_starts_at: d.toISOString() });
+      if (r.error && notReady(r.error)) {
+        if (uu.length > 1) throw new Error('Group sessions need the server update 65_live_group.sql first.');
+        r = await SB.rpc('live_create', { p_org: BMT.org, p_athlete: uu[0], p_title: title, p_starts_at: d.toISOString() });
+      }
+      if (r.error) throw r.error;
+      if (!first) first = String(r.data); made++;
+    }
+    toast(now ? 'Session created – opening the room' : made > 1 ? made + ' weekly sessions scheduled' : 'Session scheduled');
     await ltLoad(true);
-    if (now && UUID.test(String(data))) ltJoin(String(data));
-  } catch (e) { toast(notReady(e) ? 'Server not set up yet (63_live_training.sql)' : errText(e)); modalNote('Could not start the session', errText(e)); }
+    if (now && UUID.test(first)) ltJoin(first);
+  } catch (e) { const m = errText(e); toast(made ? made + ' created, then: ' + m : m); modalNote(made ? 'Some sessions were not created' : 'Could not start the session', (made ? made + ' were created. ' : '') + (notReady(e) ? 'The server is not set up for live sessions yet.' : m)); if (made) ltLoad(true); }
   finally { if (b) b.disabled = false; }
 }
 function modalNote(t, m) { try { modal(`<h3 style="margin-top:0">${E(t)}</h3><p>${E(m)}</p><div style="text-align:right"><button class="btn" onclick="closeModal()">OK</button></div>`); } catch (e) {} }
@@ -314,7 +441,7 @@ async function ltJoin(id) {
   let info;
   try { const { data, error } = await SB.rpc('live_join', { p_session: id }); if (error) throw error; info = data || {}; }
   catch (e) { return modalNote('Could not join', notReady(e) ? 'The server is not set up for live sessions yet.' : errText(e)); }
-  Object.assign(LT, { on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, myName: info.name || (me() || {}).name || '',
+  Object.assign(LT, { on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
     pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'sheet', joinedAt: Date.now() });
   showRoom(); status('Starting camera…');
   LT.local = await getMedia(LT.role);
@@ -332,7 +459,7 @@ async function ltJoin(id) {
     else if (st === 'CHANNEL_ERROR') status('The room refused this connection' + (err && /unauthori|denied|permission/i.test(String(err.message || err)) ? ' (not allowed, or the session has ended).' : '. Check the internet.'), 'bad');
     else if (st === 'TIMED_OUT') status('No answer from the BIOMOTOR cloud. Check the internet.', 'bad');
   });
-  wakeOn();
+  wakeOn(); keepAlive(true);
   clearInterval(LT.statT); LT.statT = setInterval(() => { stats(); if (LT.role === 'coach' && ++LT.n5 % 3 === 0) sendSt(); }, 2000);
 }
 
@@ -374,7 +501,7 @@ async function peerSig(p, m) {
 function newPeer(id, role, name) {
   const pc = new RTCPeerConnection({ iceServers: LT.ice });
   const p = LT.peers[id] = { id, role, name: String(name || '').slice(0, 60), pc, polite: LT.pid > id, making: false, ignore: false, stream: null, dc: null, discT: null, failT: null, tuned: 0, stat: null, audio: null, vSender: null };
-  if (LT.local) LT.local.getTracks().forEach(t => { const s = pc.addTrack(t, LT.local); if (t.kind === 'video') p.vSender = s; });
+  if (LT.local) LT.local.getTracks().forEach(t => { const tt = t.kind === 'video' && LT.sharing ? LT.sharing : t; const s = pc.addTrack(tt, LT.local); if (t.kind === 'video') p.vSender = s; });
   p.dc = pc.createDataChannel('bm', { negotiated: true, id: 0 });
   p.dc.onopen = () => { if (LT.role === 'coach') sendSt(id); else try { p.dc.send(JSON.stringify({ t: 'want' })); } catch (e) {} };
   p.dc.onmessage = e => { let d = null; try { d = JSON.parse(e.data); } catch (x) {} if (d && typeof d.t === 'string') onData(p, d); };
@@ -388,7 +515,7 @@ function newPeer(id, role, name) {
   pc.onconnectionstatechange = () => {
     const c = pc.connectionState;
     clearTimeout(p.discT);
-    if (c === 'connected') { clearTimeout(p.failT); status(''); pickMain(); playAll(false); if (!p.tuned) { p.tuned = 1; pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') tuneSender(s); }); } }
+    if (c === 'connected') { clearTimeout(p.failT); status(''); pickMain(); playAll(false); if (!p.tuned) { p.tuned = 1; pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') tuneSender(s, p); }); } }
     else if (c === 'disconnected') { p.discT = setTimeout(() => { try { if (pc.connectionState === 'disconnected') pc.restartIce(); } catch (e) {} }, 6000); status('Connection weak – trying to keep the video…', 'warn'); }
     else if (c === 'failed') {
       try { pc.restartIce(); } catch (e) {}
@@ -400,12 +527,17 @@ function newPeer(id, role, name) {
   drawThumbs();
   return p;
 }
-async function tuneSender(s) {
+async function tuneSender(s, peer) {
+  // the athlete sends good video to the coach; in a group the athletes see each other in a smaller picture, so phones are not overloaded
   try {
     const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
-    p.encodings[0].maxBitrate = LT.role === 'client' ? 1500000 : 600000;
-    p.encodings[0].maxFramerate = 30;
-    p.degradationPreference = 'maintain-framerate';     // movement needs smooth frames more than sharpness
+    const toCoach = peer && peer.role === 'coach';
+    let br = 600000, down = 1;
+    if (LT.role === 'client') { br = toCoach ? (LT.group ? 900000 : 1500000) : 300000; down = toCoach ? 1 : 2; }
+    else if (LT.role === 'coach' && LT.group) br = 450000;
+    if (LT.sharing) { br = Math.max(br, 1200000); down = 1; }
+    p.encodings[0].maxBitrate = br; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = down;
+    p.degradationPreference = LT.sharing ? 'maintain-resolution' : 'maintain-framerate';
     await s.setParameters(p);
   } catch (e) {}
 }
@@ -709,11 +841,12 @@ function showRoom() {
   r.innerHTML = `<div class="lt-top"><img class="lt-logo" src="assets/bm-logo.png" alt="BIOMOTOR"><div style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
     ${LT.minor ? '<span class="lt-chip minor" title="Under 18: the parent can watch this session">👪 Under 18 · parent can watch</span>' : ''}
     <span class="lt-chip" id="ltNet" style="cursor:pointer" title="Tap for connection details">Connecting…</span><span class="lt-chip" id="ltClock">0:00</span>${LT.role === 'coach' ? '<button class="lt-chip" id="ltInvite" style="border:0;cursor:pointer;background:#f26a1b;color:#fff">🔗 Invite link</button>' : ''}</div>
-   <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted disablepictureinpicture poster="${BLANK}"></video><div id="ltAudio" style="display:none"></div>
+   <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted autopictureinpicture poster="${BLANK}"></video><div class="lt-grid2" id="ltGrid"></div><div class="lt-wm" id="ltWm"></div><div id="ltAudio" style="display:none"></div>
     <div class="lt-wait" id="ltWait"><div style="font-size:34px">📡</div><div id="ltWaitTx">Starting…</div><button class="btn" id="ltSound" style="display:none">🔊 Tap for sound</button></div>
     <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><div class="lt-sheetv" id="ltSheetView"></div><img class="lt-mark" src="assets/bm-mark.png" alt=""><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
    <div class="lt-coach" id="ltCoach"></div><div class="lt-bar" id="ltBar"></div>`;
   document.getElementById('ltTitleTop').textContent = LT.title || NAMEP;
+  document.getElementById('ltWm').textContent = (LT.myName || 'BIOMOTOR') + ' · ' + new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' · BIOMOTOR';
   document.getElementById('ltSubTop').textContent = [LT.athlete, RN[LT.role] || ''].filter(Boolean).join(' · ');
   document.getElementById('ltTap').onclick = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {} playAll(true); };
   document.getElementById('ltNet').onclick = () => { const d = document.getElementById('ltDiag'); if (d) { d.style.display = d.style.display === 'block' ? 'none' : 'block'; diag(); } };
@@ -726,7 +859,7 @@ function showRoom() {
 function status(t, tone) {
   const w = document.getElementById('ltWait'), x = document.getElementById('ltWaitTx');
   if (!w || !x) return;
-  const has = !!(LT.main && LT.peers[LT.main] && LT.peers[LT.main].stream);
+  const has = Object.values(LT.peers).some(p => p.stream && p.stream.getVideoTracks().length);
   if (t) { x.textContent = t; w.style.display = 'flex'; w.style.background = has ? 'rgba(0,0,0,.5)' : ''; }
   else if (has) w.style.display = 'none';
   else { x.textContent = LT.role === 'coach' ? 'Waiting for the athlete to join…' : 'Waiting for the coach…'; w.style.display = 'flex'; w.style.background = ''; }
@@ -740,23 +873,16 @@ function drawBar() {
   if (hasA) b.appendChild(btn('ltMic', LT.mic ? '🎙 Mic' : '🔇 Mic off', LT.mic ? '' : 'off', () => { LT.mic = !LT.mic; LT.local.getAudioTracks().forEach(t => { t.enabled = LT.mic; }); drawBar(); }));
   if (hasV) b.appendChild(btn('ltCam', LT.cam ? '📷 Camera' : '🚫 Camera off', LT.cam ? '' : 'off', () => { LT.cam = !LT.cam; LT.local.getVideoTracks().forEach(t => { t.enabled = LT.cam; }); drawBar(); }));
   if (hasV) b.appendChild(btn('ltFlip', '🔄 Flip', '', flipCam));
+  if (LT.role !== 'parent') b.appendChild(btn('ltShareS', LT.sharing ? '⏹ Stop sharing' : '🖥 Share screen', LT.sharing ? 'pri' : '', ltShareScreen));
+  if (pipOk()) b.appendChild(btn('ltPipB', '⧉ Mini window', '', ltPip));
+  b.appendChild(btn('ltFullB', '⛶ Full screen', '', ltFull));
   if (LT.role !== 'coach') b.appendChild(btn('ltSheetBtn', '📋 Workout', '', () => { const v = document.getElementById('ltSheetView'); if (v) { v.style.display = v.style.display === 'block' ? 'none' : 'block'; drawSheetView(); } }));
   if (LT.role === 'coach') b.appendChild(btn('ltTools', '🎛 Coach panel', document.getElementById('ltCoach') && document.getElementById('ltCoach').classList.contains('open') ? 'pri' : '', () => { const c = document.getElementById('ltCoach'); if (c) { c.classList.toggle('open'); drawCoach(); drawBar(); } }));
   b.appendChild(btn('ltLeave', 'Leave', LT.role === 'coach' ? '' : 'red', () => ltLeave('')));
   if (LT.role === 'coach') b.appendChild(btn('ltEndAll', 'End for everyone', 'red', () => ltEnd(LT.id)));
 }
-function pickMain() {
-  const ids = Object.keys(LT.peers).filter(k => LT.peers[k].stream);
-  // the coach watches the athlete; the athlete and the parent watch the coach (else whoever has video)
-  const want = LT.role === 'coach' ? 'client' : 'coach';
-  if (!LT.main || !LT.peers[LT.main] || !LT.peers[LT.main].stream) LT.main = ids.find(k => LT.peers[k].role === want) || ids[0] || '';
-  const v = document.getElementById('ltMain'); if (!v) return;
-  const s = LT.main ? LT.peers[LT.main].stream : null;
-  if (v.srcObject !== s) { v.srcObject = s; if (s) v.play().catch(() => { const b = document.getElementById('ltTap'); if (b) b.style.display = ''; }); }
-  if (s) status('');
-}
 function playAll(fromTap) {
-  const els = [document.getElementById('ltMain')].concat([...document.querySelectorAll('#ltThumbs video')]).filter(v => v && v.srcObject);
+  const els = [document.getElementById('ltMain')].concat([...document.querySelectorAll('#ltThumbs video, #ltGrid video')]).filter(v => v && v.srcObject);
   Object.values(LT.peers).forEach(p => { if (p.audio && p.audio.srcObject) els.push(p.audio); });
   let refused = false;
   Promise.all(els.map(v => v.play().catch(() => { refused = true; }))).then(() => {
@@ -770,31 +896,137 @@ function playAudio(p) {
   if (p.audio.srcObject !== p.stream) p.audio.srcObject = p.stream;
   p.audio.play().catch(() => { const b = document.getElementById('ltTap'); if (b) b.style.display = ''; });
 }
-function drawSelf() { drawThumbs(); }
-function drawThumbs() {
-  const box = document.getElementById('ltThumbs'); if (!box) return;
-  const RN = { coach: 'Coach', client: 'Athlete', parent: 'Parent' };
-  const want = new Set();
-  const make = (key, label, stream, cls, onclick) => {
-    want.add(key);
-    let d = box.querySelector(`[data-k="${key}"]`);
-    if (!d) { d = document.createElement('div'); d.dataset.k = key; d.innerHTML = '<video playsinline autoplay muted disablepictureinpicture poster="' + BLANK + '"></video><span></span>'; box.appendChild(d); }
-    d.className = 'lt-thumb ' + (cls || '');
-    d.querySelector('span').textContent = label;
-    const v = d.querySelector('video'); if (v.srcObject !== stream) { v.srcObject = stream || null; if (stream) v.play().catch(() => {}); }
-    d.onclick = onclick || null;
-  };
-  if (LT.local && LT.local.getVideoTracks().length) make('self', 'You', LT.local, 'self' + (LT.facing === 'environment' ? ' back' : ''), null);
-  Object.values(LT.peers).forEach(p => {
-    const st = p.pc.connectionState, nm = (p.name || RN[p.role] || 'Guest') + (p.role === 'parent' ? ' (watching)' : '') + (st !== 'connected' ? ' · ' + (st === 'new' || st === 'connecting' ? 'connecting' : st) : '');
-    if (p.id === LT.main) { want.add('chip-' + p.id); return; }
-    make(p.id, nm, p.stream && p.stream.getVideoTracks().length ? p.stream : null, '', () => { LT.main = p.id; pickMain(); drawThumbs(); });
-  });
-  [...box.children].forEach(c => { if (!want.has(c.dataset.k)) c.remove(); });
-  const main = LT.peers[LT.main];
-  const n = document.getElementById('ltSubTop');
-  if (n) n.textContent = [LT.athlete, ({ coach: 'You are the coach', client: 'You are the athlete', parent: 'You are watching' })[LT.role], main ? 'Showing: ' + (main.name || RN[main.role] || '') : ''].filter(Boolean).join(' · ');
+/* layout: one big video + small tiles, or a grid of everybody (group). Tap any tile – yours too – to make it big;
+   tap the big video to go back. LT.view: '' = automatic, 'grid', 'self' or a person's id. */
+const RNAME = { coach: 'Coach', client: 'Athlete', parent: 'Parent' };
+const srcs = () => {
+  const L = [];
+  const mine = LT.sharing ? new MediaStream([LT.sharing]) : LT.local;
+  if (mine && mine.getVideoTracks().length) L.push({ key: 'self', label: LT.sharing ? 'You · sharing screen' : 'You', stream: mine, self: true });
+  Object.values(LT.peers).forEach(p => { if (p.stream && p.stream.getVideoTracks().length) L.push({ key: p.id, label: p.name || RNAME[p.role] || 'Guest', stream: p.stream, role: p.role, st: p.pc.connectionState }); });
+  return L;
+};
+function autoView(L) {
+  if (L.length >= 3 && LT.role === 'coach') return 'grid';
+  const want = LT.role === 'coach' ? 'client' : 'coach';
+  const o = L.find(x => !x.self && x.role === want) || L.find(x => !x.self);
+  return o ? o.key : (L.length ? 'self' : '');
 }
+function pickMain() { layout(); }
+function layout() {
+  const L = srcs(), stage = document.getElementById('ltStage'); if (!stage) return;
+  let v = LT.view; if (v && v !== 'grid' && !L.some(x => x.key === v)) v = LT.view = '';
+  const cur = v || autoView(L);
+  LT.main = cur && cur !== 'grid' && cur !== 'self' ? cur : (cur === 'grid' ? '' : LT.main && LT.peers[LT.main] ? LT.main : '');
+  const mv = document.getElementById('ltMain'), grid = document.getElementById('ltGrid');
+  stage.classList.toggle('lt-isgrid', cur === 'grid');
+  if (cur === 'grid') {
+    if (mv.srcObject) mv.srcObject = null;
+    drawGrid(L); drawThumbs([]);
+  } else {
+    if (grid) grid.innerHTML = '';
+    const s = (L.find(x => x.key === cur) || {}).stream || null;
+    if (mv.srcObject !== s) { mv.srcObject = s; if (s) mv.play().catch(() => { const b = document.getElementById('ltTap'); if (b) b.style.display = ''; }); }
+    mv.classList.toggle('mirror', cur === 'self' && !LT.sharing && LT.facing === 'user');
+    mv.onclick = () => { if (LT.view) { LT.view = ''; layout(); } else if (L.length >= 3) { LT.view = 'grid'; layout(); } };
+    drawThumbs(L.filter(x => x.key !== cur));
+  }
+  if (L.some(x => !x.self)) status('');
+  subTop();
+}
+function tile(box, x, cls, onclick) {
+  let d = box.querySelector(`[data-k="${x.key}"]`);
+  if (!d) { d = document.createElement('div'); d.dataset.k = x.key; d.innerHTML = '<video playsinline autoplay muted poster="' + BLANK + '"></video><span></span>'; box.appendChild(d); }
+  d.className = cls + (x.self ? ' self' + (LT.facing === 'environment' || LT.sharing ? ' back' : '') : '');
+  d.querySelector('span').textContent = x.label + (x.role === 'parent' ? ' (watching)' : '') + (x.st && x.st !== 'connected' ? ' · ' + (x.st === 'new' || x.st === 'connecting' ? 'connecting' : x.st) : '');
+  const v = d.querySelector('video'); if (v.srcObject !== x.stream) { v.srcObject = x.stream || null; if (x.stream) v.play().catch(() => {}); }
+  d.onclick = onclick;
+  return d;
+}
+function drawGrid(L) {
+  const g = document.getElementById('ltGrid'); if (!g) return;
+  const keys = new Set(L.map(x => x.key));
+  [...g.children].forEach(c => { if (!keys.has(c.dataset.k)) c.remove(); });
+  const n = Math.max(1, L.length), cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+  g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+  L.forEach(x => tile(g, x, 'lt-gtile', () => { LT.view = x.key; layout(); }));
+}
+function drawThumbs(L) {
+  const box = document.getElementById('ltThumbs'); if (!box) return;
+  if (!Array.isArray(L)) { layout(); return; }
+  const keys = new Set(L.map(x => x.key));
+  [...box.children].forEach(c => { if (!keys.has(c.dataset.k)) c.remove(); });
+  L.forEach(x => tile(box, x, 'lt-thumb', () => { LT.view = x.key; layout(); }));
+  // people without video (a parent watching): a small name chip
+  Object.values(LT.peers).filter(p => !(p.stream && p.stream.getVideoTracks().length)).forEach(p => {
+    const k = 'chip-' + p.id; if (box.querySelector(`[data-k="${k}"]`)) return;
+    const c = document.createElement('div'); c.dataset.k = k; c.className = 'lt-chipp'; c.textContent = (p.name || RNAME[p.role] || 'Guest') + (p.role === 'parent' ? ' 👁' : ''); box.appendChild(c);
+  });
+}
+function drawSelf() { layout(); }
+function subTop() {
+  const n = document.getElementById('ltSubTop'); if (!n) return;
+  const people = Object.keys(LT.peers).length + 1;
+  n.textContent = [LT.athlete, ({ coach: 'You are the coach', client: 'You are the athlete', parent: 'You are watching' })[LT.role], people > 1 ? people + ' in the room' : ''].filter(Boolean).join(' · ');
+}
+
+/* full screen and the mini window (picture-in-picture) – the mini window keeps the call on top while you use another app */
+function ltFull() {
+  const r = document.getElementById('ltRoom'), d = document;
+  try {
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else if (r.requestFullscreen) r.requestFullscreen().catch(() => toast('Full screen is not available here'));
+    else if (r.webkitRequestFullscreen) r.webkitRequestFullscreen();
+    else { const v = document.getElementById('ltMain'); if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else toast('Full screen is not available here'); }
+  } catch (e) { toast('Full screen is not available here'); }
+}
+const pipOk = () => { const v = document.getElementById('ltMain'); return !!v && ((document.pictureInPictureEnabled && v.requestPictureInPicture) || (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture'))); };
+async function ltPip() {
+  let v = document.getElementById('ltMain');
+  if (!v.srcObject) { const L = srcs().filter(x => !x.self); if (L[0]) { LT.view = L[0].key; layout(); v = document.getElementById('ltMain'); } }
+  if (!v.srcObject) return toast('Nobody else is here yet');
+  try {
+    if (document.pictureInPictureElement) return document.exitPictureInPicture();
+    if (v.requestPictureInPicture) { await v.play().catch(() => {}); await v.requestPictureInPicture(); }
+    else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode('picture-in-picture');
+  } catch (e) { toast('The mini window is not available on this device'); }
+}
+try { if (navigator.mediaSession && navigator.mediaSession.setActionHandler) navigator.mediaSession.setActionHandler('enterpictureinpicture', () => { if (LT.on) ltPip(); }); } catch (e) {}
+
+/* screen sharing: your screen goes out in place of your camera; press again (or the browser's Stop) to go back */
+const shareOk = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function ltShareScreen() {
+  if (LT.sharing) return stopShare();
+  if (!shareOk()) return modalNote('Screen sharing', 'Phones and tablets cannot share their screen from a browser. Share your screen from a laptop or computer (Chrome, Edge or Safari) – it works there for coach and athlete.');
+  let s; try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }); } catch (e) { return toast('Screen sharing was not started'); }
+  const t = s.getVideoTracks()[0]; if (!t) return;
+  try { t.contentHint = 'detail'; } catch (e) {}
+  LT.sharing = t; t.onended = () => { if (LT.sharing === t) stopShare(); };
+  Object.values(LT.peers).forEach(p => { if (p.vSender) p.vSender.replaceTrack(t).catch(() => {}); else try { p.vSender = p.pc.addTrack(t, LT.local || s); } catch (e) {} });
+  drawBar(); layout(); toast('Your screen is shared');
+}
+function stopShare() {
+  const t = LT.sharing; LT.sharing = null; try { t && t.stop(); } catch (e) {}
+  const cam = LT.local && LT.local.getVideoTracks()[0] || null;
+  Object.values(LT.peers).forEach(p => { if (p.vSender) p.vSender.replaceTrack(cam).catch(() => {}); });
+  drawBar(); layout();
+}
+
+/* Android app: keep the call running while another app is open (a notification shows that BIOMOTOR is in a call) */
+function keepAlive(on) {
+  try {
+    const C = window.Capacitor; if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
+    const P = (C.Plugins && C.Plugins.BmKeepAlive) || C.registerPlugin('BmKeepAlive'); if (!P) return;
+    if (on) P.start({ title: 'BIOMOTOR Live Session', text: (LT.title || 'Live session') + ' · {t}', since: LT.joinedAt + 0.5, call: true }).catch(() => {});
+    else if (!(typeof DV !== 'undefined' && DV.ka)) P.stop().catch(() => {});
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (!LT.on) return;
+  if (document.visibilityState === 'hidden') keepAlive(true);
+  else { playAll(false); Object.values(LT.peers).forEach(p => { try { if (p.pc.connectionState === 'failed') p.pc.restartIce(); } catch (e) {} }); }
+});
+
 async function flipCam() {
   if (!LT.local || !LT.local.getVideoTracks().length) return;
   const want = LT.facing === 'user' ? 'environment' : 'user';
@@ -860,7 +1092,10 @@ function ltLeave(note) {
   clearInterval(LT.helloT); clearInterval(LT.statT); clearInterval(LT.clockT); clearInterval(LT.tickT); clearTimeout(LT.cueT); clearTimeout(LT.flashT);
   try { LT.wake && LT.wake.release(); } catch (e) {}
   if (ch) setTimeout(() => { try { SB.removeChannel ? SB.removeChannel(ch) : ch.unsubscribe(); } catch (e) {} }, 300);
-  Object.assign(LT, { on: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null, saidRoute: 0 });
+  try { if (LT.sharing) LT.sharing.stop(); } catch (e) {}
+  try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch (e) {}
+  keepAlive(false);
+  Object.assign(LT, { on: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null, saidRoute: 0, sharing: null, view: '' });
   try { SB.rpc('live_leave', { p_session: id }).then(() => {}, () => {}); } catch (e) {}
   const r = document.getElementById('ltRoom'); if (r) { r.style.display = 'none'; r.innerHTML = ''; }
   document.body.style.overflow = ''; document.body.classList.remove('lt-open');
@@ -874,7 +1109,7 @@ try { if (typeof updBusy === 'function') { const _ub = updBusy; updBusy = functi
 /* keep the list fresh while the page is open */
 setInterval(() => { if (!LT.on && location.hash === '#' + KEY && document.visibilityState === 'visible') ltLoad(true); }, 20000);
 
-Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltLeave, ltShare });
+Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet });
 // the first page may be drawn before this file loads
 try { const n = document.getElementById('nav'); if (n && n.children.length && me()) { if (location.hash === '#' + KEY) render(); else drawNav(cur()); } } catch (e) {}
 })();
