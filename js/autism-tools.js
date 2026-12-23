@@ -40,7 +40,7 @@ const STEP = ['Together', 'Repeat', 'Whole row', 'On my own', 'Take turns'], LAN
 const canSave = () => { const me = authUser(); return !!me && !roUser(me) && !portalUser(me); };
 const recs = (id, act) => (db.autismLog || []).filter(x => x.act === act && x.athlete === id);
 const isSpeech = k => k !== 'autism-count' && k !== 'autism-read' && SAVES.includes(k);
-const RSTEP = ['Vowels', 'Consonants', 'Join signs', 'Words', 'Own words'], RLANG = { en: 'English', hi: 'Hindi', mr: 'Marathi', ml: 'Malayalam', te: 'Telugu', ta: 'Tamil', kn: 'Kannada', gu: 'Gujarati', bn: 'Bengali', pa: 'Punjabi', or: 'Odia', as: 'Assamese', ur: 'Urdu', kok: 'Konkani', ne: 'Nepali', sa: 'Sanskrit', mai: 'Maithili', doi: 'Dogri', brx: 'Bodo', mni: 'Manipuri', sat: 'Santali', sd: 'Sindhi', ks: 'Kashmiri' };
+const RSTEP = ['Vowels', 'Consonants', 'Join signs', 'Words', 'Own words', 'Build a word'], RLANG = { en: 'English', hi: 'Hindi', mr: 'Marathi', ml: 'Malayalam', te: 'Telugu', ta: 'Tamil', kn: 'Kannada', gu: 'Gujarati', bn: 'Bengali', pa: 'Punjabi', or: 'Odia', as: 'Assamese', ur: 'Urdu', kok: 'Konkani', ne: 'Nepali', sa: 'Sanskrit', mai: 'Maithili', doi: 'Dogri', brx: 'Bodo', mni: 'Manipuri', sat: 'Santali', sd: 'Sindhi', ks: 'Kashmiri' };
 function whoBox(k) {
  if (!canSave()) return ''; if (who && !byId('athletes', who)) who = '';
  return `<div class="card" style="padding:12px 16px"><label for="acWho" style="display:block"><b>${isSpeech(k) ? 'Child using this board' : 'Save results to'}</b></label><select id="acWho" onchange="acSetWho(this.value)" style="margin-top:6px;max-width:420px"><option value="">This device only</option>${nutAthletes().map(a => `<option value="${esc(a.id)}" ${a.id === who ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${isSpeech(k) ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Each child has an own board and own words on this device. A daily summary goes to the child’s record.</p>' : ''}</div>`; }
@@ -64,7 +64,7 @@ addEventListener('message', e => {
  if (!canSave() || !who || m.who !== who || !byId('athletes', who)) return;
  const by = (authUser() || {}).name || '', str = (v, n) => String(v == null ? '' : v).slice(0, n), words = q => (Array.isArray(q) ? q : []).slice(0, 80).map(x => str(x, 24)); db.autismLog = db.autismLog || [];
  if (m.type === 'bm-read') { const q = m.round || {}, r = (Array.isArray(q.r) ? q.r : []).slice(0, 10).filter(z => Array.isArray(z) && ['own', 'help', 'skip'].includes(z[1])).map(z => [str(z[0], 24), z[1]]); if (!r.length || !RLANG[q.l]) return;
-  db.autismLog.push({ id: uid('au'), act: 'read', athlete: who, date: today(), at: Date.now(), step: Math.max(0, Math.min(4, q.s | 0)), lang: q.l, r, by }); save(); redraw(); }
+  db.autismLog.push({ id: uid('au'), act: 'read', athlete: who, date: today(), at: Date.now(), step: Math.max(0, Math.min(5, q.s | 0)), lang: q.l, r, by }); save(); redraw(); }
  if (m.type === 'bm-count') { const q = m.round || {}, r = (Array.isArray(q.r) ? q.r : []).slice(0, 10).filter(z => Array.isArray(z) && ['own', 'help', 'skip'].includes(z[1])).map(z => [str(z[0], 6), z[1]]); if (!r.length) return;
   db.autismLog.push({ id: uid('au'), act: 'count', athlete: who, date: today(), at: Date.now(), step: Math.max(0, Math.min(4, q.s | 0)), kind: q.kind === 'a' ? 'a' : 'n', lang: LANG[q.l] ? q.l : 'en', r, by }); save(); redraw(); }
  if (m.type === 'bm-speech') { const date = /^\d{4}-\d\d-\d\d$/.test(m.date) ? m.date : today(), id = 'as_' + who + '_' + date + '_' + str(m.dev, 8).replace(/\W/g, '');
