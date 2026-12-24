@@ -1898,9 +1898,9 @@ async function btLegacy(cx,smooth){await mpScript();const p=new window.Pose({loc
  await Promise.race([p.initialize(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Body tracking took too long to start')),40000))]);
  return {engine:'MediaPipe Pose (legacy)',delegate:'GPU/CPU',send:img=>new Promise(res=>{let done=false;const fin=r=>{if(done)return;done=true;if(cb===fin)cb=null;res(r)};cb=fin;p.send({image:img}).catch(()=>fin(null));setTimeout(()=>fin(null),4000)}),close:()=>{try{p.close()}catch(e){}}}}
 /* returns {send(image, timeMs?) → {poseLandmarks, poseWorldLandmarks} | null} */
-async function btCreate(cx,live){const m=BT_MODELS[cx]||'full',t0=performance.now();let err;
+async function btCreate(cx,live,dg){const m=BT_MODELS[cx]||'full',t0=performance.now();let err;
  try{const {mod,fs,src}=await btLib();const url=await btModelUrl(m);
-  for(const delegate of ['GPU','CPU']){try{
+  for(const delegate of dg?[dg]:['GPU','CPU']){try{
    const pl=await mod.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:url,delegate},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5,outputSegmentationMasks:false});
    let lastTs=0;const ms=Math.round(performance.now()-t0);Object.assign(BT.info,{engine:'MediaPipe Pose Landmarker',delegate,model:m,src,ms,err:''});
    return {engine:'MediaPipe Pose Landmarker',delegate,model:m,src,
@@ -9313,7 +9313,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v276-2026-12-24';
+const BM_APP_VER='biomotor-v277-2026-12-24';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
