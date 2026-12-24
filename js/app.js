@@ -5526,8 +5526,10 @@ function portalUser(a){return !!a&&!a.owner&&PORTAL_ROLES.includes(a.role)}
 const PORTAL_NAV=[['MY BIOMOTOR',[['my-portal','My Dashboard'],['my-reports','My Reports'],['my-program','My Program'],['my-team','Team Rankings'],['my-profile','Profile']]]];
 const PORTAL_PAGES=PORTAL_NAV[0][1].map(x=>x[0]);
 Object.assign(TITLES,Object.fromEntries(PORTAL_NAV[0][1]));
-function axNav(me){if(portalUser(me))return PORTAL_NAV;return NAV.map(([g,items])=>[g,items.filter(([k])=>(!OWNER_PAGES.includes(k)||(me&&me.owner))&&(!ADMIN_PAGES.includes(k)||isAdmin(me)))]).filter(([g,i])=>i.length)}
-function axBlocked(me,p){if(!me||me.owner)return '';if(OWNER_PAGES.includes(p))return 'owner';if(ADMIN_PAGES.includes(p)&&!isAdmin(me))return 'admin';return ''}
+/* v283: athlete fee payments also open for a Staff Manager – the server rule (fee_orgs) already lets that role handle fees */
+const axFeeOk=(me,k)=>k==='payments'&&!!me&&me.role==='Staff Manager'&&me.status!=='Disabled';
+function axNav(me){if(portalUser(me))return PORTAL_NAV;return NAV.map(([g,items])=>[g,items.filter(([k])=>axFeeOk(me,k)||(!OWNER_PAGES.includes(k)||(me&&me.owner))&&(!ADMIN_PAGES.includes(k)||isAdmin(me)))]).filter(([g,i])=>i.length)}
+function axBlocked(me,p){if(!me||me.owner||axFeeOk(me,p))return '';if(OWNER_PAGES.includes(p))return 'owner';if(ADMIN_PAGES.includes(p)&&!isAdmin(me))return 'admin';return ''}
 /* ---- view-only: nothing an Athlete, Parent or Viewer changes is saved ---- */
 var AX_EVT=0,AX_RENDERING=false,AX_TT=0,AX_RT=null;
 ['click','input','change','submit','keydown'].forEach(t=>document.addEventListener(t,()=>{AX_EVT=Date.now()},true));
@@ -6445,7 +6447,8 @@ const isAdmin=a=>a&&(a.owner||['Owner','Organization Admin'].includes(a.role));
 function signIn(a,remember){const v={id:a.id,ver:a.ver||0,at:Date.now()};try{(remember?localStorage:sessionStorage).setItem(SESS_KEY,Shubham.stringify(v));(remember?sessionStorage:localStorage).removeItem(SESS_KEY)}catch(e){}a.lastLogin=new Date().toISOString();save()}
 function signOut(){cRecClear();try{if(CLOUD&&CME&&CDIRTY&&CBASE.data){bmPendSync(true);setTimeout(()=>toast('💾 Changes not yet saved to the cloud stay on this device – they are saved the next time you sign in here'),700)}}catch(e){}   // v207
  try{localStorage.removeItem('bm_cme_off')}catch(e){}if(typeof OFF!=='undefined')OFF.on=false;if(CLOUD){let w=0;try{w=bmOutboxMine().filter(r=>!r._err).length}catch(e){}if(w)setTimeout(()=>toast(`⏳ ${w} entr${w===1?'y':'ies'} still wait on this device – they upload the next time you sign in here`),400);   // v206: kept, never sent as someone else
- try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{}).then(()=>{try{bmDownBar()}catch(e){}});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
+ const _wipe=!CDIRTY&&!w;   /* v283: everything is in the cloud – remove this academy's copy from the device, so the next person on a shared phone / iPad cannot read it (unsaved changes keep it, as before) */
+ try{if(typeof bmT==='function'&&bmT()&&BMT.reset)BMT.reset()}catch(e){}CME=null;CPROF=[];CPROF_OK=0;if(_wipe)try{localStorage.removeItem(KEY);localStorage.removeItem('bm_db_who')}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render();if(SB)SB.auth.signOut().catch(()=>{}).then(()=>{try{bmDownBar()}catch(e){}});return}try{localStorage.removeItem(SESS_KEY);sessionStorage.removeItem(SESS_KEY)}catch(e){}AU={view:'login',msg:'Signed out.',inv:''};location.hash='dashboard';render()}
 function authShell(body){const b=brInit();return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,color-mix(in srgb,${b.accent} 25%,transparent),transparent 45%),linear-gradient(160deg,#8f0c1c,#d81f36)">
  <div class="card" style="max-width:460px;width:100%;margin:0"><div style="text-align:center"><img src="${bmLogo()}" style="max-width:380px;width:100%"><div class="muted" style="margin-top:6px">${esc(b.platform||'Performance Platform')}</div>${bmSlogan()?`<div class="bm-slogan" style="margin-top:8px;font-weight:700;font-style:italic;font-size:15px;line-height:1.35;color:var(--accent)">${bmSloganHTML()}</div>`:''}</div>${AU.msg?`<div style="margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--card2);font-size:14px">${AU.msg}</div>`:''}${body}
  <div class="muted" style="text-align:center;font-size:12px;margin-top:16px">Owner: ${esc(OWNER_ACC.name)} · ${esc(OWNER_ACC.email)} · ${esc(OWNER_ACC.phone)}<br><a href="javascript:void 0" onclick="location.hash='legal-terms'" style="color:inherit">Terms</a> · <a href="javascript:void 0" onclick="location.hash='legal-privacy'" style="color:inherit">Privacy</a>${dlAppOk()?` · <a href="download.html" style="color:var(--accent);font-weight:700">📲 Download the app</a>`:''}<br><a href="${esc(siteUrl())}" target="_blank" rel="noopener" style="color:inherit;font-weight:600">🌐 ${esc(siteName())}</a></div></div></div>`}
@@ -9315,7 +9318,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v282-2026-12-24';
+const BM_APP_VER='biomotor-v283-2026-12-24';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
