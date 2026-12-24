@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v278: live video room, group sessions, join link, workout sheet EX.PX, Workout Design (saved sheets per athlete), timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
+/* BIOMOTOR – BIOMOTOR Live Session (v279: background effects (js/live-bg.js), full screen with everybody and every tool, video that comes back by itself, 🔁 Refresh; live video room, group sessions, join link, workout sheet EX.PX, Workout Design (saved sheets per athlete), timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -21,7 +21,10 @@
    JOIN LINK (like Google Meet): https://app.biomotorsports.com/#join-<session id>. Opening it asks to sign in if needed and then
    offers Join. It opens nothing by itself: the server still lets in only the coach, the athlete and (under 18) the parent.
    Under 18: the session can be created only when a parent login is linked; the parent sees every session of
-   their child, can watch it live and sees who joined and left. */
+   their child, can watch it live and sees who joined and left.
+   WHEN THE VIDEO STOPS (v279): phones take the camera away when another app is opened. checkMedia() opens it again on return, heal()
+   repairs the connection, watchPeers() looks every 2 s whether pictures really come and go and repairs step by step, and 🔁 Refresh
+   (ltRefresh) starts camera, channel and connection anew without leaving the session. */
 (function () {
 'use strict';
 if (typeof P === 'undefined' || typeof NAV === 'undefined') return;
@@ -141,7 +144,17 @@ if (!document.getElementById('ltCss')) {
 .lt-bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:#0c1018;border-top:1px solid #1d2331}
 .lt-bar button{min-width:58px;padding:9px 12px;border-radius:12px;border:1px solid #343a4d;background:#1a1f2c;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .lt-bar button.off{background:#3d1414;border-color:#6b2121}.lt-bar button.pri{background:#f26a1b;border-color:#f26a1b}.lt-bar button.red{background:#b3261e;border-color:#b3261e}
-.lt-coach{display:none;gap:6px;flex-wrap:wrap;justify-content:center;padding:8px 10px 0;background:#0c1018}.lt-coach.open{display:flex}
+.lt-room .lt-fx{flex:0 0 auto}.lt-coach{display:none;gap:6px;flex-wrap:wrap;justify-content:center;padding:8px 10px 0;background:#0c1018}.lt-coach.open{display:flex}
+.lt-bar i{font-style:normal}.lt-bar i+span{margin-left:5px}.lt-bar button:disabled{opacity:.6}
+.lt-info{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;background:rgba(5,7,11,.82);border-radius:12px;padding:10px 16px;font-size:15px;font-weight:600;text-align:center;max-width:80%;display:none}
+/* full screen: the video fills the screen; the other person's box, timer, sets & reps, buttons and the coach panel stay on it */
+.lt-full .lt-top{position:absolute;left:0;top:0;z-index:5;background:none;border:0;padding:calc(10px + env(safe-area-inset-top)) 10px 0;gap:6px;max-width:50%}.lt-full .lt-top>.lt-logo,.lt-full .lt-top>.lt-ttl{display:none}.lt-full .lt-top .lt-chip:not(#ltInvite){background:rgba(5,7,11,.72)}
+.lt-full .lt-hud{top:calc(10px + env(safe-area-inset-top))}.lt-full .lt-sheetv,.lt-full .lt-diag{top:calc(48px + env(safe-area-inset-top))}
+.lt-full .lt-bar{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}.lt-full .lt-bar button{flex:0 0 auto;min-width:0;padding:9px 11px}
+.lt-full:not(.lt-pan) .lt-bar{position:absolute;left:0;right:0;bottom:0;z-index:5;border:0;background:linear-gradient(transparent,rgba(0,0,0,.75))}.lt-full:not(.lt-pan) .lt-bar button:not(.red):not(.off):not(.pri){background:rgba(20,25,36,.78)}
+.lt-full:not(.lt-pan) .lt-thumbs{bottom:calc(68px + env(safe-area-inset-bottom))}.lt-full:not(.lt-pan) .lt-mark,.lt-full:not(.lt-pan) .lt-wm{bottom:calc(66px + env(safe-area-inset-bottom))}.lt-full .lt-gtile{max-height:calc((100vh - 90px) / 2)}
+@media(max-width:1300px){.lt-full .lt-bar button:not(#ltTools):not(#ltLeave):not(#ltEndAll) span{display:none}.lt-full .lt-bar button:not(#ltTools):not(#ltLeave):not(#ltEndAll){font-size:17px}}
+@media(max-width:600px){.lt-full .lt-bar{gap:4px;padding-left:6px;padding-right:6px}.lt-full .lt-bar button,.lt-full .lt-bar button:not(#ltTools):not(#ltLeave):not(#ltEndAll){padding:8px 6px;font-size:15px}.lt-full .lt-bar #ltLeave{font-size:12.5px}.lt-full .lt-bar #ltTools span,.lt-full .lt-bar #ltShareS,.lt-full .lt-bar #ltEndAll{display:none}.lt-full .lt-thumb{width:24vw}}
 .lt-coach button{padding:7px 11px;border-radius:10px;border:1px solid #343a4d;background:#151a25;color:#fff;font:inherit;font-size:13px;cursor:pointer}
 .lt-coach input{flex:1;min-width:140px;padding:7px 10px;border-radius:10px;border:1px solid #343a4d;background:#0f131c;color:#fff;font:inherit}
 `;
@@ -298,9 +311,9 @@ setInterval(() => { if (!LT.on && cloudOk() && location.hash !== '#' + KEY) { LT
 
 function tipsCard(staff, u) {
   return `<div class="card"><b>How it works</b><ol style="margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55">
-   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Before the session, use <b>📝 Workout Design</b>: pick the athlete, write the sheet (saved as you type). It opens by itself in their live session. Untick 👁 to keep an exercise off the athlete's screen; <b>⏭ Now + next only</b> shows just the exercise being done and the next one.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
+   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Before the session, use <b>📝 Workout Design</b>: pick the athlete, write the sheet (saved as you type). It opens by itself in their live session. Untick 👁 to keep an exercise off the athlete's screen; <b>⏭ Now + next only</b> shows just the exercise being done and the next one.</li><li><b>✨ Effects</b>: blur or change your background. <b>⛶ Full screen</b> keeps the athlete, timer, sets and the coach panel on the screen. If a video ever stops, press <b>🔁 Refresh</b> – the session goes on.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
      : u && u.role === 'Parent' ? `<li>When the coach starts a session for your child, it shows here.</li><li>Press <b>Watch</b> to see the session live. Your camera and microphone stay off.</li><li>Under each session you can see who joined and left.</li>`
-     : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you and talks to you. You see the exercise, your sets and reps and the rest timer on the screen, and hear the coach's cues. <b>📋 Workout</b> shows the whole session.</li>`}
+     : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you and talks to you. You see the exercise, your sets and reps and the rest timer on the screen, and hear the coach's cues. <b>📋 Workout</b> shows the whole session.</li><li>If a video ever stops, press <b>🔁 Refresh</b>.</li>`}
   </ol><div class="muted" style="font-size:12.5px;margin-top:10px">Best on Wi-Fi or a strong 4G/5G signal. Keep the phone charging for long sessions. The video goes straight between the phones and is not saved anywhere.</div></div>`;
 }
 
@@ -443,17 +456,68 @@ async function iceFor(id) {
     return s.length ? s.concat(STUN) : STUN;
   } catch (e) { return STUN; }
 }
-async function getMedia(role) {
+const rawCam = () => (LT.local && LT.local.getVideoTracks()[0]) || null, rawMic = () => (LT.local && LT.local.getAudioTracks()[0]) || null;
+const outCam = () => LT.sharing || LT.fx || rawCam();                         // what the others see: shared screen, picture with effects, or the camera
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+const camSize = () => LT.role === 'client' ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } : { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
+async function getMedia(role, quiet) {
+  LT.noCam = LT.noMic = false;
   if (role === 'parent' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
-  const video = role === 'client' ? { facingMode: LT.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }
-                                  : { facingMode: LT.facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const video = Object.assign({ facingMode: LT.facing }, camSize()), audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const say = t => { if (!quiet) toast(t); };
   try { return await navigator.mediaDevices.getUserMedia({ video, audio }); }
   catch (e) {
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio }); LT.cam = false; toast('Camera not available – joining with sound only'); return s; }
-    catch (e2) { toast('Camera and microphone were not allowed – you can still watch'); LT.cam = false; LT.mic = false; return null; }
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio }); LT.noCam = true; say('Camera not available – sound only. Close other apps that use the camera, then press 🔁 Refresh'); return s; }
+    catch (e2) {
+      try { const s = await navigator.mediaDevices.getUserMedia({ video }); LT.noMic = true; say('Microphone not available – video only'); return s; }
+      catch (e3) { LT.noCam = LT.noMic = true; say('Camera and microphone were not allowed – you can still watch'); return null; }
+    }
   }
 }
+// new camera / microphone tracks: right on / off state, and a look at them whenever the phone takes them away
+function useLocal(ms) {
+  LT.local = ms; if (!ms) return;
+  ms.getAudioTracks().forEach(t => { t.enabled = LT.mic; });
+  ms.getVideoTracks().forEach(t => { t.enabled = LT.cam; try { t.contentHint = 'motion'; } catch (e) {} });
+  ms.getTracks().forEach(t => { t.onended = t.onmute = () => setTimeout(() => { if (LT.local && LT.local.getTracks().includes(t)) checkMedia(); }, 1500); });
+}
+// give everybody the present camera and microphone tracks
+function pushTracks() {
+  Object.values(LT.peers).forEach(p => [['vSender', outCam()], ['aSender', rawMic()]].forEach(([k, t]) => {
+    if (p[k]) { if (p[k].track !== t) p[k].replaceTrack(t).catch(() => {}); } else if (t) try { p[k] = p.pc.addTrack(t, LT.local || new MediaStream([t])); if (k === 'vSender') tuneSender(p[k], p); } catch (e) {}
+  }));
+}
+/* background effects (js/live-bg.js): the finished picture is sent in place of the camera picture */
+async function fxApply() {
+  const B = window.BMBG, raw = rawCam(), id = LT.id;
+  if (!B || !raw || !B.active()) { if (B) B.stop(); LT.fx = null; }
+  else try { const t = await B.start(raw); if (!LT.on || LT.id !== id) { B.stop(); return; } if (t) { t.enabled = LT.cam; LT.fx = t; } }
+  catch (e) { if (String(e && e.message) === 'stopped') return; console.warn('live effects', e); LT.fx = null; toast('Background effects do not work on this device or network – the normal camera picture is shown'); }
+  if (LT.on) { pushTracks(); layout(); }
+}
+if (window.BMBG) BMBG.onfail = () => { LT.fx = null; if (LT.on) { pushTracks(); layout(); if (Date.now() - (LT.fxT || 0) > 60000) { LT.fxT = Date.now(); setTimeout(fxApply, 500); } else toast('The background effect stopped'); } };
+/* is the camera / microphone still alive? Phones stop or mute them when another app opens. force = open them again in any case */
+async function checkMedia(force) {
+  if (!LT.on || LT.role === 'parent' || !LT.ready || LT.fixing || document.visibilityState !== 'visible') return;
+  const dead = t => t.readyState !== 'live' || t.muted, id = LT.id;
+  const sick = () => LT.local && LT.local.getTracks().some(dead);
+  if (!force && !sick()) return;
+  LT.fixing = true;
+  try {
+    if (!force) { await wait(1200); if (!sick()) return; }                     // often the phone gives them back by itself
+    if (!LT.on || LT.id !== id) return;
+    const was = { c: LT.noCam, m: LT.noMic };
+    if (LT.local) LT.local.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); });
+    let ms = await getMedia(LT.role, true);
+    if (LT.on && LT.id === id && LT.noCam && !was.c) { await wait(1500); if (ms) ms.getTracks().forEach(t => t.stop()); ms = await getMedia(LT.role); }   // the other app may need a moment to let go
+    if (!LT.on || LT.id !== id) { if (ms) ms.getTracks().forEach(t => t.stop()); return; }
+    if (force && was.c && LT.noCam) toast('Camera not available – allow it for BIOMOTOR in the phone or browser settings, and close other apps that use it');
+    if (was.c && !LT.noCam) LT.cam = true; if (was.m && !LT.noMic) LT.mic = true;
+    useLocal(ms); await fxApply(); pushTracks(); drawBar(); layout(); sendAv();
+  } catch (e) { console.warn('live camera', e); } finally { LT.fixing = false; }
+}
+// tell the others whether the camera is off on purpose or another app is open (so nobody takes it for a fault)
+function sendAv(to) { LT.send({ t: 'av', cam: !!(LT.sharing || (LT.cam && rawCam())), mic: !!(LT.mic && rawMic()), away: document.visibilityState !== 'visible', share: !!LT.sharing }, to); }
 async function ltJoin(id) {
   if (!UUID.test(id)) return;
   if (LT.on) { if (LT.id === id) return; ltLeave(''); }
@@ -463,32 +527,107 @@ async function ltJoin(id) {
   try { const { data, error } = await SB.rpc('live_join', { p_session: id }); if (error) throw error; info = data || {}; }
   catch (e) { return modalNote('Could not join', notReady(e) ? 'The server is not set up for live sessions yet.' : errText(e)); }
   let fresh = true; try { fresh = !sessionStorage.getItem('bm_live_st_' + id); } catch (e) {}
-  Object.assign(LT, { aids: [], on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
+  Object.assign(LT, { ready: false, fx: null, noCam: false, noMic: false, byed: false, fixing: false, refreshing: false, askFix: false, chTry: 0, aids: [], on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
     pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'sheet', joinedAt: Date.now() });
   showRoom(); status('Starting camera…');
   if (LT.role === 'coach') autoSheet(id, fresh).catch(() => {});
-  LT.local = await getMedia(LT.role);
-  if (!LT.on || LT.id !== id) { stopLocal(); return; }
-  if (LT.local) LT.local.getVideoTracks().forEach(t => { try { t.contentHint = 'motion'; } catch (e) {} });
+  const ms = await getMedia(LT.role);
+  if (!LT.on || LT.id !== id) { if (ms) ms.getTracks().forEach(t => t.stop()); return; }
+  if (LT.noCam) LT.cam = false; if (LT.noMic) LT.mic = false;
+  useLocal(ms);
+  if (rawCam() && window.BMBG && BMBG.active()) { status('Starting your background effect…'); await Promise.race([fxApply(), wait(12000)]); if (!LT.on || LT.id !== id) return; }
+  LT.ready = true;
   drawSelf(); drawBar();
   LT.ice = await iceFor(id);
-  try { const { data } = await SB.auth.getSession(); const tok = data && data.session && data.session.access_token; if (tok && SB.realtime && SB.realtime.setAuth) await SB.realtime.setAuth(tok); } catch (e) {}
-  const ch = LT.ch = SB.channel('live:' + id, { config: { private: true, broadcast: { self: false, ack: false } } });
-  ch.on('broadcast', { event: 'sig' }, ({ payload }) => onSig(payload || {}));
+  if (!LT.on || LT.id !== id) return;
   status('Connecting to the room…');
-  ch.subscribe((st, err) => {
-    if (!LT.on || LT.ch !== ch) return;
-    if (st === 'SUBSCRIBED') { status(LT.role === 'coach' ? 'Waiting for the athlete to join…' : 'Waiting for the coach…'); hello(); clearInterval(LT.helloT); LT.helloT = setInterval(() => { if (LT.on && !Object.values(LT.peers).some(p => p.pc && p.pc.connectionState === 'connected')) hello(); }, 4000); }
-    else if (st === 'CHANNEL_ERROR') status('The room refused this connection' + (err && /unauthori|denied|permission/i.test(String(err.message || err)) ? ' (not allowed, or the session has ended).' : '. Check the internet.'), 'bad');
-    else if (st === 'TIMED_OUT') status('No answer from the BIOMOTOR cloud. Check the internet.', 'bad');
-  });
+  await openChannel(id);
+  if (!LT.on || LT.id !== id) return;
   wakeOn(); keepAlive(true);
-  clearInterval(LT.statT); LT.statT = setInterval(() => { stats(); if (LT.role === 'coach' && ++LT.n5 % 3 === 0) sendSt(); }, 2000);
+  clearInterval(LT.statT); LT.statT = setInterval(() => { stats(); watchPeers(); if (LT.role === 'coach' && ++LT.n5 % 3 === 0) sendSt(); }, 2000);
+}
+
+const anyPeer = () => Object.values(LT.peers).some(p => p.pc && p.pc.connectionState === 'connected');
+/* the private channel; opened again (never two at once) when the phone or the network dropped it */
+async function openChannel(id) {
+  const old = LT.ch, seq = LT.chSeq = (LT.chSeq || 0) + 1, mine = () => LT.on && LT.id === id && LT.chSeq === seq;
+  LT.ch = null; clearTimeout(LT.chT);
+  if (old) try { await Promise.race([SB.removeChannel ? SB.removeChannel(old) : old.unsubscribe(), wait(2500)]); } catch (e) {}
+  try { const { data } = await SB.auth.getSession(); const tok = data && data.session && data.session.access_token; if (tok && SB.realtime && SB.realtime.setAuth) await SB.realtime.setAuth(tok); } catch (e) {}
+  if (!mine()) return;
+  const ch = LT.ch = SB.channel('live:' + id, { config: { private: true, broadcast: { self: false, ack: false } } });
+  const again = () => { clearTimeout(LT.chT); if (LT.chTry < 40) LT.chT = setTimeout(() => { if (mine() && LT.ch === ch && ch.state !== 'joined') { LT.chTry++; openChannel(id); } }, Math.min(15000, 3000 + LT.chTry * 2000)); };
+  ch.on('broadcast', { event: 'sig' }, ({ payload }) => onSig(payload || {}));
+  ch.subscribe((st, err) => {
+    if (!mine() || LT.ch !== ch) return;
+    const alone = !anyPeer();
+    if (st === 'SUBSCRIBED') {
+      LT.chTry = 0; clearTimeout(LT.chT); if (alone) status(LT.role === 'coach' ? 'Waiting for the athlete to join…' : 'Waiting for the coach…'); hello();
+      clearInterval(LT.helloT); let n = 0; LT.helloT = setInterval(() => { if (LT.on && (!anyPeer() || ++n % 5 === 0)) hello(); }, 4000);
+    }
+    else if (st === 'CHANNEL_ERROR') { if (alone) status('The room refused this connection' + (err && /unauthori|denied|permission/i.test(String(err.message || err)) ? ' (not allowed, or the session has ended).' : '. Check the internet.'), 'bad'); again(); }
+    else if (st === 'TIMED_OUT' || st === 'CLOSED') { if (alone) status('No answer from the BIOMOTOR cloud. Check the internet.', 'bad'); again(); }
+  });
+}
+/* 🔁 Refresh: new camera, new channel, new connections – the session, the sheet and the timer stay as they are */
+async function ltRefresh() {
+  if (!LT.on || !LT.ready || LT.refreshing) return;
+  const id = LT.id, here = () => LT.on && LT.id === id; LT.refreshing = true; drawBar(); status('Refreshing the live video…');
+  try {
+    try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {}
+    for (let i = 0; LT.fixing && i < 40; i++) await wait(200);
+    await checkMedia(true); if (!here()) return;
+    LT.noRelay = false; LT.ice = await iceFor(id); if (!here()) return;
+    try { const { error } = await SB.rpc('live_join', { p_session: id }); if (error && /has ended|cannot join/i.test(errText(error)) && here()) return ltLeave('This live session has ended.'); } catch (e) {}
+    if (!here()) return;
+    sig({ t: 'bye' }); await wait(250); if (!here()) return;
+    Object.keys(LT.peers).forEach(dropPeer); LT.pid = rid(); LT.byed = false; LT.askFix = true; LT.chTry = 0; LT.saidRoute = 0;
+    await openChannel(id); wakeOn(); playAll(false);
+  } finally { LT.refreshing = false; if (here()) { drawBar(); layout(); } }
+}
+/* back from another app, a phone call or a locked screen */
+function heal() {
+  if (!LT.on || !LT.ready) return;
+  if (LT.byed) { LT.byed = false; ltRefresh(); return; }
+  if (window.BMBG) BMBG.kick(); kickVideos(); playAll(false); sendAv();
+  setTimeout(() => checkMedia(), 700);
+  if (!LT.ch || LT.ch.state !== 'joined' || !anyPeer()) openChannel(LT.id);
+  Object.values(LT.peers).forEach(p => { p.w = null; if (['failed', 'disconnected'].includes(p.pc.connectionState)) { try { p.pc.restartIce(); } catch (e) {} setTimeout(() => { if (LT.peers[p.id] === p && p.pc.connectionState !== 'connected') rebuild(p); }, 8000); } });
+}
+// iPhone / iPad: a video that was paused in the background can stay frozen although pictures arrive – hand it its stream again
+function kickVideos() { [document.getElementById('ltMain'), ...document.querySelectorAll('#ltThumbs video, #ltGrid video')].forEach(v => { if (v && v.srcObject) { const s = v.srcObject; v.srcObject = null; v.srcObject = s; v.play().catch(() => {}); } }); }
+// a new connection to one person (both sides forget the old one)
+function rebuild(p) {
+  if (LT.peers[p.id] !== p || Date.now() - (LT.rbT || 0) < 12000) return;
+  LT.rbT = Date.now(); sig({ t: 'bye', to: p.id }); dropPeer(p.id); hello();
+}
+/* every 2 s: do pictures really arrive and go out? If not: ask / look at the camera (7 s), new network route (14 s), new connection (22 s) */
+async function watchPeers() {
+  if (!LT.on || !LT.ready || LT.refreshing || document.visibilityState !== 'visible') { Object.values(LT.peers).forEach(p => { p.w = null; }); return; }
+  for (const p of Object.values(LT.peers)) {
+    const c = p.pc.connectionState, now = Date.now();
+    // still not connected: ask for new network routes once (one side first, so the two do not collide), then start the connection anew
+    if (c !== 'connected') { p.w = null; if (!p.kick && !p.lastOk && now - p.born > (p.polite ? 12000 : 7000)) { p.kick = 1; try { p.pc.restartIce(); } catch (e) {} } if (c !== 'failed' && now - (p.lastOk || p.born) > 20000) rebuild(p); continue; }
+    p.lastOk = now; let fin = 0, fout = 0;
+    try { (await p.pc.getStats()).forEach(s => { if ((s.kind || s.mediaType) !== 'video') return; if (s.type === 'inbound-rtp') fin += s.framesDecoded || s.framesReceived || 0; if (s.type === 'outbound-rtp') fout += s.framesSent || s.framesEncoded || 0; }); } catch (e) { continue; }
+    if (LT.peers[p.id] !== p) continue;
+    const w = p.w || (p.w = { fin, fout, ti: now, to: now, si: 0, so: 0 });
+    const expect = p.av && p.av.cam && !p.av.away && !p.av.share && p.role !== 'parent';
+    if (fin !== w.fin || !expect) { w.fin = fin; w.ti = now; w.si = 0; }
+    if (fout !== w.fout || !LT.cam || LT.sharing || !rawCam()) { w.fout = fout; w.to = now; w.so = 0; }
+    if (now - w.to > 7000 && !w.so) { w.so = 1; if (now - (LT.camT || 0) > 30000) { LT.camT = now; checkMedia(true); } }
+    const q = now - w.ti;
+    if (q > 7000 && w.si < 1) { w.si = 1; kickVideos(); LT.send({ t: 'fix' }, p.id); }
+    else if (q > 14000 && w.si < 2) { w.si = 2; try { p.pc.restartIce(); } catch (e) {} }
+    else if (q > 22000 && w.si < 3) { w.si = 3; rebuild(p); }
+  }
 }
 
 /* signaling: tiny messages on the private channel */
 function sig(m) { try { if (LT.ch) LT.ch.send({ type: 'broadcast', event: 'sig', payload: Object.assign({ from: LT.pid }, m) }); } catch (e) {} }
-function hello(to) { sig({ t: 'hello', to: to || '*', role: LT.role, name: String(LT.myName || '').slice(0, 60), media: !!LT.local }); }
+// dev = this browser tab: after a reload the others drop the old, frozen picture at once
+const DEV = (() => { let d = ''; try { d = sessionStorage.getItem('bm_live_dev') || ''; if (!d) sessionStorage.setItem('bm_live_dev', d = rid()); } catch (e) { d = rid(); } return d; })();
+function hello(to) { sig({ t: 'hello', to: to || '*', role: LT.role, name: String(LT.myName || '').slice(0, 60), media: !!LT.local, dev: DEV, fix: !to && LT.askFix || undefined }); if (!to) LT.askFix = false; }
 async function onSig(m) {
   if (!LT.on || !m || m.from === LT.pid || typeof m.from !== 'string' || m.from.length > 40) return;
   if (m.to && m.to !== '*' && m.to !== LT.pid) return;
@@ -498,9 +637,12 @@ async function onSig(m) {
     const r = ['coach', 'client', 'parent'].includes(m.role) ? m.role : 'client';
     if (LT.role === 'parent' && r === 'parent') return;                       // two watchers have nothing to send each other
     let p = LT.peers[m.from];
+    if (typeof m.dev === 'string' && m.dev) Object.values(LT.peers).forEach(x => { if (x.id !== m.from && x.dev === m.dev) dropPeer(x.id); });
+    if (m.fix) checkMedia();                                                  // they pressed Refresh: look at this side's camera too
     if (p && p.pc && ['failed', 'closed'].includes(p.pc.connectionState)) { dropPeer(m.from); p = null; }
     if (!p) { p = newPeer(m.from, r, m.name); if (m.to === '*') hello(m.from); }
-    else { p.role = r; p.name = String(m.name || p.name || '').slice(0, 60); drawThumbs(); }
+    else { p.role = r; p.name = String(m.name || p.name || '').slice(0, 60); drawThumbs(); if (m.to === '*' && p.pc.connectionState !== 'connected') hello(m.from); }   // our first answer may have been lost
+    if (typeof m.dev === 'string') p.dev = m.dev.slice(0, 40);
     return;
   }
   const p = LT.peers[m.from]; if (!p) return;
@@ -523,27 +665,29 @@ async function peerSig(p, m) {
 }
 function newPeer(id, role, name) {
   const pc = new RTCPeerConnection({ iceServers: LT.ice });
-  const p = LT.peers[id] = { id, role, name: String(name || '').slice(0, 60), pc, polite: LT.pid > id, making: false, ignore: false, stream: null, dc: null, discT: null, failT: null, tuned: 0, stat: null, audio: null, vSender: null };
-  if (LT.local) LT.local.getTracks().forEach(t => { const tt = t.kind === 'video' && LT.sharing ? LT.sharing : t; const s = pc.addTrack(tt, LT.local); if (t.kind === 'video') p.vSender = s; });
+  const p = LT.peers[id] = { id, role, name: String(name || '').slice(0, 60), pc, polite: LT.pid > id, making: false, ignore: false, stream: null, dc: null, discT: null, failT: null, tuned: 0, stat: null, audio: null, vSender: null, aSender: null, av: null, w: null, mine: {}, theirs: {}, born: Date.now() };
+  const at = rawMic(), vt = outCam(), ls = LT.local || (vt && new MediaStream([vt]));
+  if (at) p.aSender = pc.addTrack(at, ls); if (vt) p.vSender = pc.addTrack(vt, ls);
   p.dc = pc.createDataChannel('bm', { negotiated: true, id: 0 });
-  p.dc.onopen = () => { if (LT.role === 'coach') sendSt(id); else try { p.dc.send(JSON.stringify({ t: 'want' })); } catch (e) {} };
+  p.dc.onopen = () => { sendAv(id); if (LT.role === 'coach') sendSt(id); else try { p.dc.send(JSON.stringify({ t: 'want' })); } catch (e) {} };
   p.dc.onmessage = e => { let d = null; try { d = JSON.parse(e.data); } catch (x) {} if (d && typeof d.t === 'string') onData(p, d); };
+  // only one side starts: when both send the first offer in the same moment, a phone sometimes finds no network routes and the video never comes
   pc.onnegotiationneeded = async () => {
+    if (p.polite && !pc.remoteDescription && Date.now() - p.born < 3500) { await wait(4000); if (LT.peers[id] !== p || pc.remoteDescription || pc.signalingState !== 'stable') return; }
     try { p.making = true; await pc.setLocalDescription(); sig({ t: 'sdp', to: id, d: pc.localDescription && pc.localDescription.toJSON ? pc.localDescription.toJSON() : pc.localDescription }); }
     catch (e) { console.warn('live offer', e); } finally { p.making = false; }
   };
-  p.mine = {}; p.theirs = {}; p.born = Date.now();
   pc.onicecandidate = e => { if (e.candidate) { const t = candType(e.candidate.candidate); p.mine[t] = (p.mine[t] || 0) + 1; sig({ t: 'ice', to: id, c: e.candidate.toJSON() }); } };
-  pc.ontrack = e => { p.stream = e.streams && e.streams[0] ? e.streams[0] : (p.stream || new MediaStream()); if (!e.streams || !e.streams[0]) p.stream.addTrack(e.track); playAudio(p); pickMain(); drawThumbs(); };
+  pc.ontrack = e => { p.stream = new MediaStream((p.stream ? p.stream.getTracks().filter(t => t.kind !== e.track.kind) : []).concat(e.track)); playAudio(p); pickMain(); drawThumbs(); };
   pc.onconnectionstatechange = () => {
     const c = pc.connectionState;
     clearTimeout(p.discT);
     if (c === 'connected') { clearTimeout(p.failT); status(''); pickMain(); playAll(false); if (!p.tuned) { p.tuned = 1; pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') tuneSender(s, p); }); } }
-    else if (c === 'disconnected') { p.discT = setTimeout(() => { try { if (pc.connectionState === 'disconnected') pc.restartIce(); } catch (e) {} }, 6000); status('Connection weak – trying to keep the video…', 'warn'); }
+    else if (c === 'disconnected') { p.discT = setTimeout(() => { try { if (pc.connectionState === 'disconnected') pc.restartIce(); } catch (e) {} }, 3000); status('Connection weak – trying to keep the video…', 'warn'); }
     else if (c === 'failed') {
       try { pc.restartIce(); } catch (e) {}
       status(noRoute(), 'bad');
-      clearTimeout(p.failT); p.failT = setTimeout(() => { if (LT.peers[id] === p && pc.connectionState !== 'connected') { dropPeer(id); hello(); } }, 20000);
+      clearTimeout(p.failT); p.failT = setTimeout(() => { if (LT.peers[id] === p && pc.connectionState !== 'connected') rebuild(p); }, 15000);
     }
     drawThumbs();
   };
@@ -577,6 +721,8 @@ function dropPeer(id) {
 function onData(p, d) {
   if (d.t === 'cue' && p.role === 'coach') { const t = String(d.text || '').slice(0, 80); showCue(t); if (d.say !== false && LT.st && LT.st.sheet && LT.st.sheet.voice) speak(t.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, '')); return; }
   if (d.t === 'state' && p.role === 'coach' && d.st) return applySt(d.st, true);
+  if (d.t === 'av') { p.av = { cam: d.cam !== false, mic: d.mic !== false, away: !!d.away, share: !!d.share }; p.w = null; return layout(); }
+  if (d.t === 'fix') { if (Date.now() - (LT.camT || 0) > 30000) { LT.camT = Date.now(); checkMedia(true); } return; }
   if (d.t === 'want' && LT.role === 'coach') return sendSt(p.id);             // someone joined late: send them the state
   const h = LT.handlers[d.t]; if (h) h.forEach(fn => { try { fn(d, { from: p.id, role: p.role, name: p.name }); } catch (e) { console.warn(e); } });
 }
@@ -1080,15 +1226,15 @@ function beep(f, d) { try { AC = AC || new (window.AudioContext || window.webkit
 function showRoom() {
   let r = document.getElementById('ltRoom');
   if (!r) { r = document.createElement('div'); r.id = 'ltRoom'; r.className = 'lt-room'; document.body.appendChild(r); }
-  r.style.display = 'flex';
+  r.style.display = 'flex'; r.className = 'lt-room';
   const RN = { coach: 'Coach', client: 'Athlete', parent: 'Parent (watching)' };
-  r.innerHTML = `<div class="lt-top"><img class="lt-logo" src="assets/bm-logo.png" alt="BIOMOTOR"><div style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
+  r.innerHTML = `<div class="lt-top"><img class="lt-logo" src="assets/bm-logo.png" alt="BIOMOTOR"><div class="lt-ttl" style="flex:1;min-width:150px"><b id="ltTitleTop"></b><div class="lt-sub" id="ltSubTop"></div></div>
     ${LT.minor ? '<span class="lt-chip minor" title="Under 18: the parent can watch this session">👪 Under 18 · parent can watch</span>' : ''}
     <span class="lt-chip" id="ltNet" style="cursor:pointer" title="Tap for connection details">Connecting…</span><span class="lt-chip" id="ltClock">0:00</span>${LT.role === 'coach' ? '<button class="lt-chip" id="ltInvite" style="border:0;cursor:pointer;background:#f26a1b;color:#fff">🔗 Invite link</button>' : ''}</div>
    <div class="lt-stage" id="ltStage"><video id="ltMain" playsinline autoplay muted autopictureinpicture poster="${BLANK}"></video><div class="lt-grid2" id="ltGrid"></div><div class="lt-wm" id="ltWm"></div><div id="ltAudio" style="display:none"></div>
     <div class="lt-wait" id="ltWait"><div style="font-size:34px">📡</div><div id="ltWaitTx">Starting…</div><button class="btn" id="ltSound" style="display:none">🔊 Tap for sound</button></div>
-    <div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><div class="lt-sheetv" id="ltSheetView"></div><img class="lt-mark" src="assets/bm-mark.png" alt=""><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
-   <div class="lt-coach" id="ltCoach"></div><div class="lt-bar" id="ltBar"></div>`;
+    <div class="lt-info" id="ltInfo"></div><div class="lt-cue" id="ltCue"></div><div class="lt-flash" id="ltFlash"></div><div class="lt-hud" id="ltHud"></div><div class="lt-diag" id="ltDiag"></div><div class="lt-sheetv" id="ltSheetView"></div><img class="lt-mark" src="assets/bm-mark.png" alt=""><button id="ltTap" class="lt-tap" style="display:none">▶ Tap to start video and sound</button><div class="lt-thumbs" id="ltThumbs"></div></div>
+   <div class="lt-coach" id="ltCoach"></div><div class="lt-fx" id="ltFx"></div><div class="lt-bar" id="ltBar"></div>`;
   document.getElementById('ltTitleTop').textContent = LT.title || NAMEP;
   document.getElementById('ltWm').textContent = (LT.myName || 'BIOMOTOR') + ' · ' + new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' · BIOMOTOR';
   document.getElementById('ltSubTop').textContent = [LT.athlete, RN[LT.role] || ''].filter(Boolean).join(' · ');
@@ -1112,18 +1258,33 @@ function status(t, tone) {
 function drawBar() {
   const b = document.getElementById('ltBar'); if (!b) return;
   const hasV = !!(LT.local && LT.local.getVideoTracks().length), hasA = !!(LT.local && LT.local.getAudioTracks().length);
-  const btn = (id, label, cls, fn) => { const e = document.createElement('button'); e.id = id; e.textContent = label; if (cls) e.className = cls; e.onclick = fn; return e; };
+  const btn = (id, label, cls, fn) => { const e = document.createElement('button'), k = /^[^\w ]/.test(label) ? label.indexOf(' ') : -1; e.id = id; if (k > 0) { e.appendChild(document.createElement('i')).textContent = label.slice(0, k); e.appendChild(document.createElement('span')).textContent = label.slice(k + 1); } else e.textContent = label; e.title = k > 0 ? label.slice(k + 1) : label; e.setAttribute('aria-label', e.title); if (cls) e.className = cls; e.onclick = fn; return e; };
+  const isOpen = x => { const e = document.getElementById(x); return !!e && e.classList.contains('open'); }, room = document.getElementById('ltRoom'), full = !!room && room.classList.contains('lt-full'), sl = b.scrollLeft;
+  if (room) room.classList.toggle('lt-pan', isOpen('ltCoach') || isOpen('ltFx'));
+  const me2 = LT.role !== 'parent' && LT.ready;
   b.innerHTML = '';
-  if (hasA) b.appendChild(btn('ltMic', LT.mic ? '🎙 Mic' : '🔇 Mic off', LT.mic ? '' : 'off', () => { LT.mic = !LT.mic; LT.local.getAudioTracks().forEach(t => { t.enabled = LT.mic; }); drawBar(); }));
-  if (hasV) b.appendChild(btn('ltCam', LT.cam ? '📷 Camera' : '🚫 Camera off', LT.cam ? '' : 'off', () => { LT.cam = !LT.cam; LT.local.getVideoTracks().forEach(t => { t.enabled = LT.cam; }); drawBar(); }));
+  if (hasA) b.appendChild(btn('ltMic', LT.mic ? '🎙 Mic' : '🔇 Mic off', LT.mic ? '' : 'off', () => { LT.mic = !LT.mic; LT.local.getAudioTracks().forEach(t => { t.enabled = LT.mic; }); drawBar(); sendAv(); checkMedia(); }));
+  if (hasV) b.appendChild(btn('ltCam', LT.cam ? '📷 Camera' : '🚫 Camera off', LT.cam ? '' : 'off', () => { LT.cam = !LT.cam; [rawCam(), LT.fx].forEach(t => { if (t) t.enabled = LT.cam; }); if (window.BMBG) BMBG.kick(); drawBar(); layout(); sendAv(); checkMedia(); }));
+  else if (me2) b.appendChild(btn('ltCam', '🚫 Turn camera on', 'off', () => checkMedia(true)));
   if (hasV) b.appendChild(btn('ltFlip', '🔄 Flip', '', flipCam));
+  if (hasV && window.BMBG) b.appendChild(btn('ltFxB', '✨ Effects', isOpen('ltFx') ? 'pri' : '', () => fxPanel()));
+  if (LT.ready) { const x = btn('ltRef', LT.refreshing ? '⏳ Refreshing…' : '🔁 Refresh', '', ltRefresh); x.disabled = LT.refreshing; b.appendChild(x); }
   if (LT.role !== 'parent') b.appendChild(btn('ltShareS', LT.sharing ? '⏹ Stop sharing' : '🖥 Share screen', LT.sharing ? 'pri' : '', ltShareScreen));
   if (pipOk()) b.appendChild(btn('ltPipB', '⧉ Mini window', '', ltPip));
-  b.appendChild(btn('ltFullB', '⛶ Full screen', '', ltFull));
+  b.appendChild(btn('ltFullB', full ? '⛶ Exit full screen' : '⛶ Full screen', full ? 'pri' : '', ltFull));
   if (LT.role !== 'coach') b.appendChild(btn('ltSheetBtn', '📋 Workout', '', () => { const v = document.getElementById('ltSheetView'); if (v) { v.style.display = v.style.display === 'block' ? 'none' : 'block'; drawSheetView(); } }));
-  if (LT.role === 'coach') b.appendChild(btn('ltTools', '🎛 Coach panel', document.getElementById('ltCoach') && document.getElementById('ltCoach').classList.contains('open') ? 'pri' : '', () => { const c = document.getElementById('ltCoach'); if (c) { c.classList.toggle('open'); drawCoach(); drawBar(); } }));
+  if (LT.role === 'coach') b.appendChild(btn('ltTools', '🎛 Coach panel', document.getElementById('ltCoach') && document.getElementById('ltCoach').classList.contains('open') ? 'pri' : '', () => { const c = document.getElementById('ltCoach'); if (c) { if (isOpen('ltFx')) fxPanel(false); c.classList.toggle('open'); drawCoach(); drawBar(); } }));
   b.appendChild(btn('ltLeave', 'Leave', LT.role === 'coach' ? '' : 'red', () => ltLeave('')));
   if (LT.role === 'coach') b.appendChild(btn('ltEndAll', 'End for everyone', 'red', () => ltEnd(LT.id)));
+  b.scrollLeft = sl;
+}
+/* ✨ Effects: while it is open the big picture shows yourself, as the others see you */
+function fxPanel(on) {
+  const f = document.getElementById('ltFx'), c = document.getElementById('ltCoach'); if (!f || !window.BMBG) return;
+  const open = on === undefined ? !f.classList.contains('open') : on; f.classList.toggle('open', open);
+  if (open) { if (c) c.classList.remove('open'); LT.fxBack = LT.view; LT.view = 'self'; BMBG.panel(f, { role: LT.role, apply: fxApply, close: () => fxPanel(false) }); }
+  else { LT.view = LT.fxBack || ''; f.innerHTML = ''; }
+  drawBar(); layout();
 }
 function playAll(fromTap) {
   const els = [document.getElementById('ltMain')].concat([...document.querySelectorAll('#ltThumbs video, #ltGrid video')]).filter(v => v && v.srcObject);
@@ -1145,15 +1306,16 @@ function playAudio(p) {
 const RNAME = { coach: 'Coach', client: 'Athlete', parent: 'Parent' };
 const srcs = () => {
   const L = [];
-  const mine = LT.sharing ? new MediaStream([LT.sharing]) : LT.local;
+  const ot = outCam(); if (ot && (!LT.selfS || LT.selfS.t !== ot)) LT.selfS = { t: ot, s: new MediaStream([ot]) };
+  const mine = ot ? LT.selfS.s : null;
   if (mine && mine.getVideoTracks().length) L.push({ key: 'self', label: LT.sharing ? 'You · sharing screen' : 'You', stream: mine, self: true });
-  Object.values(LT.peers).forEach(p => { if (p.stream && p.stream.getVideoTracks().length) L.push({ key: p.id, label: p.name || RNAME[p.role] || 'Guest', stream: p.stream, role: p.role, st: p.pc.connectionState }); });
+  Object.values(LT.peers).forEach(p => { if (p.stream && p.stream.getVideoTracks().length) L.push({ key: p.id, label: p.name || RNAME[p.role] || 'Guest', stream: p.stream, role: p.role, st: p.pc.connectionState, av: p.av }); });
   return L;
 };
 function autoView(L) {
   if (L.length >= 3 && LT.role === 'coach') return 'grid';
   const want = LT.role === 'coach' ? 'client' : 'coach';
-  const o = L.find(x => !x.self && x.role === want) || L.find(x => !x.self);
+  const o = L.find(x => !x.self && x.role === want && x.st === 'connected') || L.find(x => !x.self && x.role === want) || L.find(x => !x.self);
   return o ? o.key : (L.length ? 'self' : '');
 }
 function pickMain() { layout(); }
@@ -1175,14 +1337,17 @@ function layout() {
     mv.onclick = () => { if (LT.view) { LT.view = ''; layout(); } else if (L.length >= 3) { LT.view = 'grid'; layout(); } };
     drawThumbs(L.filter(x => x.key !== cur));
   }
-  if (L.some(x => !x.self)) status('');
+  const info = document.getElementById('ltInfo'), big = L.find(x => x.key === cur), note = big && cur !== 'grid' ? avNote(big) : ''; if (info) { info.textContent = note; info.style.display = note ? 'block' : 'none'; }
+  if (L.some(x => !x.self) && !LT.refreshing) status('');
   subTop();
 }
+// the picture is dark for a known reason: say it
+const avNote = x => x.self ? (LT.cam || LT.sharing ? '' : '🚫 Your camera is off') : !x.av ? '' : x.av.away ? '📱 ' + x.label + ' has another app open – the video comes back when they return' : !x.av.cam ? '🚫 ' + x.label + ': camera is off' : '';
 function tile(box, x, cls, onclick) {
   let d = box.querySelector(`[data-k="${x.key}"]`);
   if (!d) { d = document.createElement('div'); d.dataset.k = x.key; d.innerHTML = '<video playsinline autoplay muted poster="' + BLANK + '"></video><span></span>'; box.appendChild(d); }
   d.className = cls + (x.self ? ' self' + (LT.facing === 'environment' || LT.sharing ? ' back' : '') : '');
-  d.querySelector('span').textContent = x.label + (x.role === 'parent' ? ' (watching)' : '') + (x.st && x.st !== 'connected' ? ' · ' + (x.st === 'new' || x.st === 'connecting' ? 'connecting' : x.st) : '');
+  d.querySelector('span').textContent = x.label + (x.self ? (LT.cam || LT.sharing ? '' : ' · camera off') : x.av && x.av.away ? ' · in another app' : x.av && !x.av.cam ? ' · camera off' : '') + (x.role === 'parent' ? ' (watching)' : '') + (x.st && x.st !== 'connected' ? ' · ' + (x.st === 'new' || x.st === 'connecting' ? 'connecting' : x.st) : '');
   const v = d.querySelector('video'); if (v.srcObject !== x.stream) { v.srcObject = x.stream || null; if (x.stream) v.play().catch(() => {}); }
   d.onclick = onclick;
   return d;
@@ -1215,15 +1380,19 @@ function subTop() {
 }
 
 /* full screen and the mini window (picture-in-picture) – the mini window keeps the call on top while you use another app */
+// The room itself is made full, not the video alone: so the other person, timer, sets & reps, buttons and coach panel stay visible.
+// The browser's own full screen (hides the address bar) is added on computers and Android; iPhone / iPad would show only the video there.
+const realFull = () => !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
 function ltFull() {
-  const r = document.getElementById('ltRoom'), d = document;
-  try {
-    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else if (r.requestFullscreen) r.requestFullscreen().catch(() => toast('Full screen is not available here'));
-    else if (r.webkitRequestFullscreen) r.webkitRequestFullscreen();
-    else { const v = document.getElementById('ltMain'); if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else toast('Full screen is not available here'); }
-  } catch (e) { toast('Full screen is not available here'); }
+  const r = document.getElementById('ltRoom'), d = document; if (!r) return;
+  const on = r.classList.toggle('lt-full');
+  if (realFull()) try {
+    if (on && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(() => {});
+    else if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {});
+  } catch (e) {}
+  drawBar();
 }
+document.addEventListener('fullscreenchange', () => { const r = document.getElementById('ltRoom'); if (!document.fullscreenElement && r && r.classList.contains('lt-full')) { r.classList.remove('lt-full'); if (LT.on) drawBar(); } });   // Esc / back
 const pipOk = () => { const v = document.getElementById('ltMain'); return !!v && ((document.pictureInPictureEnabled && v.requestPictureInPicture) || (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture'))); };
 async function ltPip() {
   let v = document.getElementById('ltMain');
@@ -1246,14 +1415,11 @@ async function ltShareScreen() {
   const t = s.getVideoTracks()[0]; if (!t) return;
   try { t.contentHint = 'detail'; } catch (e) {}
   LT.sharing = t; t.onended = () => { if (LT.sharing === t) stopShare(); };
-  Object.values(LT.peers).forEach(p => { if (p.vSender) p.vSender.replaceTrack(t).catch(() => {}); else try { p.vSender = p.pc.addTrack(t, LT.local || s); } catch (e) {} });
-  drawBar(); layout(); toast('Your screen is shared');
+  pushTracks(); drawBar(); layout(); sendAv(); toast('Your screen is shared');
 }
 function stopShare() {
   const t = LT.sharing; LT.sharing = null; try { t && t.stop(); } catch (e) {}
-  const cam = LT.local && LT.local.getVideoTracks()[0] || null;
-  Object.values(LT.peers).forEach(p => { if (p.vSender) p.vSender.replaceTrack(cam).catch(() => {}); });
-  drawBar(); layout();
+  pushTracks(); drawBar(); layout(); sendAv();
 }
 
 /* Android app: keep the call running while another app is open (a notification shows that BIOMOTOR is in a call) */
@@ -1267,23 +1433,28 @@ function keepAlive(on) {
 }
 document.addEventListener('visibilitychange', () => {
   if (!LT.on) return;
-  if (document.visibilityState === 'hidden') keepAlive(true);
-  else { playAll(false); Object.values(LT.peers).forEach(p => { try { if (p.pc.connectionState === 'failed') p.pc.restartIce(); } catch (e) {} }); }
+  if (document.visibilityState === 'hidden') { keepAlive(true); sendAv(); }
+  else heal();
 });
 
+addEventListener('pageshow', e => { if (e.persisted) heal(); });
+addEventListener('online', () => { if (LT.on && LT.ready && document.visibilityState === 'visible') setTimeout(heal, 1000); });
+
 async function flipCam() {
-  if (!LT.local || !LT.local.getVideoTracks().length) return;
-  const want = LT.facing === 'user' ? 'environment' : 'user';
-  const old = LT.local.getVideoTracks()[0], c = old.getSettings ? old.getSettings() : {};
-  LT.local.removeTrack(old); old.stop();                    // many Android phones cannot open two cameras at once
-  const open = f => navigator.mediaDevices.getUserMedia({ video: { facingMode: f, width: { ideal: c.width || 1280 }, height: { ideal: c.height || 720 }, frameRate: { ideal: 30, max: 30 } } });
-  let ns = null;
-  try { ns = await open(want); LT.facing = want; } catch (e) { try { ns = await open(LT.facing); } catch (e2) {} toast('Could not switch the camera'); }
-  if (!ns) { LT.cam = false; drawBar(); drawThumbs(); return; }
-  const nt = ns.getVideoTracks()[0]; try { nt.contentHint = 'motion'; } catch (e) {}
-  nt.enabled = LT.cam; LT.local.addTrack(nt);
-  Object.values(LT.peers).forEach(p => { if (p.vSender) p.vSender.replaceTrack(nt).catch(() => {}); });
-  drawThumbs();
+  if (!rawCam() || LT.fixing) return;
+  LT.fixing = true; const id = LT.id;
+  try {
+    const want = LT.facing === 'user' ? 'environment' : 'user', old = rawCam();
+    old.onended = old.onmute = null; LT.local.removeTrack(old); old.stop();     // many Android phones cannot open two cameras at once
+    const open = f => navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: f }, camSize()) });
+    let ns = null;
+    try { ns = await open(want); LT.facing = want; } catch (e) { try { ns = await open(LT.facing); } catch (e2) {} toast('Could not switch the camera'); }
+    const nt = ns && ns.getVideoTracks()[0];
+    if (!LT.on || LT.id !== id) { if (nt) nt.stop(); return; }
+    useLocal(new MediaStream(LT.local.getTracks().concat(nt || [])));
+    if (nt) await fxApply(); else LT.noCam = true;
+    pushTracks(); drawBar(); layout(); sendAv();
+  } finally { LT.fixing = false; }
 }
 async function stats() {
   if (!LT.on) return;
@@ -1326,34 +1497,35 @@ function diag() {
 }
 async function wakeOn() { try { if ('wakeLock' in navigator) LT.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (LT.on && document.visibilityState === 'visible') wakeOn(); });
-function stopLocal() { try { LT.local && LT.local.getTracks().forEach(t => t.stop()); } catch (e) {} LT.local = null; }
+function stopLocal() { try { if (window.BMBG) BMBG.stop(); LT.fx = null; LT.selfS = null; } catch (e) {} try { LT.local && LT.local.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); }); } catch (e) {} LT.local = null; }
 function ltLeave(note) {
   if (!LT.on) return;
   const id = LT.id, ch = LT.ch;
   sig({ t: 'bye' });
   Object.keys(LT.peers).forEach(k => { try { LT.peers[k].pc.close(); } catch (e) {} });
   stopLocal();
-  clearInterval(LT.helloT); clearInterval(LT.statT); clearInterval(LT.clockT); clearInterval(LT.tickT); clearTimeout(LT.cueT); clearTimeout(LT.flashT);
+  clearInterval(LT.helloT); clearInterval(LT.statT); clearInterval(LT.clockT); clearInterval(LT.tickT); clearTimeout(LT.cueT); clearTimeout(LT.flashT); clearTimeout(LT.chT); LT.chSeq = (LT.chSeq || 0) + 1;
   try { LT.wake && LT.wake.release(); } catch (e) {}
   if (ch) setTimeout(() => { try { SB.removeChannel ? SB.removeChannel(ch) : ch.unsubscribe(); } catch (e) {} }, 300);
   try { if (LT.sharing) LT.sharing.stop(); } catch (e) {}
   try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch (e) {}
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
   keepAlive(false);
-  Object.assign(LT, { on: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null, saidRoute: 0, sharing: null, view: '' });
+  Object.assign(LT, { on: false, ready: false, id: '', ch: null, peers: {}, main: '', wake: null, st: null, saidRoute: 0, sharing: null, view: '' });
   try { SB.rpc('live_leave', { p_session: id }).then(() => {}, () => {}); } catch (e) {}
   const r = document.getElementById('ltRoom'); if (r) { r.style.display = 'none'; r.innerHTML = ''; }
   document.body.style.overflow = ''; document.body.classList.remove('lt-open');
   if (note) toast(note);
   if (location.hash === '#' + KEY) ltLoad(true);
 }
-addEventListener('pagehide', () => { if (LT.on) { sig({ t: 'bye' }); try { SB.rpc('live_leave', { p_session: LT.id }); } catch (e) {} } });
+addEventListener('pagehide', () => { if (LT.on) { LT.byed = true; sig({ t: 'bye' }); try { SB.rpc('live_leave', { p_session: LT.id }); } catch (e) {} } });
 
 /* an app update must not reload the page in the middle of a live session */
 try { if (typeof updBusy === 'function') { const _ub = updBusy; updBusy = function () { return LT.on || _ub.apply(this, arguments); }; } } catch (e) {}
 /* keep the list fresh while the page is open */
 setInterval(() => { if (!LT.on && location.hash === '#' + KEY && document.visibilityState === 'visible') ltLoad(true); }, 20000);
 
-Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet, ltWD });
+Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet, ltWD, ltRefresh });
 // the first page may be drawn before this file loads
 try { const n = document.getElementById('nav'); if (n && n.children.length && me()) { if (location.hash === '#' + KEY) render(); else drawNav(cur()); } } catch (e) {}
 })();
