@@ -130,6 +130,7 @@ const devText = () => { const t = LB.now || LB.tune; return `${DEV.kind}${LB.inf
 function euro(st, v, dt) { if (!ok(v)) return v; if (!st.on) { st.on = 1; st.v = v; st.d = 0; return v; } const al = f => { const r = 2 * Math.PI * f * dt; return r / (r + 1); }; st.d += al(1) * ((v - st.v) / dt - st.d); st.v += al(1.5 + .025 * Math.abs(st.d)) * (v - st.v); return st.v; }
 
 /* ---------- drawing ---------- */
+const JM = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
 const BN = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 function drawPose(cv, n, asp, src, A) {
   const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1); if (!W || !H) return;
@@ -140,6 +141,8 @@ function drawPose(cv, n, asp, src, A) {
   if (!n) return;
   const p = i => [ox + n[i][0] * w, oy + n[i][1] * h], lw = Math.max(3, h / 150); g.lineCap = 'round';
   for (const [a, b] of BN) { if (n[a][2] < .35 || n[b][2] < .35) continue; const u = p(a), v = p(b); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = lw + 3; g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); g.strokeStyle = a % 2 === b % 2 ? (a % 2 ? '#38bdf8' : '#fb923c') : '#fff'; g.lineWidth = lw; g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); }
+  // joint markers: a ring on every joint, in the colour of its side
+  for (const i of JM) { if (n[i][2] < .35) continue; const q = p(i), r = i ? lw * 1.15 : lw * 1.5; g.beginPath(); g.arc(q[0], q[1], r + 1.5, 0, 7); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fillStyle = i ? (i % 2 ? '#38bdf8' : '#fb923c') : '#fff'; g.fill(); g.beginPath(); g.arc(q[0], q[1], r * .45, 0, 7); g.fillStyle = '#fff'; g.fill(); }
   if (A) { g.font = '700 ' + Math.max(12, h / 38) + 'px Inter,system-ui,sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.75)';
     const at = { knee: 25, hip: 23, ankle: 27, elbow: 13, shoulder: 11 };
     skill().keys.filter(k => at[k]).slice(0, 3).forEach(k => [['L', 0, '#7dd3fc'], ['R', 1, '#fdba74']].forEach(([s, o, c]) => { const i = at[k] + o; if (n[i][2] < .5 || !ok(A[s][k])) return; const q = p(i), t = Math.round(A[s][k]) + '°'; g.strokeText(t, q[0] + 9, q[1] - 6); g.fillStyle = c; g.fillText(t, q[0] + 9, q[1] - 6); })); }
@@ -436,9 +439,17 @@ async function fromVideo(blob, o) {
   } catch (e) { LB.busy = ''; LB.pick = null; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
   finally { if (pose && pose.close) pose.close(); }
 }
+// the skeleton on the result video: steady, with no delay (filtered forwards and backwards), single stray points removed.
+// Display only: the numbers come from the engine's own filtering.
+function smoothView(frames, fs, kind) {
+  const X = window.BioEngine, out = frames.map(f => f.n ? f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]) : null); if (!X || !X.lp || out.length < 5) return out;
+  const fc = Math.min(Math.max(6, KIND[kind][1]), fs * .4), med = a => a.map((v, i) => i && i < a.length - 1 && ok(v) && ok(a[i - 1]) && ok(a[i + 1]) ? [a[i - 1], v, a[i + 1]].sort((x, y) => x - y)[1] : v);
+  for (let j = 0; j < 33; j++) for (let k = 0; k < 2; k++) { const y = X.lp(med(out.map(f => f ? f[j][k] : null)), fc, fs); out.forEach((f, t) => { if (f && ok(y[t])) f[j][k] = y[t]; }); }
+  return out;
+}
 function finish(d, src) {
   const got = d.frames.filter(f => f.w).length; if (got < d.frames.length * .5) { paint(); return say(`The body was found in only ${Math.round(got / d.frames.length * 100)} % of the frames. Film one athlete, whole body in view, in good light.`, true); }
-  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.demo = !src; LB.res.aid = LB.aid; LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
+  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
   LB.cur = 0; LB.series = LB.res.sk.keys[0]; LB.kser = 'grf'; LB.tab = 'res'; paint();
 }
 
@@ -449,7 +460,9 @@ const CSS = `<style>.lb{display:grid;gap:14px}.lb h3{margin:0 0 8px}.lb h3 .mute
 .lb-stage{position:relative;background:#0b0f16;border-radius:14px;overflow:hidden;height:min(62vh,560px)}.lb-stage video,.lb-stage canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;object-fit:contain}.lb-chips{position:absolute;left:8px;top:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap}.lb-chips span{background:rgba(0,0,0,.7);color:#fff;font-size:13px;font-weight:600;border-radius:99px;padding:4px 10px}
 .lb-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#cbd5e1;padding:24px;gap:6px}.lb-empty b{color:#fff;font-size:18px}.lb-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.lb-act .btn{min-height:44px}.lb-bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}.lb-bar i{display:block;height:100%;width:0;background:var(--accent)}
 .lb-tb>div{display:grid;grid-template-columns:minmax(0,1.7fr) 1fr 1fr .9fr;gap:6px;padding:7px 4px;border-bottom:1px solid var(--line);align-items:baseline;font-size:14px}.lb-tb.five>div{grid-template-columns:minmax(0,1.5fr) repeat(4,1fr)}.lb-tb b{font-variant-numeric:tabular-nums}.lb-tb .lb-h{font-size:12.5px;color:var(--muted)}.lb-tb .key>span:first-child{font-weight:700}.lb-tb small{display:block;color:var(--muted);font-weight:400}.lb-tb .in{background:color-mix(in srgb,#16a34a 14%,transparent)}.lb-tb .out{background:color-mix(in srgb,#dc2626 11%,transparent)}
-.lb-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin-bottom:8px}.lb-kpi>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}.lb-kpi b{display:block;font:700 24px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}.lb-kpi span{font-size:12.5px;color:var(--muted)}.lb-leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;margin-top:4px}.lb-leg i{display:inline-block;width:16px;height:4px;border-radius:3px;margin-right:6px;vertical-align:middle}.lb-note{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px;margin:0}</style>`;
+.lb-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin-bottom:8px}.lb-kpi>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}.lb-kpi b{display:block;font:700 24px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}.lb-kpi span{font-size:12.5px;color:var(--muted)}.lb-leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;margin-top:4px}.lb-leg i{display:inline-block;width:16px;height:4px;border-radius:3px;margin-right:6px;vertical-align:middle}.lb-note{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px;margin:0}
+.lb-fsm{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#0b0f16);overflow:auto;box-sizing:border-box;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}.lb-fsm .lb>:not(.lb-fsw){display:none}
+.lb-fsm .lb-fsw{grid-template-columns:minmax(0,2.4fr) minmax(280px,1fr)}@media(max-width:900px){.lb-fsm .lb-fsw{grid-template-columns:minmax(0,1fr)}}.lb-fsm .lb-fsc .lb-stage{height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:240px}</style>`;
 const opt = (L, c) => L.map(([v, l]) => `<option value="${E(v)}"${String(v) === String(c) ? ' selected' : ''}>${E(l)}</option>`).join('');
 const sel = (id, l, L, c, dis) => `<label>${l}<select id="${id}"${dis ? ' disabled' : ''}>${opt(L, c)}</select></label>`;
 function setup() {
@@ -461,8 +474,8 @@ function setup() {
 }
 function liveScreen() {
   const on = !!LB.stream || LB.demoOn, vid = LB.busy === 'video', P = LB.busy === 'pick' && LB.pick;
-  return setup() + `<div class="lb-main"><div class="card"><div id="lbStage"></div>${P ? `<input type="range" id="lbPk" min="0" max="${P.N - 1}" value="${P.i}" aria-label="Frame to choose the athlete in" style="width:100%;margin-top:10px;padding:0">` : ''}<p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
-   ${P ? '<div class="lb-act" id="lbPkB"></div>' : ''}<div class="lb-act">${LB.busy ? (P ? '<button class="btn" data-a="pkBig">Use the largest person</button>' : '') + '<button class="btn" data-a="stop">Cancel</button>' : on ? `<button class="btn pri" id="lbRec" data-a="rec">${LB.demoOn ? 'Analyse this sample' : LB.rec ? 'Stop' : 'Record trial'}</button><button class="btn" data-a="stop">${LB.demoOn ? 'Stop sample' : 'Camera off'}</button><button class="btn" data-a="zero">Reset repetitions</button>` : `<button class="btn pri" data-a="start">Start camera</button><button class="btn" data-a="file">Choose video</button><button class="btn" data-a="demo">Show sample</button>`}<input type="file" id="lbFile" accept="video/*" hidden></div>
+  return setup() + `<div class="lb-main lb-fsw"><div class="card lb-fsc"><div id="lbStage"></div>${P ? `<input type="range" id="lbPk" min="0" max="${P.N - 1}" value="${P.i}" aria-label="Frame to choose the athlete in" style="width:100%;margin-top:10px;padding:0">` : ''}<p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
+   ${P ? '<div class="lb-act" id="lbPkB"></div>' : ''}<div class="lb-act">${LB.busy ? (P ? '<button class="btn" data-a="pkBig">Use the largest person</button>' : '') + '<button class="btn" data-a="stop">Cancel</button>' : on ? `<button class="btn pri" id="lbRec" data-a="rec">${LB.demoOn ? 'Analyse this sample' : LB.rec ? 'Stop' : 'Record trial'}</button><button class="btn" data-a="stop">${LB.demoOn ? 'Stop sample' : 'Camera off'}</button><button class="btn" data-a="zero">Reset repetitions</button>` : `<button class="btn pri" data-a="start">Start camera</button><button class="btn" data-a="file">Choose video</button><button class="btn" data-a="demo">Show sample</button>`}${fsBtn()}<input type="file" id="lbFile" accept="video/*" hidden></div>
    ${on || LB.busy ? '' : `<div class="lb-form" style="margin-top:12px">${sel('lbSl', 'Chosen video was filmed in', [[1, 'Normal speed'], [2, 'Slow motion, slowed 2×'], [4, 'Slow motion, slowed 4×'], [8, 'Slow motion, slowed 8×']], LB.slow)}</div>`}</div><div class="card" id="lbNums"></div></div>`;
 }
 const pct = (l, r) => ok(l) && ok(r) ? Math.round(asym(l, r)) + ' %' : '–';
@@ -476,7 +489,7 @@ function resScreen() {
   return `<div class="card"><h3>${E(R.sk.n)} · ${E(spName(R.sp))}</h3><p class="muted" style="margin:0 0 10px">${R.demo ? 'Sample movement, not a real athlete' : E(a ? a.name : 'No athlete chosen')} · ${R.d.frames.length} frames at ${R.fs} fps · tracking quality ${E(R.A.qualityLabel)} (${R.A.quality}/100)${R.src && R.src.used != null ? ' · ' + MNAME[R.src.used] + ' model' : ''}${R.src && R.src.lock ? ' · ' + ({ tap: 'locked on the athlete you chose', largest: 'locked on the largest person', one: 'locked on the only person in view', auto: 'locked on one person' })[R.src.lock] : ''}</p>
    <div class="lb-kpi">${R.sk.keys.slice(0, 2).map(q => { const x = R.joints[q]; return x.L ? `<div><b>${Math.round(Math.max(x.L.max, x.R.max))}°</b><span>peak ${JN[q].toLowerCase()}</span></div>` : ''; }).join('')}${k ? `<div><b>${k.grf.toFixed(2)}</b><span>× BW peak force (${Math.round(k.grf * R.m * 9.81)} N)</span></div>` : ''}${R.jumps.length ? `<div><b>${Math.max(...R.jumps.map(q => q.heightFT)).toFixed(1)}</b><span>cm jump height (flight time)</span></div>` : ''}${R.sk.kind === 'f' ? `<div><b>${f1(R.seq[R.seq.length - 1].v, 1)}</b><span>m/s ${E(R.seq[R.seq.length - 1].n.toLowerCase())} peak speed</span></div>` : ''}</div>
    ${why.length ? `<p class="lb-note">${why.map(E).join(' ')}</p>` : ''}<div class="lb-act"><button class="btn pri" data-a="save">${R.saved ? 'Saved' : 'Save numbers'}</button><button class="btn" data-a="new">New trial</button><button class="btn" data-a="targets">Set target angles</button>${R.src && LB.blob ? '<button class="btn" data-a="rebody">Choose another athlete</button>' : ''}</div></div>
-  <div class="lb-main"><div class="card"><div class="lb-stage" id="lbRS"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button><span id="lbT" class="muted"></span></div></div>
+  <div class="lb-main lb-fsw"><div class="card lb-fsc"><div class="lb-stage" id="lbRS"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button>${fsBtn()}<span id="lbT" class="muted"></span></div></div>
    <div class="card"><div class="lb-form"><label>Kinematics graph<select id="lbSer">${opt(ALLJ.map(q => [q, JN[q]]), j)}</select></label></div>${chart(sv, R.fs, 'degrees', 'a')}${k ? `<div class="lb-form" style="margin-top:14px"><label>Kinetics graph<select id="lbKs">${opt(Object.entries(kc).map(([q, x]) => [q, x[0]]), LB.kser)}</select></label></div>${chart(kc[LB.kser][1], R.fs, kc[LB.kser][2], 'k')}` : ''}</div></div>
   <div class="card"><h3>Kinematics <span class="muted">largest angle, range and speed</span></h3><div class="lb-tb five"><div class="lb-h"><span>Joint</span><span>Max L / R</span><span>Range L / R</span><span>Speed L / R (°/s)</span><span>Side diff.</span></div>${js.map(q => { const x = R.joints[q], t = store().bioT[R.sp + '|' + R.sk.n + '|' + q], one = q === 'trunk'; if (!x.L || !x.R) return ''; const m = one ? x.L.max : (x.L.max + x.R.max) / 2, c = t ? (m >= t[0] && m <= t[1] ? ' in' : ' out') : '', o = ref && ref.j && ref.j[q]; const two = f => one ? f1(x.L[f]) : f1(x.L[f]) + ' / ' + f1(x.R[f]); return `<div class="${R.sk.keys.includes(q) ? 'key' : ''}${c}"><span>${JN[q]}${t ? `<small>Target ${t[0]}–${t[1]}°</small>` : ''}${o ? `<small>Reference ${o[0]}${one ? '' : ' / ' + o[1]}°</small>` : ''}</span><b>${two('max')}</b><b>${two('rom')}</b><b>${two('vel')}</b><span>${one ? '' : pct(x.L.rom, x.R.rom)}</span></div>`; }).join('')}</div></div>
   <div class="lb-main"><div class="card"><h3>Kinetics <span class="muted">estimate from video</span></h3>${k ? `<div class="lb-tb"><div class="lb-h"><span>Peak</span><span>Left</span><span>Right</span><span>Side diff.</span></div>${[['Vertical force (× BW)', k.grfL, k.grfR, 2], ['Vertical force (N)', k.grfL * R.m * 9.81, k.grfR * R.m * 9.81, 0], ['Knee moment (Nm/kg)', ...k.knee, 2], ['Hip moment (Nm/kg)', ...k.hip, 2], ['Ankle moment (Nm/kg)', ...k.ankle, 2]].map(([n, l, r, dg]) => `<div><span>${n}</span><b style="color:${LCOL}">${f1(l, dg)}</b><b style="color:${RCOL}">${f1(r, dg)}</b><span>${pct(l, r)}</span></div>`).join('')}</div>${R.jumps.length ? `<div class="lb-tb" style="margin-top:12px"><div class="lb-h"><span>Jump</span><span>Height</span><span>Flight</span><span>Landing</span></div>${R.jumps.map((q, i) => `<div><span>Jump ${i + 1}</span><b>${q.heightFT} cm</b><b>${Math.round(q.flight * 1000)} ms</b><span>${q.landingGRF == null ? '–' : q.landingGRF + ' BW'}</span></div>`).join('')}</div>` : ''}<p class="muted" style="margin:10px 0 0;font-size:14px">Calculated from how the body mass accelerates. Not a force-plate reading. Use it to follow the same athlete with the same camera position, not for diagnosis or injury prediction.</p>` : '<p class="muted" style="margin:0">Not calculated for this skill: the feet on the floor do not carry the whole body here, so video alone cannot give the force. A force sensor is needed.</p>'}</div>
@@ -495,6 +508,18 @@ function paint() {
   const rs = $('lbRS'); if (rs) { rs.prepend(v); v.style.display = LB.res && LB.res.src && v.getAttribute('src') ? '' : 'none'; } // the video itself under the skeleton
   if (LB.busy === 'pick') drawPick(); else if ($('lbRC')) showFrame();
 }
+/* ---------- full screen ----------
+   The page itself fills the screen (works on every phone); where the browser allows it, the screen also hides its own bars.
+   Video, skeleton, slider, play, frame buttons and the graphs keep working. */
+const fsBtn = () => `<button class="btn" data-a="fs">${LB.fs ? 'Exit full screen' : 'Full screen'}</button>`;
+function fullScreen(on) {
+  const e = LB.el, d = document; if (!e) return; if (on == null) on = !LB.fs; LB.fs = on; e.classList.toggle('lb-fsm', on);
+  const cur = d.fullscreenElement || d.webkitFullscreenElement;
+  try { const f = on ? !cur && (e.requestFullscreen || e.webkitRequestFullscreen) : cur === e && (d.exitFullscreen || d.webkitExitFullscreen); if (f) { const q = f.call(on ? e : d); if (q && q.catch) q.catch(() => {}); } } catch (x) {}
+  e.querySelectorAll('[data-a="fs"]').forEach(b => { b.textContent = on ? 'Exit full screen' : 'Full screen'; }); [60, 400].forEach(t => setTimeout(redraw, t));
+}
+function redraw() { if (!LB.el || !LB.el.isConnected) return; if (LB.busy === 'pick') drawPick(); else if ($('lbRC') && !playV) showFrame(); }
+
 /* ---------- result video: frame by frame, and play ----------
    Play lets the video itself run and draws the skeleton of the frame on screen (no jump per frame, so nothing gets stuck).
    Paused, the slider and the frame buttons ask for one jump at a time; a new wish replaces an old one that has not started. */
@@ -505,7 +530,7 @@ function frameUI(i) {
 }
 function drawFrame(i) {
   const R = LB.res, c = $('lbRC'); if (!R || !c) return; const f = R.d.frames[i], A = { L: {}, R: {} }; ALLJ.forEach(j => ['L', 'R'].forEach(s => { A[s][j] = R.ser[j][s][i]; }));
-  drawPose(c, f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), R.d.aspect, null, A);
+  drawPose(c, R.view ? R.view[i] : f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), R.d.aspect, null, A);
 }
 function showFrame() {
   const R = LB.res; if (!R || !$('lbRC')) return; const i = LB.cur, v = LB.vid; frameUI(i);
@@ -555,11 +580,16 @@ function build() {
     if (a === 'start') start(); else if (a === 'stop') { stopAll(); if (LB.busy === 'cam') { LB.busy = ''; paint(); } } else if (a === 'demo') demo(); else if (a === 'rec') record(); else if (a === 'file') $('lbFile').click(); else if (a === 'zero') { repReset(); drawLive(); } else if (a === 'retune') { const on = !!LB.stream; saveTune(null); LB.now = null; BMCam.forget(); if (on) start(); else { dropPose(); paint(); toast('This device is measured again at the next start'); } } else if (a === 'save') saveTrial(); else if (a === 'new') { stopPlay(); LB.tab = 'live'; LB.vid.removeAttribute('src'); say(''); paint(); } else if (a === 'targets') targets();
     else if (a === 'prev' || a === 'next') { stopPlay(); const n = LB.res.d.frames.length; LB.cur = Math.max(0, Math.min(n - 1, LB.cur + (a === 'next' ? 1 : -1))); showFrame(); } else if (a === 'play') play();
     else if (a === 'pk' && LB.pick) { const x = LB.pick.L[+b.dataset.i]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'tap' }); } else if (a === 'pkBig' && LB.pick) { const x = LB.pick.L[0]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'largest' }); else say('Nobody found in this frame. Move the slider first.', true); }
+    else if (a === 'fs') fullScreen();
     else if (a === 'rebody' && LB.blob) { stopPlay(); fromVideo(LB.blob, Object.assign({}, LB.vidO, { force: true })); }
     else if (a === 'del') { if (b.dataset.sure) { store().bio = C().filter(x => x.id !== b.dataset.i); save(); paint(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; } } else if (a === 'ref') { const x = C().find(q => q.id === b.dataset.i), on = !x.ref; C().forEach(q => { if (q.aid === x.aid && q.sp === x.sp && q.sk === x.sk) q.ref = false; }); x.ref = on; save(); paint(); }
   });
   e.addEventListener('input', ev => { if (ev.target.id === 'lbCur') { stopPlay(); LB.cur = +ev.target.value; showFrame(); } else if (ev.target.id === 'lbPk' && LB.pick) LB.pick.look(+ev.target.value); });
   e.addEventListener('click', ev => { if (ev.target.id === 'lbC' && LB.busy === 'pick') pickTap(ev); });
+  const fsc = () => { const f = document.fullscreenElement || document.webkitFullscreenElement; if (f === e) LB.fsNat = true; else if (LB.fsNat) { LB.fsNat = false; if (LB.fs) fullScreen(false); } }; // left with the browser's own key or gesture
+  document.addEventListener('fullscreenchange', fsc); document.addEventListener('webkitfullscreenchange', fsc);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && LB.fs && e.isConnected) fullScreen(false); });
+  let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(redraw, 120); });
   e.addEventListener('change', ev => {
     const t = ev.target, x = t.value, live = !!LB.stream; let again = false;
     if (t.id === 'lbSp') { LB.sp = x; LB.sk = skillsOf(x)[0].n; repReset(); } else if (t.id === 'lbSk') { LB.sk = x; repReset(); } else if (t.id === 'lbAt') pickAthlete(x); else if (t.id === 'lbH') { LB.h = Math.max(90, Math.min(230, +x || 170)); } else if (t.id === 'lbM') { LB.m = Math.max(15, Math.min(250, +x || 65)); }
@@ -571,7 +601,7 @@ function build() {
 }
 P[KEY] = () => {
   if (!canStaff()) return '<p class="muted">Available to coaches and staff.</p>';
-  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (!LB.el) build(); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }, 0);
+  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (!LB.el) build(); if (LB.fs) fullScreen(false); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }, 0);
   return `<div class="muted"><span style="color:var(--accent)">Sport coaching</span> / Coaching Home</div><h2 style="font-size:30px;margin:6px 0">${NAMEP}</h2><p class="muted" style="margin-top:0">Joint angles, speeds and estimated forces for every sport. The video stays on this device.</p><div id="lbHost"></div>`;
 };
 TITLES[KEY] = NAMEP;
