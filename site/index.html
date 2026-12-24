@@ -11,33 +11,40 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://biomotorsports.com/site/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0A0E27">
+<meta name="theme-color" content="#A20D25">
 <link rel="canonical" href="https://biomotorsports.com/site/">
 <link rel="icon" href="media/logo.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#0A0E27}
-.bm{font-family:Inter,sans-serif;color:#C9CDE6;background:#0A0E27;min-width:0}
+:root{--red:linear-gradient(135deg,#8F0A1E 0%,#B80F2A 52%,#D01638 100%);
+--bg:#F4F4F6;--card:#fff;--soft:#fff;--line:#E3E4E9;--line2:#C9CBD3;--grid:#EBEBEF;--ink:#16181D;--text:#3B404B;--muted:#5E6370;--acc:#B80F2A;--btn:#B80F2A;--btn-t:#fff;--btn-h:#970B21;--sh:0 6px 20px rgba(22,24,29,.06)}
+.on-red{--bg:#A20D25;--card:rgba(255,255,255,.1);--soft:rgba(255,255,255,.12);--line:rgba(255,255,255,.22);--line2:rgba(255,255,255,.5);--grid:rgba(255,255,255,.055);--ink:#fff;--text:#FFEDEF;--muted:#FFD9DE;--acc:#fff;--btn:#fff;--btn-t:#A20D25;--btn-h:#FFE4E8;--sh:none;background-color:#A20D25;color:var(--text)}
+.on-red.fill{background-image:var(--red)}
+.on-red.fill.grid-bg{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px),var(--red);background-size:64px 64px,64px 64px,100% 100%}
+.on-light{--bg:#F4F4F6;--card:#fff;--line:#E3E4E9;--line2:#C9CBD3;--ink:#16181D;--text:#3B404B;--muted:#5E6370;--acc:#B80F2A;--btn:#B80F2A;--btn-t:#fff;--btn-h:#970B21}
+.tile{background:#fff;border-radius:14px;padding:14px 18px;box-sizing:border-box}
+body{margin:0;background:var(--bg)}
+.bm{font-family:Inter,sans-serif;color:var(--text);background:var(--bg);min-width:0}
 .bm a{text-decoration:none}
-.h{font-family:Oswald,sans-serif;text-transform:uppercase;color:#fff;margin:0;line-height:1.02;letter-spacing:-.005em;font-weight:700}
-.or{color:#F26A1B}
-.lab{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#7F86B8}
-.eb{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:#F26A1B;margin-bottom:14px}
-.eb:before{content:"";width:9px;height:9px;background:#F26A1B}
+.h{font-family:Oswald,sans-serif;text-transform:uppercase;color:var(--ink);margin:0;line-height:1.02;letter-spacing:-.005em;font-weight:700}
+.or{color:var(--acc)}
+.lab{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.eb{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--acc);margin-bottom:14px}
+.eb:before{content:"";width:9px;height:9px;background:var(--acc)}
 .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
-.sec{padding:96px 0;border-top:1px solid #1A2050}
-.grid-bg{background-image:linear-gradient(#141a45 1px,transparent 1px),linear-gradient(90deg,#141a45 1px,transparent 1px);background-size:64px 64px}
+.sec{padding:96px 0;border-top:1px solid var(--line)}
+.grid-bg{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:64px 64px}
 .btn{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 26px;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;border-radius:3px}
-.b1{background:#F26A1B;color:#fff}.b1:hover{background:#ff7d33}
-.b2{border:1.5px solid #3A4180;color:#fff}.b2:hover{border-color:#F26A1B}
-.card{background:#10153A;border:1px solid #1E2558;border-radius:4px}
-.tag{display:inline-block;font-size:13px;font-weight:600;color:#E3E6F5;border:1px solid #2C3470;border-radius:99px;padding:6px 14px;margin:0 6px 8px 0}
-.chk{display:flex;gap:12px;align-items:flex-start;font-size:15.5px;line-height:1.5;color:#DADDF0;margin:0 0 12px}
-.chk:before{content:"";flex:0 0 14px;height:14px;margin-top:4px;border:2px solid #F26A1B;border-radius:50%;box-sizing:border-box}
-.ph{width:100%;background:#151B48;border:1px dashed #333B7A;display:flex;align-items:center;justify-content:center;color:#8C93C4;font-size:13px;text-align:center}
-.nav a{color:#C9CDE6;font-size:14px;font-weight:600}.nav a:hover{color:#fff}
+.b1{background:var(--btn);color:var(--btn-t)}.b1:hover{background:var(--btn-h)}
+.b2{border:1.5px solid var(--line2);color:var(--ink)}.b2:hover{border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;box-shadow:var(--sh)}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--text);border:1px solid var(--line2);border-radius:99px;padding:6px 14px;margin:0 6px 8px 0}
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:15.5px;line-height:1.5;color:var(--text);margin:0 0 12px}
+.chk:before{content:"";flex:0 0 14px;height:14px;margin-top:4px;border:2px solid var(--acc);border-radius:50%;box-sizing:border-box}
+.ph{width:100%;background:var(--soft);border:1px dashed var(--line2);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center}
+.nav a{color:var(--text);font-size:14px;font-weight:600}.nav a:hover{color:var(--ink)}
 @media (max-width:600px){.hdr-txt{display:none}.hdr-logo{max-width:110px!important;height:36px!important}header .wrap{gap:8px!important;padding:0 14px}header .btn{padding:0 12px!important}}
 @media (max-width:900px){.hide-s{display:none!important}.sec{padding:64px 0}}
 
@@ -55,9 +62,9 @@ body{margin:0;background:#0A0E27}
 @media (max-width:560px){.intro .flagbox{width:258px;height:210px}.intro .flagpole{height:200px;width:8px}.intro .flag{left:8px;top:14px;width:240px;height:160px}.intro .flag i{background-size:240px 160px}}
 @keyframes bmwave{0%,100%{transform:translateY(calc(var(--a)*-1));filter:brightness(.9)}50%{transform:translateY(var(--a));filter:brightness(.68)}}
 @keyframes bmfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-.intro{position:absolute;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 40%,#16205a 0%,#0A0E27 70%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:22px;padding:72px 24px 24px;overflow:hidden;text-align:center;opacity:0;visibility:hidden;pointer-events:none;animation:introOut 1s ease-in 4s both}
+.intro{position:absolute;inset:0;z-index:50;background:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:22px;padding:72px 24px 24px;overflow:hidden;text-align:center;opacity:0;visibility:hidden;pointer-events:none;animation:introOut 1s ease-in 4s both}
 .intro-flag{animation:introRise 1.1s cubic-bezier(.2,.8,.2,1) both}
-.intro-logo{width:min(560px,86vw);height:auto;filter:brightness(.82);animation:introPop .9s cubic-bezier(.2,1.4,.4,1) .9s both}
+.intro-logo{width:min(560px,86vw);height:auto;animation:introPop .9s cubic-bezier(.2,1.4,.4,1) .9s both}
 .intro-line{animation:introUp .7s ease-out 1.7s both}
 .intro-line2{animation:introUp .7s ease-out 2.1s both}
 @keyframes introOut{from{opacity:1;visibility:visible}to{opacity:0;visibility:hidden}}
@@ -73,13 +80,13 @@ html{scroll-behavior:smooth;scroll-padding-top:24px}
 @media (max-width:900px){.spg>.card{flex-basis:calc((100% - 20px)/2)}}
 @media (max-width:600px){.spg>.card{flex-basis:100%}}
 .menu-btn{display:none;min-height:42px;padding:0 13px;flex:0 0 auto;background:transparent;cursor:pointer}
-.menu{background:#0A0E27;border-top:1px solid #1A2050;max-height:calc(100vh - 78px);overflow-y:auto}
+.menu{background:var(--bg);border-top:1px solid var(--line);max-height:calc(100vh - 78px);overflow-y:auto}
 .menu .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px;padding-top:10px;padding-bottom:18px}
-.menu a{color:#E3E6F5;font-weight:600;font-size:16px;padding:13px 0;border-bottom:1px solid #1A2050}
+.menu a{color:var(--text);font-weight:600;font-size:16px;padding:13px 0;border-bottom:1px solid var(--line)}
 .menu[hidden]{display:none}
 footer a,.ft-l{padding:4px 0;display:inline-block}
-.f-err{grid-column:1 / -1;margin:0;font-size:14px;line-height:1.5;color:#FFB38A}.f-err:empty{display:none}
-form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outline:2px solid #F26A1B;outline-offset:2px}
+.f-err{grid-column:1 / -1;margin:0;font-size:14px;line-height:1.5;color:var(--acc)}.f-err:empty{display:none}
+form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (max-width:1559px){.hdr .nav{display:none!important}.menu-btn{display:inline-flex}.hdr>a:first-child{margin-right:auto!important}}
 @media (min-width:1560px){#bm-refresh .hdr-txt{display:none}.menu{display:none}}
 @media (max-width:900px){html{scroll-padding-top:44px}}
@@ -94,7 +101,7 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 
 <a class="wa-float" href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." aria-label="Send a WhatsApp message to BIOMOTOR"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></a>
 <!-- HEADER -->
-<header style="position:sticky;top:0;z-index:30;background:rgba(10,14,39,.96);border-bottom:1px solid #1A2050">
+<header class="on-red" style="position:sticky;top:0;z-index:30;border-bottom:1px solid var(--line)">
 <div class="wrap hdr" style="display:flex;align-items:center;gap:14px;height:78px">
 <a href="#top" style="flex:0 0 auto"><img class="hdr-logo" src="media/logo.png" alt="BIOMOTOR Sport &amp; Fitness" style="height:44px;width:auto;max-width:170px;object-fit:contain;overflow:hidden;display:block;background:#fff;border-radius:3px;padding:4px 8px"></a>
 <nav class="nav" style="display:flex;gap:18px;margin:0 auto;min-width:0;flex:1 1 auto;overflow-x:auto;white-space:nowrap;justify-content:safe center;scrollbar-width:none">
@@ -109,12 +116,12 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 </header>
 
 <!-- HERO -->
-<section id="top" class="grid-bg" style="border-bottom:1px solid #1A2050">
+<section id="top" class="on-red fill grid-bg" style="border-bottom:1px solid var(--line)">
 <div class="intro" aria-hidden="true">
 <div class="intro-flag"><div class="flagbox"><div class="flagpole"></div><div class="flag"><i style="left:0.000%;width:2.674%;background-position:0.000% 0;--a:1.20px;animation-delay:-0.000s"></i><i style="left:2.174%;width:2.674%;background-position:2.222% 0;--a:1.44px;animation-delay:-0.075s"></i><i style="left:4.348%;width:2.674%;background-position:4.444% 0;--a:1.68px;animation-delay:-0.150s"></i><i style="left:6.522%;width:2.674%;background-position:6.667% 0;--a:1.92px;animation-delay:-0.225s"></i><i style="left:8.696%;width:2.674%;background-position:8.889% 0;--a:2.16px;animation-delay:-0.300s"></i><i style="left:10.870%;width:2.674%;background-position:11.111% 0;--a:2.40px;animation-delay:-0.375s"></i><i style="left:13.043%;width:2.674%;background-position:13.333% 0;--a:2.64px;animation-delay:-0.450s"></i><i style="left:15.217%;width:2.674%;background-position:15.556% 0;--a:2.88px;animation-delay:-0.525s"></i><i style="left:17.391%;width:2.674%;background-position:17.778% 0;--a:3.12px;animation-delay:-0.600s"></i><i style="left:19.565%;width:2.674%;background-position:20.000% 0;--a:3.36px;animation-delay:-0.675s"></i><i style="left:21.739%;width:2.674%;background-position:22.222% 0;--a:3.60px;animation-delay:-0.750s"></i><i style="left:23.913%;width:2.674%;background-position:24.444% 0;--a:3.84px;animation-delay:-0.825s"></i><i style="left:26.087%;width:2.674%;background-position:26.667% 0;--a:4.08px;animation-delay:-0.900s"></i><i style="left:28.261%;width:2.674%;background-position:28.889% 0;--a:4.32px;animation-delay:-0.975s"></i><i style="left:30.435%;width:2.674%;background-position:31.111% 0;--a:4.56px;animation-delay:-1.050s"></i><i style="left:32.609%;width:2.674%;background-position:33.333% 0;--a:4.80px;animation-delay:-1.125s"></i><i style="left:34.783%;width:2.674%;background-position:35.556% 0;--a:5.04px;animation-delay:-1.200s"></i><i style="left:36.957%;width:2.674%;background-position:37.778% 0;--a:5.28px;animation-delay:-1.275s"></i><i style="left:39.130%;width:2.674%;background-position:40.000% 0;--a:5.52px;animation-delay:-1.350s"></i><i style="left:41.304%;width:2.674%;background-position:42.222% 0;--a:5.76px;animation-delay:-1.425s"></i><i style="left:43.478%;width:2.674%;background-position:44.444% 0;--a:6.00px;animation-delay:-1.500s"></i><i style="left:45.652%;width:2.674%;background-position:46.667% 0;--a:6.24px;animation-delay:-1.575s"></i><i style="left:47.826%;width:2.674%;background-position:48.889% 0;--a:6.48px;animation-delay:-1.650s"></i><i style="left:50.000%;width:2.674%;background-position:51.111% 0;--a:6.72px;animation-delay:-1.725s"></i><i style="left:52.174%;width:2.674%;background-position:53.333% 0;--a:6.96px;animation-delay:-1.800s"></i><i style="left:54.348%;width:2.674%;background-position:55.556% 0;--a:7.20px;animation-delay:-1.875s"></i><i style="left:56.522%;width:2.674%;background-position:57.778% 0;--a:7.44px;animation-delay:-1.950s"></i><i style="left:58.696%;width:2.674%;background-position:60.000% 0;--a:7.68px;animation-delay:-2.025s"></i><i style="left:60.870%;width:2.674%;background-position:62.222% 0;--a:7.92px;animation-delay:-2.100s"></i><i style="left:63.043%;width:2.674%;background-position:64.444% 0;--a:8.16px;animation-delay:-2.175s"></i><i style="left:65.217%;width:2.674%;background-position:66.667% 0;--a:8.40px;animation-delay:-2.250s"></i><i style="left:67.391%;width:2.674%;background-position:68.889% 0;--a:8.64px;animation-delay:-2.325s"></i><i style="left:69.565%;width:2.674%;background-position:71.111% 0;--a:8.88px;animation-delay:-2.400s"></i><i style="left:71.739%;width:2.674%;background-position:73.333% 0;--a:9.12px;animation-delay:-2.475s"></i><i style="left:73.913%;width:2.674%;background-position:75.556% 0;--a:9.36px;animation-delay:-2.550s"></i><i style="left:76.087%;width:2.674%;background-position:77.778% 0;--a:9.60px;animation-delay:-2.625s"></i><i style="left:78.261%;width:2.674%;background-position:80.000% 0;--a:9.84px;animation-delay:-2.700s"></i><i style="left:80.435%;width:2.674%;background-position:82.222% 0;--a:10.08px;animation-delay:-2.775s"></i><i style="left:82.609%;width:2.674%;background-position:84.444% 0;--a:10.32px;animation-delay:-2.850s"></i><i style="left:84.783%;width:2.674%;background-position:86.667% 0;--a:10.56px;animation-delay:-2.925s"></i><i style="left:86.957%;width:2.674%;background-position:88.889% 0;--a:10.80px;animation-delay:-3.000s"></i><i style="left:89.130%;width:2.674%;background-position:91.111% 0;--a:11.04px;animation-delay:-3.075s"></i><i style="left:91.304%;width:2.674%;background-position:93.333% 0;--a:11.28px;animation-delay:-3.150s"></i><i style="left:93.478%;width:2.674%;background-position:95.556% 0;--a:11.52px;animation-delay:-3.225s"></i><i style="left:95.652%;width:2.674%;background-position:97.778% 0;--a:11.76px;animation-delay:-3.300s"></i><i style="left:97.826%;width:2.674%;background-position:100.000% 0;--a:12.00px;animation-delay:-3.375s"></i></div></div></div>
-<img class="intro-logo" src="media/logo-full.png" alt="">
+<img class="intro-logo tile" src="media/logo-full.png" alt="">
 <div><div class="h or intro-line" style="font-size:clamp(34px,5vw,56px)">Not done yet.</div>
-<div class="h intro-line2" style="font-size:clamp(18px,2.4vw,28px);margin-top:10px;color:#DADDF0">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div></div>
+<div class="h intro-line2" style="font-size:clamp(18px,2.4vw,28px);margin-top:10px;color:var(--text)">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div></div>
 </div>
 
 <div class="wrap" style="display:flex;flex-wrap:wrap;gap:56px;align-items:center;padding-top:88px;padding-bottom:80px">
@@ -125,12 +132,12 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div style="margin:34px 0 0">
 <div class="flagwrap" role="img" aria-label="Indian national flag waving, next to the BIOMOTOR Sport &amp; Fitness logo">
 <div class="flagbox"><div class="flagpole"></div><div class="flag"><i style="left:0.000%;width:2.674%;background-position:0.000% 0;--a:0.75px;animation-delay:-0.000s"></i><i style="left:2.174%;width:2.674%;background-position:2.222% 0;--a:0.90px;animation-delay:-0.075s"></i><i style="left:4.348%;width:2.674%;background-position:4.444% 0;--a:1.05px;animation-delay:-0.150s"></i><i style="left:6.522%;width:2.674%;background-position:6.667% 0;--a:1.20px;animation-delay:-0.225s"></i><i style="left:8.696%;width:2.674%;background-position:8.889% 0;--a:1.35px;animation-delay:-0.300s"></i><i style="left:10.870%;width:2.674%;background-position:11.111% 0;--a:1.50px;animation-delay:-0.375s"></i><i style="left:13.043%;width:2.674%;background-position:13.333% 0;--a:1.65px;animation-delay:-0.450s"></i><i style="left:15.217%;width:2.674%;background-position:15.556% 0;--a:1.80px;animation-delay:-0.525s"></i><i style="left:17.391%;width:2.674%;background-position:17.778% 0;--a:1.95px;animation-delay:-0.600s"></i><i style="left:19.565%;width:2.674%;background-position:20.000% 0;--a:2.10px;animation-delay:-0.675s"></i><i style="left:21.739%;width:2.674%;background-position:22.222% 0;--a:2.25px;animation-delay:-0.750s"></i><i style="left:23.913%;width:2.674%;background-position:24.444% 0;--a:2.40px;animation-delay:-0.825s"></i><i style="left:26.087%;width:2.674%;background-position:26.667% 0;--a:2.55px;animation-delay:-0.900s"></i><i style="left:28.261%;width:2.674%;background-position:28.889% 0;--a:2.70px;animation-delay:-0.975s"></i><i style="left:30.435%;width:2.674%;background-position:31.111% 0;--a:2.85px;animation-delay:-1.050s"></i><i style="left:32.609%;width:2.674%;background-position:33.333% 0;--a:3.00px;animation-delay:-1.125s"></i><i style="left:34.783%;width:2.674%;background-position:35.556% 0;--a:3.15px;animation-delay:-1.200s"></i><i style="left:36.957%;width:2.674%;background-position:37.778% 0;--a:3.30px;animation-delay:-1.275s"></i><i style="left:39.130%;width:2.674%;background-position:40.000% 0;--a:3.45px;animation-delay:-1.350s"></i><i style="left:41.304%;width:2.674%;background-position:42.222% 0;--a:3.60px;animation-delay:-1.425s"></i><i style="left:43.478%;width:2.674%;background-position:44.444% 0;--a:3.75px;animation-delay:-1.500s"></i><i style="left:45.652%;width:2.674%;background-position:46.667% 0;--a:3.90px;animation-delay:-1.575s"></i><i style="left:47.826%;width:2.674%;background-position:48.889% 0;--a:4.05px;animation-delay:-1.650s"></i><i style="left:50.000%;width:2.674%;background-position:51.111% 0;--a:4.20px;animation-delay:-1.725s"></i><i style="left:52.174%;width:2.674%;background-position:53.333% 0;--a:4.35px;animation-delay:-1.800s"></i><i style="left:54.348%;width:2.674%;background-position:55.556% 0;--a:4.50px;animation-delay:-1.875s"></i><i style="left:56.522%;width:2.674%;background-position:57.778% 0;--a:4.65px;animation-delay:-1.950s"></i><i style="left:58.696%;width:2.674%;background-position:60.000% 0;--a:4.80px;animation-delay:-2.025s"></i><i style="left:60.870%;width:2.674%;background-position:62.222% 0;--a:4.95px;animation-delay:-2.100s"></i><i style="left:63.043%;width:2.674%;background-position:64.444% 0;--a:5.10px;animation-delay:-2.175s"></i><i style="left:65.217%;width:2.674%;background-position:66.667% 0;--a:5.25px;animation-delay:-2.250s"></i><i style="left:67.391%;width:2.674%;background-position:68.889% 0;--a:5.40px;animation-delay:-2.325s"></i><i style="left:69.565%;width:2.674%;background-position:71.111% 0;--a:5.55px;animation-delay:-2.400s"></i><i style="left:71.739%;width:2.674%;background-position:73.333% 0;--a:5.70px;animation-delay:-2.475s"></i><i style="left:73.913%;width:2.674%;background-position:75.556% 0;--a:5.85px;animation-delay:-2.550s"></i><i style="left:76.087%;width:2.674%;background-position:77.778% 0;--a:6.00px;animation-delay:-2.625s"></i><i style="left:78.261%;width:2.674%;background-position:80.000% 0;--a:6.15px;animation-delay:-2.700s"></i><i style="left:80.435%;width:2.674%;background-position:82.222% 0;--a:6.30px;animation-delay:-2.775s"></i><i style="left:82.609%;width:2.674%;background-position:84.444% 0;--a:6.45px;animation-delay:-2.850s"></i><i style="left:84.783%;width:2.674%;background-position:86.667% 0;--a:6.60px;animation-delay:-2.925s"></i><i style="left:86.957%;width:2.674%;background-position:88.889% 0;--a:6.75px;animation-delay:-3.000s"></i><i style="left:89.130%;width:2.674%;background-position:91.111% 0;--a:6.90px;animation-delay:-3.075s"></i><i style="left:91.304%;width:2.674%;background-position:93.333% 0;--a:7.05px;animation-delay:-3.150s"></i><i style="left:93.478%;width:2.674%;background-position:95.556% 0;--a:7.20px;animation-delay:-3.225s"></i><i style="left:95.652%;width:2.674%;background-position:97.778% 0;--a:7.35px;animation-delay:-3.300s"></i><i style="left:97.826%;width:2.674%;background-position:100.000% 0;--a:7.50px;animation-delay:-3.375s"></i></div></div>
-<img src="media/logo-full.png" alt="BIOMOTOR Sport &amp; Fitness" style="filter:brightness(.82);height:108px;width:auto;max-width:100%;display:block">
+<img src="media/logo-full.png" alt="BIOMOTOR Sport &amp; Fitness" class="tile" style="height:108px;width:auto;max-width:100%;display:block">
 </div>
 </div>
-<div style="border-left:3px solid #F26A1B;padding-left:18px;margin:22px 0 0">
+<div style="border-left:3px solid var(--acc);padding-left:18px;margin:22px 0 0">
 <div class="h or" style="font-size:34px">Not done yet.</div>
-<div class="h" style="font-size:22px;margin-top:8px;color:#DADDF0">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
+<div class="h" style="font-size:22px;margin-top:8px;color:var(--text)">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
 </div>
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:36px">
 <a class="btn b1" href="#contact">Book an assessment&nbsp;→</a>
@@ -142,18 +149,18 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <a class="btn b2" href="https://app.biomotorsports.com/download" style="min-height:46px;padding:0 16px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download app</a>
 <a class="btn b2" href="https://app.biomotorsports.com/tv" style="min-height:46px;padding:0 16px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>Connect to TV</a>
 <div class="lab" style="flex:1 0 100%;margin:8px 0 2px">Contact us</div>
-<a class="btn b2" href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="min-height:46px;padding:0 16px;border-color:#1FA855"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp</a>
+<a class="btn b2" href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="min-height:46px;padding:0 16px"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp</a>
 <a class="btn b2" href="mailto:founder.shubhamkale@gmail.com?subject=BIOMOTOR%20enquiry&amp;body=Hello%20BIOMOTOR%2C%0A%0AI%20would%20like%20to%20know%20more%20about%20your%20training%20programs.%0A%0AAthlete%20name%3A%0AAge%3A%0ASport%3A%0APhone%3A%0A" style="min-height:46px;padding:0 16px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email</a>
 </div>
 </div>
 <div style="flex:1 1 420px;min-width:0;max-width:560px">
 <div class="card" style="padding:14px">
-<div style="display:flex;justify-content:space-between;padding:4px 4px 12px"><span class="lab">Performance lab // CMJ</span><span class="lab" style="color:#F26A1B">● Rec</span></div>
+<div style="display:flex;justify-content:space-between;padding:4px 4px 12px"><span class="lab">Performance lab // CMJ</span><span class="lab" style="color:var(--acc)">● Rec</span></div>
 <video src="media/cmj-lab.mp4" poster="media/cmj-lab-v2.jpg" muted loop playsinline preload="none" aria-label="Countermovement jump test analysed in the BIOMOTOR app, with joint angles marked on the athlete" style="width:100%;display:block;background:#000;aspect-ratio:4 / 5;object-fit:cover"></video>
-<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#1E2558;margin-top:14px">
-<div style="background:#10153A;padding:12px"><div class="lab">Test</div><div style="color:#fff;font-weight:600;margin-top:4px">Jump</div></div>
-<div style="background:#10153A;padding:12px"><div class="lab">Plan</div><div style="color:#fff;font-weight:600;margin-top:4px">Periodised</div></div>
-<div style="background:#10153A;padding:12px"><div class="lab">Re-test</div><div style="color:#fff;font-weight:600;margin-top:4px">Every block</div></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);margin-top:14px">
+<div style="background:#8A0A1F;padding:12px"><div class="lab">Test</div><div style="color:var(--ink);font-weight:600;margin-top:4px">Jump</div></div>
+<div style="background:#8A0A1F;padding:12px"><div class="lab">Plan</div><div style="color:var(--ink);font-weight:600;margin-top:4px">Periodised</div></div>
+<div style="background:#8A0A1F;padding:12px"><div class="lab">Re-test</div><div style="color:var(--ink);font-weight:600;margin-top:4px">Every block</div></div>
 </div>
 </div>
 </div>
@@ -161,7 +168,7 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 </section>
 
 <!-- SPORTS STRIP -->
-<div style="background:#F26A1B;color:#0A0E27;overflow:hidden">
+<div style="background:#fff;color:var(--acc);border-bottom:1px solid var(--line);overflow:hidden">
 <div class="wrap" style="display:flex;gap:28px;flex-wrap:wrap;justify-content:center;padding-top:16px;padding-bottom:16px;font-family:Oswald,sans-serif;font-weight:600;font-size:18px;text-transform:uppercase;letter-spacing:.04em">
 <span>Cricket</span><span>/</span><span>Football</span><span>/</span><span>Table tennis</span><span>/</span><span>Skating</span><span>/</span><span>Swimming</span><span>/</span><span>Boxing</span><span>/</span><span>Volleyball</span><span>/</span><span>Archery</span><span>/</span><span>Tennis</span>
 </div>
@@ -176,10 +183,10 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-top:44px">
 <div class="card" style="padding:34px">
 <div class="lab">Traditional coaching</div>
-<ul style="margin:20px 0 0;padding-left:18px;font-size:16px;line-height:2.1;color:#9AA0C8"><li>Coach observation</li><li>Verbal feedback</li><li>Skill-based practice</li><li>General performance assessment</li></ul>
+<ul style="margin:20px 0 0;padding-left:18px;font-size:16px;line-height:2.1;color:var(--muted)"><li>Coach observation</li><li>Verbal feedback</li><li>Skill-based practice</li><li>General performance assessment</li></ul>
 </div>
-<div class="card" style="padding:34px;border:1.5px solid #F26A1B">
-<div class="lab" style="color:#F26A1B">The BIOMOTOR way</div>
+<div class="card" style="padding:34px;border:1.5px solid var(--acc)">
+<div class="lab" style="color:var(--acc)">The BIOMOTOR way</div>
 <div style="margin-top:20px">
 <div class="chk">Video-based technique analysis</div><div class="chk">Biomechanical movement assessment</div><div class="chk">Objective fitness and performance testing</div><div class="chk">Individualised, periodised training programs</div><div class="chk">Athlete progress tracking and reports</div>
 </div>
@@ -193,13 +200,13 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div class="wrap">
 <div class="eb">Strength &amp; conditioning</div>
 <h2 class="h" style="font-size:clamp(40px,5vw,64px)">Six pillars of athletic performance</h2>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1px;background:#1E2558;border:1px solid #1E2558;margin-top:44px">
-<div style="background:#0E1336;padding:30px"><div class="lab or">01</div><div class="h" style="font-size:28px;margin-top:10px">Athletic strength</div><p style="margin:10px 0 0;line-height:1.6">Foundational and sport-specific strength that powers every sprint, jump, throw and tackle.</p></div>
-<div style="background:#0E1336;padding:30px"><div class="lab or">02</div><div class="h" style="font-size:28px;margin-top:10px">Speed</div><p style="margin:10px 0 0;line-height:1.6">Acceleration, max-velocity sprinting and change-of-direction speed from tested sprint mechanics.</p></div>
-<div style="background:#0E1336;padding:30px"><div class="lab or">03</div><div class="h" style="font-size:28px;margin-top:10px">Agility</div><p style="margin:10px 0 0;line-height:1.6">Reactive footwork, deceleration control and multi-directional movement for real game situations.</p></div>
-<div style="background:#0E1336;padding:30px"><div class="lab or">04</div><div class="h" style="font-size:28px;margin-top:10px">Power</div><p style="margin:10px 0 0;line-height:1.6">Plyometrics, ballistic lifting and jump training that teach the body to produce force fast.</p></div>
-<div style="background:#0E1336;padding:30px"><div class="lab or">05</div><div class="h" style="font-size:28px;margin-top:10px">Endurance</div><p style="margin:10px 0 0;line-height:1.6">Aerobic capacity and repeat-sprint conditioning that hold performance into the final minutes.</p></div>
-<div style="background:#0E1336;padding:30px"><div class="lab or">06</div><div class="h" style="font-size:28px;margin-top:10px">Sport-specific conditioning</div><p style="margin:10px 0 0;line-height:1.6">Energy systems and movement patterns matched to the demands of your sport.</p></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:44px">
+<div style="background:var(--soft);padding:30px"><div class="lab or">01</div><div class="h" style="font-size:28px;margin-top:10px">Athletic strength</div><p style="margin:10px 0 0;line-height:1.6">Foundational and sport-specific strength that powers every sprint, jump, throw and tackle.</p></div>
+<div style="background:var(--soft);padding:30px"><div class="lab or">02</div><div class="h" style="font-size:28px;margin-top:10px">Speed</div><p style="margin:10px 0 0;line-height:1.6">Acceleration, max-velocity sprinting and change-of-direction speed from tested sprint mechanics.</p></div>
+<div style="background:var(--soft);padding:30px"><div class="lab or">03</div><div class="h" style="font-size:28px;margin-top:10px">Agility</div><p style="margin:10px 0 0;line-height:1.6">Reactive footwork, deceleration control and multi-directional movement for real game situations.</p></div>
+<div style="background:var(--soft);padding:30px"><div class="lab or">04</div><div class="h" style="font-size:28px;margin-top:10px">Power</div><p style="margin:10px 0 0;line-height:1.6">Plyometrics, ballistic lifting and jump training that teach the body to produce force fast.</p></div>
+<div style="background:var(--soft);padding:30px"><div class="lab or">05</div><div class="h" style="font-size:28px;margin-top:10px">Endurance</div><p style="margin:10px 0 0;line-height:1.6">Aerobic capacity and repeat-sprint conditioning that hold performance into the final minutes.</p></div>
+<div style="background:var(--soft);padding:30px"><div class="lab or">06</div><div class="h" style="font-size:28px;margin-top:10px">Sport-specific conditioning</div><p style="margin:10px 0 0;line-height:1.6">Energy systems and movement patterns matched to the demands of your sport.</p></div>
 </div>
 </div>
 </section>
@@ -352,13 +359,13 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div class="eb">Long-term athlete development</div>
 <h2 class="h" style="font-size:clamp(40px,5vw,64px);max-width:900px">From first practice to podium</h2>
 <p style="font-size:17px;line-height:1.7;max-width:720px;margin:20px 0 0">Athletes are built over years, not weeks. Training emphasis follows each athlete’s growth and stage, so talent is never rushed and never wasted.</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;margin-top:48px;border-top:3px solid #F26A1B">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;margin-top:48px;border-top:3px solid var(--acc)">
 <div style="padding:24px 24px 0 0"><div class="lab or">Boys 6–9 · Girls 6–8</div><div class="h" style="font-size:26px;margin:8px 0">Fundamentals</div><p style="margin:0;line-height:1.6;font-size:15px">Agility, balance, coordination and a love for movement.</p></div>
 <div style="padding:24px 24px 0 0"><div class="lab or">Boys 9–12 · Girls 8–11</div><div class="h" style="font-size:26px;margin:8px 0">Learn to train</div><p style="margin:0;line-height:1.6;font-size:15px">Skills and physical literacy across several sports.</p></div>
 <div style="padding:24px 24px 0 0"><div class="lab or">Boys 12–16 · Girls 11–15</div><div class="h" style="font-size:26px;margin:8px 0">Train to train</div><p style="margin:0;line-height:1.6;font-size:15px">Building the aerobic base, strength and speed, timed to growth.</p></div>
 <div style="padding:24px 24px 0 0"><div class="lab or">Boys 16+ · Girls 15+</div><div class="h" style="font-size:26px;margin:8px 0">Train to compete &amp; win</div><p style="margin:0;line-height:1.6;font-size:15px">Periodised high-performance training and competition support.</p></div>
 </div>
-<p style="font-size:13.5px;line-height:1.6;margin:18px 0 0;color:#9AA0C8">Ages are approximate. Each athlete’s growth spurt and maturity guide the stage, not birthday alone. <a href="#references" style="color:#F26A1B">See references</a></p>
+<p style="font-size:13.5px;line-height:1.6;margin:18px 0 0;color:var(--muted)">Ages are approximate. Each athlete’s growth spurt and maturity guide the stage, not birthday alone. <a href="#references" style="color:var(--acc)">See references</a></p>
 
 <div style="display:flex;flex-wrap:wrap;gap:32px;margin-top:56px;align-items:center">
 <figure class="card" style="flex:0 1 320px;min-width:0;margin:0;overflow:hidden"><video src="media/coordination-v2.mp4" poster="media/coordination-v2.jpg" muted loop playsinline preload="none" aria-label="Fundamentals: hurdle jumps with a hoop, and balancing a cone on the head while catching" style="width:100%;display:block;background:#000;aspect-ratio:9 / 16;object-fit:cover"></video><figcaption class="lab" style="padding:14px 18px">Fundamentals // coordination &amp; balance</figcaption></figure>
@@ -387,7 +394,7 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div class="wrap">
 <div class="eb">Developed in-house</div>
 <h2 class="h" style="font-size:clamp(44px,5.4vw,72px)">BIOMOTOR Agility Pod</h2>
-<p style="font-size:19px;line-height:1.6;max-width:760px;margin:18px 0 0;color:#F7A06A">Our own agility training and assessment device — designed, built and used at BIOMOTOR.</p>
+<p style="font-size:19px;line-height:1.6;max-width:760px;margin:18px 0 0;color:var(--acc)">Our own agility training and assessment device — designed, built and used at BIOMOTOR.</p>
 <div style="display:flex;flex-wrap:wrap;gap:40px;margin-top:44px;align-items:stretch">
 <figure style="flex:1 1 560px;min-width:0;margin:0" class="card">
 <img loading="lazy" src="media/agility-pod.jpg" alt="BIOMOTOR Agility Pod: five numbered green pods wired to a control unit with a digital display" style="width:100%;display:block;border-radius:4px 4px 0 0">
@@ -398,12 +405,12 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <figcaption class="lab" style="padding:14px 18px">In use // reaction drill</figcaption>
 </figure>
 <div style="flex:1 1 360px;min-width:0">
-<div style="border-top:1px solid #1E2558">
-<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #1E2558"><span class="lab">Training pods</span><span style="color:#fff;text-align:right">Five numbered pods (1–5)</span></div>
-<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #1E2558"><span class="lab">Control unit</span><span style="color:#fff;text-align:right">Central electronic unit</span></div>
-<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #1E2558"><span class="lab">Display</span><span style="color:#fff;text-align:right">Digital display</span></div>
-<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #1E2558"><span class="lab">Controls</span><span style="color:#fff;text-align:right">G1, G2, M1, M2, ENTER</span></div>
-<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #1E2558"><span class="lab">Connection</span><span style="color:#fff;text-align:right">Wired pods</span></div>
+<div style="border-top:1px solid var(--line)">
+<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)"><span class="lab">Training pods</span><span style="color:var(--ink);text-align:right">Five numbered pods (1–5)</span></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)"><span class="lab">Control unit</span><span style="color:var(--ink);text-align:right">Central electronic unit</span></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)"><span class="lab">Display</span><span style="color:var(--ink);text-align:right">Digital display</span></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)"><span class="lab">Controls</span><span style="color:var(--ink);text-align:right">G1, G2, M1, M2, ENTER</span></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)"><span class="lab">Connection</span><span style="color:var(--ink);text-align:right">Wired pods</span></div>
 </div>
 <p style="line-height:1.7;margin:22px 0 0">Used for reaction training, agility drills, movement training and repeatable athlete assessment on the training floor.</p>
 <a class="btn b2" href="#contact" style="margin-top:22px">Enquire about the Agility Pod&nbsp;→</a>
@@ -432,10 +439,10 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 </div>
 </div>
 <div style="flex:1 1 440px;min-width:0">
-<img loading="lazy" src="media/app-dashboard.jpg" alt="BIOMOTOR platform dashboard: today’s tasks, quick actions and key numbers" style="width:100%;display:block;border-radius:4px;border:1px solid #1E2558">
-<div class="card" style="margin-top:16px;padding:22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-color:#F26A1B">
-<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#F26A1B" stroke-width="1.6" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>
-<div style="flex:1;min-width:200px"><div class="h" style="font-size:22px">BIOMOTOR on your TV</div><div style="font-size:14px;margin-top:4px">Open <b style="color:#fff">app.biomotorsports.com/tv</b> on the TV browser — run the platform or play games on the big screen.</div></div>
+<img loading="lazy" src="media/app-dashboard.jpg" alt="BIOMOTOR platform dashboard: today’s tasks, quick actions and key numbers" style="width:100%;display:block;border-radius:4px;border:1px solid var(--line)">
+<div class="card" style="margin-top:16px;padding:22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-color:var(--acc)">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="1.6" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>
+<div style="flex:1;min-width:200px"><div class="h" style="font-size:22px">BIOMOTOR on your TV</div><div style="font-size:14px;margin-top:4px">Open <b style="color:var(--ink)">app.biomotorsports.com/tv</b> on the TV browser — run the platform or play games on the big screen.</div></div>
 <a class="btn b1" href="https://app.biomotorsports.com/tv" style="min-height:44px;padding:0 18px">Connect to TV</a>
 </div>
 </div>
@@ -479,34 +486,34 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 </div>
 <figure class="card" style="margin:32px 0 0;padding:18px;background:#fff;border-color:#fff">
 <img loading="lazy" src="media/plan-volume.png" alt="Annual plan: six phases with weekly volume bars and an intensity line following a 3:1 step-loading pattern" style="width:100%;display:block">
-<figcaption class="lab" style="padding:12px 2px 0;color:#5A6190">Annual plan // weekly volume (bars) &amp; intensity (line), step loading 3:1</figcaption>
+<figcaption class="lab" style="padding:12px 2px 0;color:var(--muted)">Annual plan // weekly volume (bars) &amp; intensity (line), step loading 3:1</figcaption>
 </figure>
 <figure class="card" style="margin:20px 0 0;padding:18px;background:#fff;border-color:#fff;overflow-x:auto">
 <img loading="lazy" src="media/plan-chart.png" alt="Annual plan chart: periods, phases, mesocycles, microcycles, load and the periodisation of strength, endurance and speed over 32 weeks" style="width:100%;min-width:640px;display:block">
-<figcaption class="lab" style="padding:12px 2px 0;color:#5A6190">Annual plan chart // periodisation of strength, endurance &amp; speed</figcaption>
+<figcaption class="lab" style="padding:12px 2px 0;color:var(--muted)">Annual plan chart // periodisation of strength, endurance &amp; speed</figcaption>
 </figure>
 <div style="display:flex;flex-wrap:wrap;gap:20px;margin-top:20px;align-items:stretch">
 <div class="card" style="flex:1 1 440px;min-width:0;padding:24px">
 <div class="lab">Sample session // week 7, maximum strength</div>
-<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px;color:#DADDF0">
-<tr style="color:#7F86B8;text-align:left"><th style="padding:8px 6px 8px 0;font-weight:600">Exercise</th><th style="padding:8px 6px;font-weight:600">Sets × reps</th><th style="padding:8px 6px;font-weight:600">Load</th><th style="padding:8px 0 8px 6px;font-weight:600">Rest</th></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Back squat</td><td style="padding:9px 6px">4 × 5</td><td style="padding:9px 6px">85 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Trap-bar deadlift</td><td style="padding:9px 6px">4 × 4</td><td style="padding:9px 6px">85 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Split squat</td><td style="padding:9px 6px">3 × 6</td><td style="padding:9px 6px">75 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Multi-shuttle intervals 20 s : 40 s</td><td style="padding:9px 6px">12 reps</td><td style="padding:9px 6px">RPE 8</td><td style="padding:9px 0 9px 6px">—</td></tr>
+<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px;color:var(--text)">
+<tr style="color:var(--muted);text-align:left"><th style="padding:8px 6px 8px 0;font-weight:600">Exercise</th><th style="padding:8px 6px;font-weight:600">Sets × reps</th><th style="padding:8px 6px;font-weight:600">Load</th><th style="padding:8px 0 8px 6px;font-weight:600">Rest</th></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Back squat</td><td style="padding:9px 6px">4 × 5</td><td style="padding:9px 6px">85 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Trap-bar deadlift</td><td style="padding:9px 6px">4 × 4</td><td style="padding:9px 6px">85 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Split squat</td><td style="padding:9px 6px">3 × 6</td><td style="padding:9px 6px">75 % 1RM</td><td style="padding:9px 0 9px 6px">180 s</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Multi-shuttle intervals 20 s : 40 s</td><td style="padding:9px 6px">12 reps</td><td style="padding:9px 6px">RPE 8</td><td style="padding:9px 0 9px 6px">—</td></tr>
 </table>
-<p style="font-size:13.5px;line-height:1.6;margin:14px 0 0;color:#9AA0C8">Plus a set warm-up, movement preparation (split-step reaction, landing mechanics, single-leg balance) and a breathing cool-down.</p>
+<p style="font-size:13.5px;line-height:1.6;margin:14px 0 0;color:var(--muted)">Plus a set warm-up, movement preparation (split-step reaction, landing mechanics, single-leg balance) and a breathing cool-down.</p>
 </div>
 <div class="card" style="flex:1 1 440px;min-width:0;padding:24px">
 <div class="lab">Sample KPIs // baseline → target · actual</div>
-<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px;color:#DADDF0">
-<tr style="color:#7F86B8;text-align:left"><th style="padding:8px 6px 8px 0;font-weight:600">Test</th><th style="padding:8px 6px;font-weight:600">Baseline</th><th style="padding:8px 6px;font-weight:600">Target</th><th style="padding:8px 0 8px 6px;font-weight:600">Actual</th></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Countermovement jump</td><td style="padding:9px 6px">31.5 cm</td><td style="padding:9px 6px">36 cm</td><td style="padding:9px 0 9px 6px;color:#fff">34.2 cm</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Back squat 1RM</td><td style="padding:9px 6px">50 kg</td><td style="padding:9px 6px">65 kg</td><td style="padding:9px 0 9px 6px;color:#fff">62.5 kg</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">4-corner agility (lower is better)</td><td style="padding:9px 6px">19.8 s</td><td style="padding:9px 6px">18.3 s</td><td style="padding:9px 0 9px 6px;color:#fff">18.6 s</td></tr>
-<tr style="border-top:1px solid #1E2558"><td style="padding:9px 6px 9px 0">Yo-Yo IR1</td><td style="padding:9px 6px">880 m</td><td style="padding:9px 6px">1200 m</td><td style="padding:9px 0 9px 6px;color:#fff">1120 m</td></tr>
+<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px;color:var(--text)">
+<tr style="color:var(--muted);text-align:left"><th style="padding:8px 6px 8px 0;font-weight:600">Test</th><th style="padding:8px 6px;font-weight:600">Baseline</th><th style="padding:8px 6px;font-weight:600">Target</th><th style="padding:8px 0 8px 6px;font-weight:600">Actual</th></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Countermovement jump</td><td style="padding:9px 6px">31.5 cm</td><td style="padding:9px 6px">36 cm</td><td style="padding:9px 0 9px 6px;color:var(--ink)">34.2 cm</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Back squat 1RM</td><td style="padding:9px 6px">50 kg</td><td style="padding:9px 6px">65 kg</td><td style="padding:9px 0 9px 6px;color:var(--ink)">62.5 kg</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">4-corner agility (lower is better)</td><td style="padding:9px 6px">19.8 s</td><td style="padding:9px 6px">18.3 s</td><td style="padding:9px 0 9px 6px;color:var(--ink)">18.6 s</td></tr>
+<tr style="border-top:1px solid var(--line)"><td style="padding:9px 6px 9px 0">Yo-Yo IR1</td><td style="padding:9px 6px">880 m</td><td style="padding:9px 6px">1200 m</td><td style="padding:9px 0 9px 6px;color:var(--ink)">1120 m</td></tr>
 </table>
-<p style="font-size:13.5px;line-height:1.6;margin:14px 0 0;color:#9AA0C8">Demo plan figures. Each week the software also compares planned and actual training load and logs athlete wellness.</p>
+<p style="font-size:13.5px;line-height:1.6;margin:14px 0 0;color:var(--muted)">Demo plan figures. Each week the software also compares planned and actual training load and logs athlete wellness.</p>
 </div>
 </div>
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px"><a class="btn b1" href="#contact">Get your program designed&nbsp;→</a></div>
@@ -543,26 +550,26 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <div class="eb">Leadership</div>
 <div style="display:flex;flex-wrap:wrap;gap:48px;margin-top:8px">
 <div style="flex:0 1 380px;min-width:0">
-<img loading="lazy" src="media/founder.jpg" alt="Shubham Kale, founder of BIOMOTOR Sport &amp; Fitness" style="width:100%;display:block;border-radius:4px;border:1px solid #1E2558">
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#1E2558;margin-top:16px">
-<div style="background:#10153A;padding:14px"><div class="lab">Since</div><div style="color:#fff;font-weight:600;margin-top:4px">2017</div></div>
-<div style="background:#10153A;padding:14px"><div class="lab">Based in</div><div style="color:#fff;font-weight:600;margin-top:4px">Nerul &amp; Vashi</div></div>
+<img loading="lazy" src="media/founder.jpg" alt="Shubham Kale, founder of BIOMOTOR Sport &amp; Fitness" style="width:100%;display:block;border-radius:4px;border:1px solid var(--line)">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);margin-top:16px">
+<div style="background:var(--card);padding:14px"><div class="lab">Since</div><div style="color:var(--ink);font-weight:600;margin-top:4px">2017</div></div>
+<div style="background:var(--card);padding:14px"><div class="lab">Based in</div><div style="color:var(--ink);font-weight:600;margin-top:4px">Nerul &amp; Vashi</div></div>
 </div>
 </div>
 <div style="flex:1 1 460px;min-width:0">
 <h2 class="h" style="font-size:clamp(44px,5.4vw,72px)">Shubham Kale</h2>
-<div style="font-weight:700;letter-spacing:.06em;color:#F26A1B;margin:10px 0 24px;font-size:14px">FOUNDER · SPORT SCIENTIST</div>
-<div class="card" style="padding:22px;margin-bottom:24px"><div style="color:#fff;font-weight:700;font-size:17px">B.S.E.S. – Bachelor of Sports and Exercise Science</div><div style="margin-top:4px">D.Y. Patil Medical College, Nerul, Navi Mumbai</div></div>
+<div style="font-weight:700;letter-spacing:.06em;color:var(--acc);margin:10px 0 24px;font-size:14px">FOUNDER · SPORT SCIENTIST</div>
+<div class="card" style="padding:22px;margin-bottom:24px"><div style="color:var(--ink);font-weight:700;font-size:17px">B.S.E.S. – Bachelor of Sports and Exercise Science</div><div style="margin-top:4px">D.Y. Patil Medical College, Nerul, Navi Mumbai</div></div>
 <div class="lab" style="margin-bottom:14px">Certifications &amp; professional development</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px;font-size:15px">
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Strength &amp; Conditioning, Level 1</div><div style="font-size:13px">IUSCA</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Exercise Program Design, Level 2</div><div style="font-size:13px">F.E.T.</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Basic Life Support</div><div style="font-size:13px">D.Y. Patil University</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Sports Injury Prevention</div><div style="font-size:13px">Waseda University</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Sport Analytics: Data-Driven Decision Making</div><div style="font-size:13px">University of Alaska Fairbanks</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Nutrition, Exercise and Sports</div><div style="font-size:13px">Wageningen University &amp; Research</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Good Clinical Practice (GCP)</div><div style="font-size:13px">NIDA Clinical Trials Network</div></div>
-<div style="border-left:2px solid #F26A1B;padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:#fff;font-weight:600">Sport Business Foundations · Sales in Sport</div><div style="font-size:13px">University of Alaska Fairbanks</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Strength &amp; Conditioning, Level 1</div><div style="font-size:13px">IUSCA</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Exercise Program Design, Level 2</div><div style="font-size:13px">F.E.T.</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Basic Life Support</div><div style="font-size:13px">D.Y. Patil University</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Sports Injury Prevention</div><div style="font-size:13px">Waseda University</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Sport Analytics: Data-Driven Decision Making</div><div style="font-size:13px">University of Alaska Fairbanks</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Nutrition, Exercise and Sports</div><div style="font-size:13px">Wageningen University &amp; Research</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Good Clinical Practice (GCP)</div><div style="font-size:13px">NIDA Clinical Trials Network</div></div>
+<div style="border-left:2px solid var(--acc);padding:2px 0 2px 14px;margin-bottom:14px"><div style="color:var(--ink);font-weight:600">Sport Business Foundations · Sales in Sport</div><div style="font-size:13px">University of Alaska Fairbanks</div></div>
 </div>
 </div>
 </div>
@@ -576,40 +583,40 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <h2 class="h" style="font-size:clamp(40px,5vw,64px)">Scientific references</h2>
 <p style="font-size:17px;line-height:1.7;max-width:720px;margin:20px 0 28px">The main sources behind the training information on this page.</p>
 <ol style="margin:0;padding:0;list-style:none;max-width:900px">
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Long-term athlete development</span><a href="https://us.humankinetics.com/blogs/excerpt/long-term-athlete-development-follows-seven-stages" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Balyi I, Way R, Higgs C. Long-Term Athlete Development. Human Kinetics; 2013. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Long-term athlete development</span><a href="https://doi.org/10.1519/JSC.0000000000001387" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Lloyd RS, Cronin JB, Faigenbaum AD, et al. National Strength and Conditioning Association position statement on long-term athletic development. J Strength Cond Res. 2016;30(6):1491–1509. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Youth strength training</span><a href="https://doi.org/10.1136/bjsports-2013-092952" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Lloyd RS, Faigenbaum AD, Stone MH, et al. Position statement on youth resistance training: the 2014 International Consensus. Br J Sports Med. 2014;48(7):498–505. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Periodisation</span><a href="https://us.humankinetics.com/products/periodization-6th-edition" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Bompa TO, Buzzichelli CA. Periodization: Theory and Methodology of Training. 6th ed. Human Kinetics; 2019. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Load and % of 1RM</span><a href="https://www.nsca.com/contentassets/61d813865e264c6e852cadfe247eae52/nsca_training_load_chart.pdf" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">National Strength and Conditioning Association. Training load chart. 2012. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Load and % of 1RM</span><a href="https://doi.org/10.1007/s40279-023-01937-7" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Nuzzo JL, Pinto MD, Nosaka K, Steele J. Maximal number of repetitions at percentages of the one repetition maximum. Sports Med. 2024;54(2):303–321. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Agility</span><a href="https://doi.org/10.1080/02640410500457109" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Sheppard JM, Young WB. Agility literature review: classifications, training and testing. J Sports Sci. 2006;24(9):919–932. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Training load (session RPE)</span><a href="https://pubmed.ncbi.nlm.nih.gov/11708692/" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Foster C, Florhaug JA, Franklin J, et al. A new approach to monitoring exercise training. J Strength Cond Res. 2001;15(1):109–115. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Sport nutrition</span><a href="https://doi.org/10.1016/j.jand.2015.12.006" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Thomas DT, Erdman KA, Burke LM. Nutrition and athletic performance: position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports Medicine. J Acad Nutr Diet. 2016;116(3):501–528. <span class="or">↗</span></a></li>
-<li style="padding:14px 0;border-top:1px solid #1E2558"><span class="lab" style="display:block;margin-bottom:4px">Exercise and autism</span><a href="https://doi.org/10.3389/fpsyt.2023.1132074" target="_blank" rel="noopener" style="color:#DADDF0;font-size:15px;line-height:1.6;overflow-wrap:anywhere">Ji YQ, Tian H, Zheng ZY, Ye ZY, Ye Q. Effectiveness of exercise intervention on improving fundamental motor skills in children with autism spectrum disorder: a systematic review and meta-analysis. Front Psychiatry. 2023;14:1132074. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Long-term athlete development</span><a href="https://us.humankinetics.com/blogs/excerpt/long-term-athlete-development-follows-seven-stages" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Balyi I, Way R, Higgs C. Long-Term Athlete Development. Human Kinetics; 2013. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Long-term athlete development</span><a href="https://doi.org/10.1519/JSC.0000000000001387" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Lloyd RS, Cronin JB, Faigenbaum AD, et al. National Strength and Conditioning Association position statement on long-term athletic development. J Strength Cond Res. 2016;30(6):1491–1509. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Youth strength training</span><a href="https://doi.org/10.1136/bjsports-2013-092952" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Lloyd RS, Faigenbaum AD, Stone MH, et al. Position statement on youth resistance training: the 2014 International Consensus. Br J Sports Med. 2014;48(7):498–505. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Periodisation</span><a href="https://us.humankinetics.com/products/periodization-6th-edition" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Bompa TO, Buzzichelli CA. Periodization: Theory and Methodology of Training. 6th ed. Human Kinetics; 2019. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Load and % of 1RM</span><a href="https://www.nsca.com/contentassets/61d813865e264c6e852cadfe247eae52/nsca_training_load_chart.pdf" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">National Strength and Conditioning Association. Training load chart. 2012. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Load and % of 1RM</span><a href="https://doi.org/10.1007/s40279-023-01937-7" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Nuzzo JL, Pinto MD, Nosaka K, Steele J. Maximal number of repetitions at percentages of the one repetition maximum. Sports Med. 2024;54(2):303–321. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Agility</span><a href="https://doi.org/10.1080/02640410500457109" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Sheppard JM, Young WB. Agility literature review: classifications, training and testing. J Sports Sci. 2006;24(9):919–932. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Training load (session RPE)</span><a href="https://pubmed.ncbi.nlm.nih.gov/11708692/" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Foster C, Florhaug JA, Franklin J, et al. A new approach to monitoring exercise training. J Strength Cond Res. 2001;15(1):109–115. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Sport nutrition</span><a href="https://doi.org/10.1016/j.jand.2015.12.006" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Thomas DT, Erdman KA, Burke LM. Nutrition and athletic performance: position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports Medicine. J Acad Nutr Diet. 2016;116(3):501–528. <span class="or">↗</span></a></li>
+<li style="padding:14px 0;border-top:1px solid var(--line)"><span class="lab" style="display:block;margin-bottom:4px">Exercise and autism</span><a href="https://doi.org/10.3389/fpsyt.2023.1132074" target="_blank" rel="noopener" style="color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere">Ji YQ, Tian H, Zheng ZY, Ye ZY, Ye Q. Effectiveness of exercise intervention on improving fundamental motor skills in children with autism spectrum disorder: a systematic review and meta-analysis. Front Psychiatry. 2023;14:1132074. <span class="or">↗</span></a></li>
 </ol>
 </div>
 </section>
 
 <!-- CONTACT -->
-<section id="contact" class="sec">
+<section id="contact" class="sec on-red fill">
 <div class="wrap" style="display:flex;flex-wrap:wrap;gap:48px">
 <div style="flex:1 1 420px;min-width:0">
 <h2 class="h" style="font-size:clamp(48px,6vw,84px)">Ready to train <span class="or">smarter?</span></h2>
 <p style="font-size:17px;line-height:1.7;margin:22px 0 30px;max-width:520px">Book a performance assessment and get a testing-based plan for your athletic journey.</p>
-<div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn b1" href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="flex:1 1 220px;justify-content:center;box-sizing:border-box;background:#1FA855"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp message</a><a class="btn b2" href="mailto:founder.shubhamkale@gmail.com?subject=BIOMOTOR%20enquiry&amp;body=Hello%20BIOMOTOR%2C%0A%0AI%20would%20like%20to%20know%20more%20about%20your%20training%20programs.%0A%0AAthlete%20name%3A%0AAge%3A%0ASport%3A%0APhone%3A%0A" style="flex:1 1 220px;justify-content:center;box-sizing:border-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Send an email</a></div>
-<div style="margin-top:28px;border-top:1px solid #1E2558">
-<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #1E2558"><span class="lab">Phone</span><a href="tel:+919321766523" style="color:#fff">+91 93217 66523</a></div>
-<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #1E2558"><span class="lab">Email</span><a href="mailto:founder.shubhamkale@gmail.com" style="color:#fff">founder.shubhamkale@gmail.com</a></div>
-<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #1E2558"><span class="lab">Location</span><span style="color:#fff">Nerul &amp; Vashi, Navi Mumbai</span></div>
+<div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn b1" href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="flex:1 1 220px;justify-content:center;box-sizing:border-box;background:#157A3D;color:#fff"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp message</a><a class="btn b2" href="mailto:founder.shubhamkale@gmail.com?subject=BIOMOTOR%20enquiry&amp;body=Hello%20BIOMOTOR%2C%0A%0AI%20would%20like%20to%20know%20more%20about%20your%20training%20programs.%0A%0AAthlete%20name%3A%0AAge%3A%0ASport%3A%0APhone%3A%0A" style="flex:1 1 220px;justify-content:center;box-sizing:border-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Send an email</a></div>
+<div style="margin-top:28px;border-top:1px solid var(--line)">
+<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)"><span class="lab">Phone</span><a href="tel:+919321766523" style="color:var(--ink)">+91 93217 66523</a></div>
+<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)"><span class="lab">Email</span><a href="mailto:founder.shubhamkale@gmail.com" style="color:var(--ink)">founder.shubhamkale@gmail.com</a></div>
+<div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)"><span class="lab">Location</span><span style="color:var(--ink)">Nerul &amp; Vashi, Navi Mumbai</span></div>
 </div>
 </div>
-<form class="card" style="flex:1 1 440px;min-width:0;padding:32px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px" id="bm-form" novalidate>
+<form class="card on-light" style="flex:1 1 440px;min-width:0;padding:32px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px" id="bm-form" novalidate>
 <div class="lab" style="grid-column:1 / -1">Assessment request</div>
-<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:#fff">Athlete’s name<input type="text" name="name" autocomplete="name" maxlength="80" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:#0A0E27;border:1px solid #2C3470;border-radius:3px;color:#fff;padding:0 12px;font:inherit"></label>
-<label style="font-size:13px;font-weight:600;color:#fff">Age<input type="number" name="age" min="3" max="100" inputmode="numeric" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:#0A0E27;border:1px solid #2C3470;border-radius:3px;color:#fff;padding:0 12px;font:inherit"></label>
-<label style="font-size:13px;font-weight:600;color:#fff">Sport<input type="text" name="sport" maxlength="60" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:#0A0E27;border:1px solid #2C3470;border-radius:3px;color:#fff;padding:0 12px;font:inherit"></label>
-<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:#fff">Phone / WhatsApp<input type="tel" name="phone" autocomplete="tel" maxlength="20" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:#0A0E27;border:1px solid #2C3470;border-radius:3px;color:#fff;padding:0 12px;font:inherit"></label>
-<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:#fff">Goal or injury (optional)<textarea rows="3" name="goal" maxlength="500" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;background:#0A0E27;border:1px solid #2C3470;border-radius:3px;color:#fff;padding:10px 12px;font:inherit"></textarea></label>
+<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:var(--ink)">Athlete’s name<input type="text" name="name" autocomplete="name" maxlength="80" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;color:var(--ink);padding:0 12px;font:inherit"></label>
+<label style="font-size:13px;font-weight:600;color:var(--ink)">Age<input type="number" name="age" min="3" max="100" inputmode="numeric" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;color:var(--ink);padding:0 12px;font:inherit"></label>
+<label style="font-size:13px;font-weight:600;color:var(--ink)">Sport<input type="text" name="sport" maxlength="60" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;color:var(--ink);padding:0 12px;font:inherit"></label>
+<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:var(--ink)">Phone / WhatsApp<input type="tel" name="phone" autocomplete="tel" maxlength="20" required style="display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;color:var(--ink);padding:0 12px;font:inherit"></label>
+<label style="grid-column:1 / -1;font-size:13px;font-weight:600;color:var(--ink)">Goal or injury (optional)<textarea rows="3" name="goal" maxlength="500" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;color:var(--ink);padding:10px 12px;font:inherit"></textarea></label>
 <button type="submit" class="btn b1" style="grid-column:1 / -1;border:0;justify-content:center;cursor:pointer;font-family:inherit">Send on WhatsApp</button>
 <p class="f-err" id="bm-form-msg" role="status" aria-live="polite"></p>
 </form>
@@ -617,21 +624,21 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 </section>
 
 <!-- FOOTER -->
-<footer style="border-top:3px solid #F26A1B;background:#070A1E">
+<footer class="on-red" style="border-top:3px solid var(--acc);background:var(--bg)">
 <div class="wrap" style="display:flex;flex-wrap:wrap;gap:40px;justify-content:space-between;padding-top:56px;padding-bottom:40px">
 <div style="max-width:420px">
 <img src="media/logo.png" alt="BIOMOTOR Sport &amp; Fitness" style="height:44px;width:auto;background:#fff;border-radius:3px;padding:4px 8px">
 <div class="h or" style="font-size:22px;margin-top:22px">Not done yet.</div>
-<div class="h" style="font-size:16px;margin-top:6px;color:#DADDF0">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
+<div class="h" style="font-size:16px;margin-top:6px;color:var(--text)">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
 <p style="font-size:14px;line-height:1.7;margin:12px 0 0">A sports science and high performance academy building stronger, faster, more resilient athletes through evidence-based training.</p>
 </div>
 <div style="display:flex;gap:56px;flex-wrap:wrap;font-size:14px">
-<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Train</div><a href="#sports" style="color:#C9CDE6">Sports</a><a href="#services" style="color:#C9CDE6">Programs</a><a href="#ltad" style="color:#C9CDE6">LTAD</a><a href="#references" style="color:#C9CDE6">References</a></div>
-<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Platform</div><a href="https://app.biomotorsports.com" style="color:#C9CDE6">Athlete login</a><a href="https://app.biomotorsports.com/download" style="color:#C9CDE6">Download app</a><a href="https://app.biomotorsports.com/tv" style="color:#C9CDE6">BIOMOTOR on TV</a></div>
-<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Contact</div><a href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="color:#C9CDE6">WhatsApp</a><a href="mailto:founder.shubhamkale@gmail.com?subject=BIOMOTOR%20enquiry&amp;body=Hello%20BIOMOTOR%2C%0A%0AI%20would%20like%20to%20know%20more%20about%20your%20training%20programs.%0A%0AAthlete%20name%3A%0AAge%3A%0ASport%3A%0APhone%3A%0A" style="color:#C9CDE6">Email</a><span>Navi Mumbai</span></div>
+<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Train</div><a href="#sports" style="color:var(--text)">Sports</a><a href="#services" style="color:var(--text)">Programs</a><a href="#ltad" style="color:var(--text)">LTAD</a><a href="#references" style="color:var(--text)">References</a></div>
+<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Platform</div><a href="https://app.biomotorsports.com" style="color:var(--text)">Athlete login</a><a href="https://app.biomotorsports.com/download" style="color:var(--text)">Download app</a><a href="https://app.biomotorsports.com/tv" style="color:var(--text)">BIOMOTOR on TV</a></div>
+<div style="display:flex;flex-direction:column;gap:10px"><div class="lab">Contact</div><a href="https://wa.me/919321766523?text=Hello%20BIOMOTOR%2C%20I%20would%20like%20to%20know%20more%20about%20your%20training%20programs%20and%20book%20an%20assessment." style="color:var(--text)">WhatsApp</a><a href="mailto:founder.shubhamkale@gmail.com?subject=BIOMOTOR%20enquiry&amp;body=Hello%20BIOMOTOR%2C%0A%0AI%20would%20like%20to%20know%20more%20about%20your%20training%20programs.%0A%0AAthlete%20name%3A%0AAge%3A%0ASport%3A%0APhone%3A%0A" style="color:var(--text)">Email</a><span>Navi Mumbai</span></div>
 </div>
 </div>
-<div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:18px;padding-bottom:28px;border-top:1px solid #1A2050;font-size:13px;color:#8C93C4">
+<div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:18px;padding-bottom:28px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)">
 <span>© 2026 BIOMOTOR Sport &amp; Fitness</span><span class="lab">Built in India</span>
 </div>
 </footer>
