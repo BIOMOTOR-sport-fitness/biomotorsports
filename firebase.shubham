@@ -46,6 +46,15 @@
         ]
       },
       {
+        "regex": "^/site(/|/index|/index[.]html)?$",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "/sk/config.sk",
         "headers": [
           {
