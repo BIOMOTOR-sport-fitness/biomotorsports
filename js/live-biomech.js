@@ -8,6 +8,8 @@
              processor, picks the most accurate body model that still runs smoothly, remembers it for 30 days, and steps down when the device gets hot.
    Kinetics: motion-lab/engine.js (centre-of-mass acceleration + inverse dynamics). An ESTIMATE from video, not a force-plate reading.
              Switched off for skills where the feet on the floor do not carry the body (water, bikes, hanging, sliding).
+   One athlete: before a recorded trial is analysed, every person in a frame is found. With more than one person the coach taps the
+             athlete; the analysis then follows only that body (a picture cut around it, and no jump to someone else), forwards and backwards.
    Videos are never uploaded or stored. Only the numbers are saved, and only when the coach presses Save. Staff only. */
 (function () {
 'use strict';
@@ -118,7 +120,7 @@ function nextCfg(c, tried, both) {
 }
 function bestCfg(tried) { const L = Object.entries(tried).filter(([, m]) => m < 1e8).map(([k, ms]) => ({ cx: +k[0], dg: k.slice(1), ms })).sort((a, b) => a.ms - b.ms), f = L.filter(x => x.cx === 1 && x.ms <= SMOOTH)[0]; return f || L[0]; }
 const startCfg = () => LB.acc === 'fast' ? { cx: 0, dg: LB.tune ? LB.tune.dg : '' } : LB.acc === 'best' ? { cx: 1, dg: LB.tune ? LB.tune.dg : '' } : LB.tune ? { cx: LB.tune.cx, dg: LB.tune.dg } : { cx: DEV.tier === 'low' ? 0 : 1, dg: '' };
-async function makePose(c, live) { let p; try { p = await btCreate(c.cx, live, c.dg || undefined); } catch (e) { if (!c.dg) throw e; p = await btCreate(c.cx, live); } p.cfg = { cx: c.cx, dg: p.delegate === 'GPU' || p.delegate === 'CPU' ? p.delegate : c.dg || 'GPU' }; p.both = p.delegate === 'GPU' || p.delegate === 'CPU'; return p; }
+async function makePose(c, live, np) { let p; try { p = await btCreate(c.cx, live, c.dg || undefined, np); } catch (e) { if (!c.dg) throw e; p = await btCreate(c.cx, live, undefined, np); } p.cfg = { cx: c.cx, dg: p.delegate === 'GPU' || p.delegate === 'CPU' ? p.delegate : c.dg || 'GPU' }; p.both = p.delegate === 'GPU' || p.delegate === 'CPU'; return p; }
 const dropPose = () => { if (LB.pose && LB.pose.close) LB.pose.close(); LB.pose = null; };
 // on the processor a big picture costs a copy of every pixel: hand over a smaller one (the model itself looks at 256 × 256)
 const SM = document.createElement('canvas');
@@ -128,6 +130,7 @@ const devText = () => { const t = LB.now || LB.tune; return `${DEV.kind}${LB.inf
 function euro(st, v, dt) { if (!ok(v)) return v; if (!st.on) { st.on = 1; st.v = v; st.d = 0; return v; } const al = f => { const r = 2 * Math.PI * f * dt; return r / (r + 1); }; st.d += al(1) * ((v - st.v) / dt - st.d); st.v += al(1.5 + .025 * Math.abs(st.d)) * (v - st.v); return st.v; }
 
 /* ---------- drawing ---------- */
+const JM = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
 const BN = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 function drawPose(cv, n, asp, src, A) {
   const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1); if (!W || !H) return;
@@ -138,6 +141,8 @@ function drawPose(cv, n, asp, src, A) {
   if (!n) return;
   const p = i => [ox + n[i][0] * w, oy + n[i][1] * h], lw = Math.max(3, h / 150); g.lineCap = 'round';
   for (const [a, b] of BN) { if (n[a][2] < .35 || n[b][2] < .35) continue; const u = p(a), v = p(b); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = lw + 3; g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); g.strokeStyle = a % 2 === b % 2 ? (a % 2 ? '#38bdf8' : '#fb923c') : '#fff'; g.lineWidth = lw; g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); }
+  // joint markers: a ring on every joint, in the colour of its side
+  for (const i of JM) { if (n[i][2] < .35) continue; const q = p(i), r = i ? lw * 1.15 : lw * 1.5; g.beginPath(); g.arc(q[0], q[1], r + 1.5, 0, 7); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fillStyle = i ? (i % 2 ? '#38bdf8' : '#fb923c') : '#fff'; g.fill(); g.beginPath(); g.arc(q[0], q[1], r * .45, 0, 7); g.fillStyle = '#fff'; g.fill(); }
   if (A) { g.font = '700 ' + Math.max(12, h / 38) + 'px Inter,system-ui,sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.75)';
     const at = { knee: 25, hip: 23, ankle: 27, elbow: 13, shoulder: 11 };
     skill().keys.filter(k => at[k]).slice(0, 3).forEach(k => [['L', 0, '#7dd3fc'], ['R', 1, '#fdba74']].forEach(([s, o, c]) => { const i = at[k] + o; if (n[i][2] < .5 || !ok(A[s][k])) return; const q = p(i), t = Math.round(A[s][k]) + '°'; g.strokeText(t, q[0] + 9, q[1] - 6); g.fillStyle = c; g.fillText(t, q[0] + 9, q[1] - 6); })); }
@@ -260,7 +265,7 @@ async function start() {
   } catch (e) { stopAll(true); LB.busy = ''; paint(); if (e && e.superseded) return; say(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'The camera is not allowed here. Allow the camera for this page, or use “Choose video”.' : e && e.name === 'NotFoundError' ? 'No camera was found. Use “Choose video”.' : 'Could not start: ' + (e && e.message || e), true); }
 }
 function stopAll(quiet) {
-  LB.run++; LB.stop = true; try { BMCam.cancel(); } catch (e) {} if (LB.rec) { const r = LB.rec; LB.rec = null; r.onstop = null; try { r.stop(); } catch (e) {} }
+  LB.run++; LB.stop = true; if (LB.pick) LB.pick.done(null); try { BMCam.cancel(); } catch (e) {} if (LB.rec) { const r = LB.rec; LB.rec = null; r.onstop = null; try { r.stop(); } catch (e) {} }
   if (LB.stream) LB.stream.getTracks().forEach(t => t.stop()); LB.stream = null; LB.demoOn = false; LB.hz = { cam: 0, tr: 0 }; const v = $('lbV'); if (v) v.srcObject = null; if (!quiet) { say(''); paint(); }
 }
 // a made-up athlete, to see the screens without a camera
@@ -269,6 +274,89 @@ async function demo() {
   const j = skill().kind === 'j', d = BioEngine.demo({ fps: 60, seconds: 7, reps: 3, jump: j, jumps: 2 }); LB.demoD = d; LB.asp = d.aspect || .5625; repReset(); LB.buf = []; LB.ang = null; LB.demoOn = true; const id = ++LB.run, t0 = performance.now(); let last = -1, lap = 0; paint(); say('Sample movement (not a real athlete).');
   const step = () => { if (LB.run !== id) return; if (!LB.el.isConnected) return stopAll(); const t = performance.now(), T = d.frames.length / d.fps, i = Math.floor(((t - t0) / 1000 % T) * d.fps), k = Math.floor((t - t0) / 1000 / T); if (k !== lap) { lap = k; LB.buf = []; }
     if (i !== last) { last = i; const f = d.frames[i]; if (f.w) push(t, f.w, f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]])); drawPose($('lbC'), LB.buf.length ? LB.buf[LB.buf.length - 1].n : null, LB.asp, null, LB.ang); liveNums(t); } requestAnimationFrame(step); }; step();
+}
+
+
+/* ---------- one athlete only ----------
+   q = { b: box [x0, y0, x1, y1], c: centre at the hips, s: size (box diagonal) }, all in pixels of the video */
+function pbox(n, W, H) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, k = 0;
+  for (const p of n) if (p[2] >= .3) { const x = p[0] * W, y = p[1] * H; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; k++; }
+  if (k < 6 || x1 - x0 < 2 || y1 - y0 < 2) return null;
+  const c = n[23][2] >= .3 && n[24][2] >= .3 ? [(n[23][0] + n[24][0]) / 2 * W, (n[23][1] + n[24][1]) / 2 * H] : [(x0 + x1) / 2, (y0 + y1) / 2];
+  return { b: [x0, y0, x1, y1], c, s: Math.hypot(x1 - x0, y1 - y0) };
+}
+const iou = (a, b) => { const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); if (w <= 0 || h <= 0) return 0; const i = w * h; return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i); };
+// is q the same body as a, gap frames later? Small moves only, and about the same size; the allowance grows while the athlete is hidden
+const same1 = (a, q, gap) => Math.hypot(q.c[0] - a.c[0], q.c[1] - a.c[1]) / a.s < Math.min(.8, .3 + .03 * gap) && Math.abs(Math.log(q.s / a.s)) < Math.min(.45, .35 + .005 * gap);
+// the part of the picture given to the body model: a square around the athlete, larger while the athlete is lost
+function cropOf(a, W, H, lost) {
+  if (!a) return [0, 0, W, H];
+  const side = Math.max(a.s * (1.5 + Math.min(lost, 30) * .05), Math.min(W, H) * .3), cw = Math.min(W, side), ch = Math.min(H, side);
+  return [Math.max(0, Math.min(W - cw, a.c[0] - cw / 2)), Math.max(0, Math.min(H - ch, a.c[1] - ch / 2)), cw, ch];
+}
+const CR = document.createElement('canvas');
+function cropFeed(v, r, max) { const k = Math.min(1, max / Math.max(r[2], r[3])); CR.width = Math.max(16, Math.round(r[2] * k)); CR.height = Math.max(16, Math.round(r[3] * k)); CR.getContext('2d').drawImage(v, r[0], r[1], r[2], r[3], 0, 0, CR.width, CR.height); return CR; }
+const uncrop = (n, r, W, H) => n.map(p => [(r[0] + p[0] * r[2]) / W, (r[1] + p[1] * r[3]) / H, p[2]]);
+// clothes colour: average colour of the upper body and of the thighs, from the picture given to the model (n in its 0…1 units).
+// It tells two people apart who stand at the same place, for example when someone walks in front of the athlete.
+const SG = document.createElement('canvas'); SG.width = 4; SG.height = 8;
+function sig(src, n) {
+  try {
+    const sw = src.width, sh = src.height, box = ids => { const P = ids.map(i => n[i]).filter(p => p[2] >= .3); if (P.length < 3) return null; const xs = P.map(p => p[0] * sw), ys = P.map(p => p[1] * sh);
+      let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); const mx = (x1 - x0) * .2, my = (y1 - y0) * .15; x0 = Math.max(0, x0 + mx); y0 = Math.max(0, y0 + my); x1 = Math.min(sw, x1 - mx); y1 = Math.min(sh, y1 - my); return x1 - x0 >= 2 && y1 - y0 >= 2 ? [x0, y0, x1 - x0, y1 - y0] : null; };
+    const up = box([11, 12, 23, 24]), lo = box([23, 24, 25, 26]); if (!up || !lo) return null;
+    const g = SG.getContext('2d', { willReadFrequently: true }); g.drawImage(src, ...up, 0, 0, 4, 4); g.drawImage(src, ...lo, 0, 4, 4, 4); const d = g.getImageData(0, 0, 4, 8).data, m = k => { const c = [0, 0, 0]; for (let i = k * 64; i < k * 64 + 64; i += 4) { c[0] += d[i] / 16; c[1] += d[i + 1] / 16; c[2] += d[i + 2] / 16; } return c; };
+    return [...m(0), ...m(1)];
+  } catch (e) { return null; }
+}
+// difference of two clothes colours: mostly the colour itself, a little the brightness (light changes in the nets)
+function cdist(a, b) { let d = 0; for (const k of [0, 3]) { const sa = a[k] + a[k + 1] + a[k + 2] + 1, sb = b[k] + b[k + 1] + b[k + 2] + 1; for (let j = 0; j < 3; j++) d += Math.abs(a[k + j] / sa - b[k + j] / sb) * 255; d += Math.abs(sa - sb) / 3 * .15; } return d / 2; }
+const CMAX = 45;
+// a black picture: the body model forgets the person it was following and looks again
+const BL = document.createElement('canvas'); BL.width = BL.height = 64; BL.getContext('2d').fillRect(0, 0, 64, 64);
+// everyone in frame i, largest first, without double finds of one body
+async function people(pm, v, ff, i, T) {
+  await seek(v, (i + .5) / ff); await pm.send(BL, T.ts += 50); const r = await pm.send(feed(v, pm, 960), T.ts += 50), W = v.videoWidth, H = v.videoHeight, L = [];
+  ((r && r.all) || (r ? [r] : [])).forEach(x => { const n = toN(x), q = n && pbox(n, W, H); if (q) L.push({ n, q }); });
+  L.sort((a, b) => b.q.s - a.q.s); return L.filter((x, k) => !L.slice(0, k).some(y => iou(x.q.b, y.q.b) > .6));
+}
+// returns { i: frame, q: box of the athlete, how } or null when nobody is found. force = always let the coach choose
+async function chooseBody(v, ff, N, cfg, force) {
+  let pm = null; const T = { ts: 1 };
+  try {
+    pm = await makePose(cfg, false, 4); let i = 0, L = [];
+    for (const f of [0, .25, .5, .75]) { i = Math.min(N - 1, Math.floor(N * f)); L = await people(pm, v, ff, i, T); if (L.length || LB.stop) break; }
+    if (LB.stop || !L.length) return null;
+    if (L.length === 1 && !force) return { i, q: L[0].q, how: 'one' };
+    return await new Promise(res => {
+      const P = LB.pick = { i, L, N, want: -1, busy: false, done: x => { if (LB.pick !== P) return; LB.pick = null; res(x); } };
+      P.look = async k => { P.want = k; if (P.busy) return; P.busy = true; try { while (P.want >= 0 && LB.pick === P) { const j = P.want; P.want = -1; const L2 = await people(pm, v, ff, j, T); if (LB.pick !== P) break; P.i = j; P.L = L2; drawPick(); } } finally { P.busy = false; } };
+      LB.busy = 'pick'; paint();
+    });
+  } finally { LB.pick = null; if (pm && pm.close) pm.close(); }
+}
+function pickGeo(cv) { const W = cv.clientWidth, H = cv.clientHeight, w = Math.min(W, H * LB.asp), h = w / LB.asp; return { w, h, ox: (W - w) / 2, oy: (H - h) / 2, vw: LB.vid.videoWidth || 1, vh: LB.vid.videoHeight || 1 }; }
+function drawPick() {
+  const P = LB.pick, cv = $('lbC'); if (!P || !cv) return; drawPose(cv, null, LB.asp, null, null); if (!cv.clientWidth) return;
+  const G = pickGeo(cv), g = cv.getContext('2d'), X = x => G.ox + x / G.vw * G.w, Y = y => G.oy + y / G.vh * G.h, fz = Math.max(14, G.h / 30);
+  P.L.forEach((p, k) => {
+    const [x0, y0, x1, y1] = p.q.b; g.setLineDash([7, 5]); g.lineWidth = 3; g.strokeStyle = '#facc15'; g.strokeRect(X(x0) - 6, Y(y0) - 6, X(x1) - X(x0) + 12, Y(y1) - Y(y0) + 12); g.setLineDash([]);
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.lineCap = 'round'; for (const [a, b] of BN) { if (p.n[a][2] < .35 || p.n[b][2] < .35) continue; g.beginPath(); g.moveTo(G.ox + p.n[a][0] * G.w, G.oy + p.n[a][1] * G.h); g.lineTo(G.ox + p.n[b][0] * G.w, G.oy + p.n[b][1] * G.h); g.stroke(); }
+    const cx = X(x0) - 6, cy = Y(y0) - 6; g.fillStyle = '#facc15'; g.beginPath(); g.arc(cx, cy, fz * .8, 0, 7); g.fill(); g.fillStyle = '#111'; g.font = '800 ' + fz + 'px Inter,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), cx, cy + 1); g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+  });
+  pickBar();
+}
+function pickBar() {
+  const P = LB.pick, b = $('lbPkB'); if (!P) return;
+  say(P.L.length > 1 ? `${P.L.length} people in this frame. Tap the athlete to analyse, or a number below. If the athlete is hidden here, move the slider.` : P.L.length ? 'One person in this frame. Tap the athlete, or move the slider to check other frames.' : 'Nobody found in this frame. Move the slider to a frame where the athlete is clear.');
+  if (b) b.innerHTML = P.L.map((x, k) => `<button class="btn" data-a="pk" data-i="${k}">Athlete ${k + 1}</button>`).join('');
+}
+function pickTap(ev) {
+  const P = LB.pick, cv = $('lbC'); if (!P || !cv) return; const r = cv.getBoundingClientRect(), G = pickGeo(cv), x = (ev.clientX - r.left - G.ox) / G.w * G.vw, y = (ev.clientY - r.top - G.oy) / G.h * G.vh;
+  const pad = q => q.s * .04, inside = P.L.filter(p => x >= p.q.b[0] - pad(p.q) && x <= p.q.b[2] + pad(p.q) && y >= p.q.b[1] - pad(p.q) && y <= p.q.b[3] + pad(p.q)).sort((a, b) => (a.q.b[2] - a.q.b[0]) * (a.q.b[3] - a.q.b[1]) - (b.q.b[2] - b.q.b[0]) * (b.q.b[3] - b.q.b[1]));
+  const near = P.L.map(p => [p, Math.hypot(p.q.c[0] - x, p.q.c[1] - y)]).sort((a, b) => a[1] - b[1])[0], hit = inside[0] || (near && near[1] < Math.min(G.vw, G.vh) * .2 ? near[0] : null);
+  if (!hit) return say('Tap inside one of the yellow boxes.', true); P.done({ i: P.i, q: hit.q, how: 'tap' });
 }
 
 /* ---------- record a trial and analyse every frame ---------- */
@@ -281,7 +369,7 @@ function record() {
   r.ondataavailable = e => { if (e.data && e.data.size) LB.chunks.push(e.data); }; r.onstop = () => { clearInterval(LB.recT); LB.rec = null; const b = new Blob(LB.chunks, { type: r.mimeType || 'video/mp4' }); stopAll(true); fromVideo(b, { cam: fps, slow: 1 }); };
   r.start(250); paint(); LB.recT = setInterval(() => { const s = (performance.now() - t0) / 1000, b = $('lbRec'); if (b) b.textContent = `Stop (${Math.max(0, MAXSEC - s).toFixed(0)} s left)`; if (s >= MAXSEC && LB.rec) LB.rec.stop(); }, 200);
 }
-const seek = (v, t) => new Promise(r => { let d = 0; const go = () => { if (!d) { d = 1; v.removeEventListener('seeked', go); r(); } }; v.addEventListener('seeked', go); v.currentTime = t; setTimeout(go, 1500); });
+const seek = (v, t) => new Promise(r => { if (Math.abs(v.currentTime - t) < 1e-6 && !v.seeking) return r(); let d = 0; const go = () => { if (!d) { d = 1; v.removeEventListener('seeked', go); r(); } }; v.addEventListener('seeked', go); v.currentTime = t; setTimeout(go, 1500); });
 // go to a time and return the real time of the picture shown there (null when the browser does not tell)
 function seekM(v, t) {
   if (!v.requestVideoFrameCallback) return seek(v, t).then(() => null);
@@ -302,40 +390,66 @@ function fileFps(v) {
     const cb = (n, m) => { T.push(m.mediaTime); if (T.length >= 40) return fin(); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); v.muted = true; try { v.playbackRate = .125; } catch (e) {} v.play().catch(fin); setTimeout(fin, 5000); });
 }
 async function fromVideo(blob, o) {
-  if (LB.busy) return; LB.busy = 'video'; LB.stop = false; LB.tab = 'live'; paint(); let pose = null; dropPose(); // one model in memory at a time: phones close pages that use too much
-  const v = $('lbV'), cv = $('lbC'); if (LB.url) URL.revokeObjectURL(LB.url); LB.url = URL.createObjectURL(blob);
+  if (LB.busy) return; stopPlay(); LB.busy = 'video'; LB.stop = false; LB.tab = 'live'; LB.blob = blob; LB.vidO = { cam: o.cam, slow: o.slow }; paint(); let pose = null; dropPose(); // one model in memory at a time: phones close pages that use too much
+  const v = $('lbV'); if (LB.url) URL.revokeObjectURL(LB.url); LB.url = URL.createObjectURL(blob);
+  const stopped = () => { if (LB.stop) throw Object.assign(new Error('Stopped'), { stopped: 1 }); };
   try {
     say('Opening the video…'); v.srcObject = null; v.muted = true; v.preload = 'auto';
     await new Promise((r, j) => { const T = setTimeout(() => j(new Error('This video could not be opened.')), 20000); v.onloadeddata = () => { clearTimeout(T); r(); }; v.onerror = () => { clearTimeout(T); j(new Error('This browser cannot read this video. Use MP4 (H.264).')); }; v.src = LB.url; v.load(); }); v.onerror = v.onloadeddata = null;
     let dur = v.duration; if (!isFinite(dur)) { await seek(v, 1e7); dur = isFinite(v.duration) ? v.duration : v.currentTime; await seek(v, 0); }
     say('Measuring the frame rate…'); let ff = await fileFps(v); const guess = !ff; if (!ff) ff = Math.min(60, o.cam || 30); await seek(v, 0);
     const slow = o.slow || 1, fs = ff * slow, N = Math.min(MAXFR, Math.floor(dur * ff), Math.floor(MAXSEC * fs)); if (N < 15) throw new Error('The video is too short.');
-    say('Loading body tracking…'); await engine(); LB.asp = v.videoWidth / v.videoHeight; const dg = LB.tune ? LB.tune.dg : LB.dg || '', known = !!dg;
-    pose = await makePose({ cx: LB.acc === 'fast' ? 0 : LB.acc === 'best' ? 2 : 1, dg }, false);
+    say('Loading body tracking…'); await engine(); LB.asp = v.videoWidth / v.videoHeight; const dg = LB.tune ? LB.tune.dg : LB.dg || '', known = !!dg, W = v.videoWidth, H = v.videoHeight;
+    pose = await makePose({ cx: LB.acc === 'fast' ? 0 : LB.acc === 'best' ? 2 : 1, dg }, false); let use = pose.cfg;
     if (LB.acc === 'auto' || !known) { // time a few real frames, then choose the best model this device can finish in reasonable time
       const time = async () => { const T = []; for (let i = 0; i < 7; i++) { await seek(v, (i + .5) / ff); const q = performance.now(); await pose.send(feed(v, pose, 960), i * 1000 / ff + 1); if (i > 1) T.push(performance.now() - q); } return median(T); };
       let m = await time(), c = pose.cfg, x = null;
       if (!known && pose.both && m > SMOOTH) { const g = c; pose.close(); pose = await makePose({ cx: g.cx, dg: other(g.dg) }, false); const m2 = pose.cfg.dg !== g.dg ? await time() : 1e9; if (m2 < m) { m = m2; c = pose.cfg; } LB.dg = c.dg; }
       if (LB.acc !== 'auto') x = { cx: c.cx, dg: c.dg }; else if (m * 3.5 * N < 45000 && DEV.tier !== 'low' && !slowNet()) x = { cx: 2, dg: c.dg }; else if (m * N > 150000) x = { cx: 0, dg: c.dg };
-      pose.close(); pose = await makePose(x || c, false); // a fresh start in every case: the model needs its frames in time order
+      use = x || c;
     }
-    const used = pose.cfg.cx, fr = [], got = [], t0 = performance.now(); let lastP = 0, lastM = -1, miss = 0, same = 0;
-    for (let i = 0; i < N; i++) {
-      if (LB.stop) throw Object.assign(new Error('Stopped'), { stopped: 1 });
-      // phones do not film at an exactly even speed: use the real time of the picture, and do not analyse the same picture twice
-      const mt = miss > 5 ? (await seek(v, (i + .5) / ff), null) : await seekM(v, (i + .5) / ff); if (mt == null) miss++; else miss = 0;
-      if (mt != null && mt <= lastM + 1e-5) { same++; continue; } const tt = mt != null ? mt : i / ff; if (mt != null) lastM = mt;
-      const r = await pose.send(feed(v, pose, 960), Math.round(tt * 1000) + 1), w = toW(r), n = toN(r); got.push({ t: tt, w: w && n ? w : null, n: w && n ? n : null });
-      const now = performance.now(); if (now - lastP > 150) { lastP = now; const left = (now - t0) / (i + 1) * (N - i - 1) / 1000; say(`Analysing every frame: ${i + 1} of ${N} at ${fs} fps · ${MNAME[used]} model · about ${Math.ceil(left)} s left`); const b = $('lbBar'); if (b) b.style.width = (i + 1) / N * 100 + '%'; drawPose(cv, n, LB.asp, null, null); await wait(0); }
-    }
-    even(got, ff, N, fs, fr); o.used = used; o.same = same / N;
-    LB.busy = ''; finish({ fps: fs, aspect: LB.asp, frames: fr, source: 'video' }, { ff, slow, cam: o.cam, cut: N < Math.floor(dur * ff) - 1, guess, used: o.used, same: o.same });
-  } catch (e) { LB.busy = ''; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
+    pose.close(); pose = null; stopped();
+    // who is the athlete? With more than one person in the picture the coach taps the athlete
+    say('Looking for the athlete…'); const pk = await chooseBody(v, ff, N, { cx: Math.min(1, use.cx), dg: use.dg }, !!o.force); stopped();
+    LB.busy = 'video'; paint(); say('Loading body tracking…');
+    pose = await makePose(use, false); // a fresh start: the model needs its frames in time order
+    const used = pose.cfg.cx, fr = [], got = [], seen = new Set(), t0 = performance.now(), p = pk ? pk.i : 0, step = Math.max(1, Math.round(1000 / ff));
+    let lastP = 0, miss = 0, same = 0, done = 0, tsc = 1, ref = null; // ref = the athlete's clothes colour
+    // follow the athlete from frame `from` in steps of dir; a = the athlete's last box
+    const run = async (from, to, dir, a) => {
+      let lost = 0, bad = 0, first = null;
+      for (let i = from; dir > 0 ? i < to : i > to; i += dir) {
+        stopped(); done++;
+        // phones do not film at an exactly even speed: use the real time of the picture, and do not analyse the same picture twice
+        const mt = miss > 5 ? (await seek(v, (i + .5) / ff), null) : await seekM(v, (i + .5) / ff); if (mt == null) miss++; else miss = 0;
+        const key = mt != null ? Math.round(mt * 1e5) : null; if (key != null && seen.has(key)) { same++; continue; } if (key != null) seen.add(key);
+        const tt = mt != null ? mt : i / ff, cr = cropOf(a, W, H, lost), img = cropFeed(v, cr, 720), r = await pose.send(img, tsc += step), w = toW(r), n0 = toN(r);
+        const n = w && n0 ? uncrop(n0, cr, W, H) : null, q = n && pbox(n, W, H); let mine = !!q && (!a || same1(a, q, lost + 1));
+        if (mine) { const c = sig(img, n0); if (c && ref && cdist(ref, c) > CMAX) mine = false; else if (c) ref = ref ? ref.map((x, k) => x + (c[k] - x) * .1) : c; }
+        if (mine) { a = q; lost = 0; bad = 0; if (!first) first = q; got.push({ t: tt, w, n }); }
+        else { got.push({ t: tt, w: null, n: null }); lost++; if (q && ++bad >= 3) { bad = 0; await pose.send(BL, tsc += step); } } // following someone else: make it look again
+        const now = performance.now(); if (now - lastP > 150) { lastP = now; const left = (now - t0) / done * (N - done) / 1000; say(`Analysing every frame: ${done} of ${N} at ${fs} fps · ${MNAME[used]} model · ${pk && pk.how === 'tap' ? 'chosen athlete only' : 'one athlete only'} · about ${Math.ceil(left)} s left`); const b = $('lbBar'); if (b) b.style.width = done / N * 100 + '%'; drawPose($('lbC'), mine ? n : null, LB.asp, null, null); await wait(0); }
+      }
+      return first;
+    };
+    const first = await run(p, N, 1, pk ? pk.q : null);
+    if (p > 0) { await pose.send(BL, tsc += step); await run(p - 1, -1, -1, first || pk.q); } // then backwards from the chosen frame to the start
+    got.sort((x, y) => x.t - y.t); even(got, ff, N, fs, fr); o.used = used; o.same = same / N;
+    LB.busy = ''; finish({ fps: fs, aspect: LB.asp, frames: fr, source: 'video' }, { ff, slow, cam: o.cam, cut: N < Math.floor(dur * ff) - 1, guess, used: o.used, same: o.same, lock: pk ? pk.how : 'auto' });
+  } catch (e) { LB.busy = ''; LB.pick = null; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
   finally { if (pose && pose.close) pose.close(); }
+}
+// the skeleton on the result video: steady, with no delay (filtered forwards and backwards), single stray points removed.
+// Display only: the numbers come from the engine's own filtering.
+function smoothView(frames, fs, kind) {
+  const X = window.BioEngine, out = frames.map(f => f.n ? f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]) : null); if (!X || !X.lp || out.length < 5) return out;
+  const fc = Math.min(Math.max(6, KIND[kind][1]), fs * .4), med = a => a.map((v, i) => i && i < a.length - 1 && ok(v) && ok(a[i - 1]) && ok(a[i + 1]) ? [a[i - 1], v, a[i + 1]].sort((x, y) => x - y)[1] : v);
+  for (let j = 0; j < 33; j++) for (let k = 0; k < 2; k++) { const y = X.lp(med(out.map(f => f ? f[j][k] : null)), fc, fs); out.forEach((f, t) => { if (f && ok(y[t])) f[j][k] = y[t]; }); }
+  return out;
 }
 function finish(d, src) {
   const got = d.frames.filter(f => f.w).length; if (got < d.frames.length * .5) { paint(); return say(`The body was found in only ${Math.round(got / d.frames.length * 100)} % of the frames. Film one athlete, whole body in view, in good light.`, true); }
-  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.demo = !src; LB.res.aid = LB.aid; LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
+  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
   LB.cur = 0; LB.series = LB.res.sk.keys[0]; LB.kser = 'grf'; LB.tab = 'res'; paint();
 }
 
@@ -346,7 +460,9 @@ const CSS = `<style>.lb{display:grid;gap:14px}.lb h3{margin:0 0 8px}.lb h3 .mute
 .lb-stage{position:relative;background:#0b0f16;border-radius:14px;overflow:hidden;height:min(62vh,560px)}.lb-stage video,.lb-stage canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;object-fit:contain}.lb-chips{position:absolute;left:8px;top:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap}.lb-chips span{background:rgba(0,0,0,.7);color:#fff;font-size:13px;font-weight:600;border-radius:99px;padding:4px 10px}
 .lb-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#cbd5e1;padding:24px;gap:6px}.lb-empty b{color:#fff;font-size:18px}.lb-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.lb-act .btn{min-height:44px}.lb-bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}.lb-bar i{display:block;height:100%;width:0;background:var(--accent)}
 .lb-tb>div{display:grid;grid-template-columns:minmax(0,1.7fr) 1fr 1fr .9fr;gap:6px;padding:7px 4px;border-bottom:1px solid var(--line);align-items:baseline;font-size:14px}.lb-tb.five>div{grid-template-columns:minmax(0,1.5fr) repeat(4,1fr)}.lb-tb b{font-variant-numeric:tabular-nums}.lb-tb .lb-h{font-size:12.5px;color:var(--muted)}.lb-tb .key>span:first-child{font-weight:700}.lb-tb small{display:block;color:var(--muted);font-weight:400}.lb-tb .in{background:color-mix(in srgb,#16a34a 14%,transparent)}.lb-tb .out{background:color-mix(in srgb,#dc2626 11%,transparent)}
-.lb-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin-bottom:8px}.lb-kpi>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}.lb-kpi b{display:block;font:700 24px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}.lb-kpi span{font-size:12.5px;color:var(--muted)}.lb-leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;margin-top:4px}.lb-leg i{display:inline-block;width:16px;height:4px;border-radius:3px;margin-right:6px;vertical-align:middle}.lb-note{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px;margin:0}</style>`;
+.lb-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin-bottom:8px}.lb-kpi>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}.lb-kpi b{display:block;font:700 24px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}.lb-kpi span{font-size:12.5px;color:var(--muted)}.lb-leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;margin-top:4px}.lb-leg i{display:inline-block;width:16px;height:4px;border-radius:3px;margin-right:6px;vertical-align:middle}.lb-note{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px;margin:0}
+.lb-fsm{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#0b0f16);overflow:auto;box-sizing:border-box;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}.lb-fsm .lb>:not(.lb-fsw){display:none}
+.lb-fsm .lb-fsw{grid-template-columns:minmax(0,2.4fr) minmax(280px,1fr)}@media(max-width:900px){.lb-fsm .lb-fsw{grid-template-columns:minmax(0,1fr)}}.lb-fsm .lb-fsc .lb-stage{height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:240px}</style>`;
 const opt = (L, c) => L.map(([v, l]) => `<option value="${E(v)}"${String(v) === String(c) ? ' selected' : ''}>${E(l)}</option>`).join('');
 const sel = (id, l, L, c, dis) => `<label>${l}<select id="${id}"${dis ? ' disabled' : ''}>${opt(L, c)}</select></label>`;
 function setup() {
@@ -357,9 +473,9 @@ function setup() {
    <p class="muted" style="margin:10px 0 0;font-size:14px">${VIEW[sk.view]}. Suggested speed for this skill: ${KIND[sk.kind][2]} fps or more. ${LB.info && LB.info.maxFps ? `This camera offers up to ${LB.info.maxFps} fps in the browser.` : ''}</p><p class="muted" style="margin:6px 0 0;font-size:14px"><b>This device:</b> <span id="lbDev">${E(devText())}</span>${LB.tune && !lock ? ' <button class="btn sm" data-a="retune">Measure again</button>' : ''}</p></div>`;
 }
 function liveScreen() {
-  const on = !!LB.stream || LB.demoOn, vid = LB.busy === 'video';
-  return setup() + `<div class="lb-main"><div class="card"><div id="lbStage"></div><p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
-   <div class="lb-act">${LB.busy ? '<button class="btn" data-a="stop">Cancel</button>' : on ? `<button class="btn pri" id="lbRec" data-a="rec">${LB.demoOn ? 'Analyse this sample' : LB.rec ? 'Stop' : 'Record trial'}</button><button class="btn" data-a="stop">${LB.demoOn ? 'Stop sample' : 'Camera off'}</button><button class="btn" data-a="zero">Reset repetitions</button>` : `<button class="btn pri" data-a="start">Start camera</button><button class="btn" data-a="file">Choose video</button><button class="btn" data-a="demo">Show sample</button>`}<input type="file" id="lbFile" accept="video/*" hidden></div>
+  const on = !!LB.stream || LB.demoOn, vid = LB.busy === 'video', P = LB.busy === 'pick' && LB.pick;
+  return setup() + `<div class="lb-main lb-fsw"><div class="card lb-fsc"><div id="lbStage"></div>${P ? `<input type="range" id="lbPk" min="0" max="${P.N - 1}" value="${P.i}" aria-label="Frame to choose the athlete in" style="width:100%;margin-top:10px;padding:0">` : ''}<p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
+   ${P ? '<div class="lb-act" id="lbPkB"></div>' : ''}<div class="lb-act">${LB.busy ? (P ? '<button class="btn" data-a="pkBig">Use the largest person</button>' : '') + '<button class="btn" data-a="stop">Cancel</button>' : on ? `<button class="btn pri" id="lbRec" data-a="rec">${LB.demoOn ? 'Analyse this sample' : LB.rec ? 'Stop' : 'Record trial'}</button><button class="btn" data-a="stop">${LB.demoOn ? 'Stop sample' : 'Camera off'}</button><button class="btn" data-a="zero">Reset repetitions</button>` : `<button class="btn pri" data-a="start">Start camera</button><button class="btn" data-a="file">Choose video</button><button class="btn" data-a="demo">Show sample</button>`}${fsBtn()}<input type="file" id="lbFile" accept="video/*" hidden></div>
    ${on || LB.busy ? '' : `<div class="lb-form" style="margin-top:12px">${sel('lbSl', 'Chosen video was filmed in', [[1, 'Normal speed'], [2, 'Slow motion, slowed 2×'], [4, 'Slow motion, slowed 4×'], [8, 'Slow motion, slowed 8×']], LB.slow)}</div>`}</div><div class="card" id="lbNums"></div></div>`;
 }
 const pct = (l, r) => ok(l) && ok(r) ? Math.round(asym(l, r)) + ' %' : '–';
@@ -370,10 +486,10 @@ function resScreen() {
   const kc = { grf: ['Ground reaction force', [{ v: k && k.tot, c: TCOL, n: 'Both feet' }, { v: R.A.K.grf_L, c: LCOL, n: 'Left' }, { v: R.A.K.grf_R, c: RCOL, n: 'Right' }], '× body weight'] }; ['knee', 'hip', 'ankle'].forEach(q => { kc[q] = [q[0].toUpperCase() + q.slice(1) + ' moment', [{ v: R.A.K[q + '_mom_L'], c: LCOL, n: 'Left' }, { v: R.A.K[q + '_mom_R'], c: RCOL, n: 'Right' }], 'Nm per kg']; });
   const j = LB.series, sv = j === 'trunk' ? [{ v: R.ser.trunk.L, c: TCOL, n: 'Trunk' }] : [{ v: R.ser[j].L, c: LCOL, n: 'Left' }, { v: R.ser[j].R, c: RCOL, n: 'Right' }];
   const t1 = Math.max(...R.seq.map(s => s.t || 0));
-  return `<div class="card"><h3>${E(R.sk.n)} · ${E(spName(R.sp))}</h3><p class="muted" style="margin:0 0 10px">${R.demo ? 'Sample movement, not a real athlete' : E(a ? a.name : 'No athlete chosen')} · ${R.d.frames.length} frames at ${R.fs} fps · tracking quality ${E(R.A.qualityLabel)} (${R.A.quality}/100)${R.src && R.src.used != null ? ' · ' + MNAME[R.src.used] + ' model' : ''}</p>
+  return `<div class="card"><h3>${E(R.sk.n)} · ${E(spName(R.sp))}</h3><p class="muted" style="margin:0 0 10px">${R.demo ? 'Sample movement, not a real athlete' : E(a ? a.name : 'No athlete chosen')} · ${R.d.frames.length} frames at ${R.fs} fps · tracking quality ${E(R.A.qualityLabel)} (${R.A.quality}/100)${R.src && R.src.used != null ? ' · ' + MNAME[R.src.used] + ' model' : ''}${R.src && R.src.lock ? ' · ' + ({ tap: 'locked on the athlete you chose', largest: 'locked on the largest person', one: 'locked on the only person in view', auto: 'locked on one person' })[R.src.lock] : ''}</p>
    <div class="lb-kpi">${R.sk.keys.slice(0, 2).map(q => { const x = R.joints[q]; return x.L ? `<div><b>${Math.round(Math.max(x.L.max, x.R.max))}°</b><span>peak ${JN[q].toLowerCase()}</span></div>` : ''; }).join('')}${k ? `<div><b>${k.grf.toFixed(2)}</b><span>× BW peak force (${Math.round(k.grf * R.m * 9.81)} N)</span></div>` : ''}${R.jumps.length ? `<div><b>${Math.max(...R.jumps.map(q => q.heightFT)).toFixed(1)}</b><span>cm jump height (flight time)</span></div>` : ''}${R.sk.kind === 'f' ? `<div><b>${f1(R.seq[R.seq.length - 1].v, 1)}</b><span>m/s ${E(R.seq[R.seq.length - 1].n.toLowerCase())} peak speed</span></div>` : ''}</div>
-   ${why.length ? `<p class="lb-note">${why.map(E).join(' ')}</p>` : ''}<div class="lb-act"><button class="btn pri" data-a="save">${R.saved ? 'Saved' : 'Save numbers'}</button><button class="btn" data-a="new">New trial</button><button class="btn" data-a="targets">Set target angles</button></div></div>
-  <div class="lb-main"><div class="card"><div class="lb-stage"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button><span id="lbT" class="muted"></span></div></div>
+   ${why.length ? `<p class="lb-note">${why.map(E).join(' ')}</p>` : ''}<div class="lb-act"><button class="btn pri" data-a="save">${R.saved ? 'Saved' : 'Save numbers'}</button><button class="btn" data-a="new">New trial</button><button class="btn" data-a="targets">Set target angles</button>${R.src && LB.blob ? '<button class="btn" data-a="rebody">Choose another athlete</button>' : ''}</div></div>
+  <div class="lb-main lb-fsw"><div class="card lb-fsc"><div class="lb-stage" id="lbRS"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button>${fsBtn()}<span id="lbT" class="muted"></span></div></div>
    <div class="card"><div class="lb-form"><label>Kinematics graph<select id="lbSer">${opt(ALLJ.map(q => [q, JN[q]]), j)}</select></label></div>${chart(sv, R.fs, 'degrees', 'a')}${k ? `<div class="lb-form" style="margin-top:14px"><label>Kinetics graph<select id="lbKs">${opt(Object.entries(kc).map(([q, x]) => [q, x[0]]), LB.kser)}</select></label></div>${chart(kc[LB.kser][1], R.fs, kc[LB.kser][2], 'k')}` : ''}</div></div>
   <div class="card"><h3>Kinematics <span class="muted">largest angle, range and speed</span></h3><div class="lb-tb five"><div class="lb-h"><span>Joint</span><span>Max L / R</span><span>Range L / R</span><span>Speed L / R (°/s)</span><span>Side diff.</span></div>${js.map(q => { const x = R.joints[q], t = store().bioT[R.sp + '|' + R.sk.n + '|' + q], one = q === 'trunk'; if (!x.L || !x.R) return ''; const m = one ? x.L.max : (x.L.max + x.R.max) / 2, c = t ? (m >= t[0] && m <= t[1] ? ' in' : ' out') : '', o = ref && ref.j && ref.j[q]; const two = f => one ? f1(x.L[f]) : f1(x.L[f]) + ' / ' + f1(x.R[f]); return `<div class="${R.sk.keys.includes(q) ? 'key' : ''}${c}"><span>${JN[q]}${t ? `<small>Target ${t[0]}–${t[1]}°</small>` : ''}${o ? `<small>Reference ${o[0]}${one ? '' : ' / ' + o[1]}°</small>` : ''}</span><b>${two('max')}</b><b>${two('rom')}</b><b>${two('vel')}</b><span>${one ? '' : pct(x.L.rom, x.R.rom)}</span></div>`; }).join('')}</div></div>
   <div class="lb-main"><div class="card"><h3>Kinetics <span class="muted">estimate from video</span></h3>${k ? `<div class="lb-tb"><div class="lb-h"><span>Peak</span><span>Left</span><span>Right</span><span>Side diff.</span></div>${[['Vertical force (× BW)', k.grfL, k.grfR, 2], ['Vertical force (N)', k.grfL * R.m * 9.81, k.grfR * R.m * 9.81, 0], ['Knee moment (Nm/kg)', ...k.knee, 2], ['Hip moment (Nm/kg)', ...k.hip, 2], ['Ankle moment (Nm/kg)', ...k.ankle, 2]].map(([n, l, r, dg]) => `<div><span>${n}</span><b style="color:${LCOL}">${f1(l, dg)}</b><b style="color:${RCOL}">${f1(r, dg)}</b><span>${pct(l, r)}</span></div>`).join('')}</div>${R.jumps.length ? `<div class="lb-tb" style="margin-top:12px"><div class="lb-h"><span>Jump</span><span>Height</span><span>Flight</span><span>Landing</span></div>${R.jumps.map((q, i) => `<div><span>Jump ${i + 1}</span><b>${q.heightFT} cm</b><b>${Math.round(q.flight * 1000)} ms</b><span>${q.landingGRF == null ? '–' : q.landingGRF + ' BW'}</span></div>`).join('')}</div>` : ''}<p class="muted" style="margin:10px 0 0;font-size:14px">Calculated from how the body mass accelerates. Not a force-plate reading. Use it to follow the same athlete with the same camera position, not for diagnosis or injury prediction.</p>` : '<p class="muted" style="margin:0">Not calculated for this skill: the feet on the floor do not carry the whole body here, so video alone cannot give the force. A force sensor is needed.</p>'}</div>
@@ -387,18 +503,61 @@ function paint() {
   const e = LB.el; if (!e) return; const v = LB.vid;
   e.innerHTML = CSS + `<div class="lb"><div class="lb-tabs" role="tablist">${[['live', 'Live'], ['res', 'Result'], ['hist', 'Saved trials']].map(([k, l]) => `<button role="tab" aria-selected="${LB.tab === k}" class="${LB.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>${LB.tab === 'live' ? liveScreen() : LB.tab === 'res' ? resScreen() : histScreen()}</div>`;
   const s = $('lbStage'); if (s) { s.className = 'lb-stage'; const c = document.createElement('canvas'); c.id = 'lbC'; const h = document.createElement('div'); h.className = 'lb-chips'; h.id = 'lbChips'; s.append(v, c, h); v.style.display = LB.stream || LB.busy ? '' : 'none';
+    if (LB.busy === 'pick') { c.style.cursor = 'pointer'; c.setAttribute('aria-label', 'Tap the athlete'); }
     if (!LB.stream && !LB.busy && !LB.demoOn) { const q = document.createElement('div'); q.className = 'lb-empty'; q.innerHTML = '<b>Camera is off</b><span>Phone on a tripod, one athlete, whole body and both feet in the picture.</span>'; s.append(q); } else if (LB.stream) v.play().catch(() => {}); drawLive(); if (LB.stream || LB.demoOn) { /* chips are filled by drawLive */ } else h.innerHTML = ''; const m = $('lbMsg'); if (m) m.textContent = LB.msg; }
-  if ($('lbRC')) showFrame();
+  const rs = $('lbRS'); if (rs) { rs.prepend(v); v.style.display = LB.res && LB.res.src && v.getAttribute('src') ? '' : 'none'; } // the video itself under the skeleton
+  if (LB.busy === 'pick') drawPick(); else if ($('lbRC')) showFrame();
 }
-let playT = 0;
-function showFrame() {
-  const R = LB.res, c = $('lbRC'); if (!R || !c) return; const i = LB.cur, f = R.d.frames[i], A = { L: {}, R: {} }; ALLJ.forEach(j => ['L', 'R'].forEach(s => { A[s][j] = R.ser[j][s][i]; }));
-  const n = f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), v = LB.vid;
-  if (R.src && v.src) { const t = (i + .5) / R.src.ff, id = showFrame.id = (showFrame.id || 0) + 1; if (Math.abs(v.currentTime - t) > 1e-4) seek(v, t).then(() => { if (id === showFrame.id && $('lbRC')) drawPose($('lbRC'), n, R.d.aspect, v, A); }); else drawPose(c, n, R.d.aspect, v, A); } else drawPose(c, n, R.d.aspect, null, A);
-  const T = $('lbT'); if (T) T.textContent = `Frame ${i + 1} of ${R.d.frames.length} · ${(i / R.fs).toFixed(3)} s`; const s = $('lbCur'); if (s) s.value = i;
+/* ---------- full screen ----------
+   The page itself fills the screen (works on every phone); where the browser allows it, the screen also hides its own bars.
+   Video, skeleton, slider, play, frame buttons and the graphs keep working. */
+const fsBtn = () => `<button class="btn" data-a="fs">${LB.fs ? 'Exit full screen' : 'Full screen'}</button>`;
+function fullScreen(on) {
+  const e = LB.el, d = document; if (!e) return; if (on == null) on = !LB.fs; LB.fs = on; e.classList.toggle('lb-fsm', on);
+  const cur = d.fullscreenElement || d.webkitFullscreenElement;
+  try { const f = on ? !cur && (e.requestFullscreen || e.webkitRequestFullscreen) : cur === e && (d.exitFullscreen || d.webkitExitFullscreen); if (f) { const q = f.call(on ? e : d); if (q && q.catch) q.catch(() => {}); } } catch (x) {}
+  e.querySelectorAll('[data-a="fs"]').forEach(b => { b.textContent = on ? 'Exit full screen' : 'Full screen'; }); [60, 400].forEach(t => setTimeout(redraw, t));
+}
+function redraw() { if (!LB.el || !LB.el.isConnected) return; if (LB.busy === 'pick') drawPick(); else if ($('lbRC') && !playV) showFrame(); }
+
+/* ---------- result video: frame by frame, and play ----------
+   Play lets the video itself run and draws the skeleton of the frame on screen (no jump per frame, so nothing gets stuck).
+   Paused, the slider and the frame buttons ask for one jump at a time; a new wish replaces an old one that has not started. */
+let playT = 0, playV = 0, playW = 0, playN = 0, seekQ = -1, seeking = false;
+function frameUI(i) {
+  const R = LB.res, T = $('lbT'); if (T) T.textContent = `Frame ${i + 1} of ${R.d.frames.length} · ${(i / R.fs).toFixed(3)} s`; const s = $('lbCur'); if (s && +s.value !== i) s.value = i;
   LB.el.querySelectorAll('svg[data-g]').forEach(g => { const x = +g.dataset.l + i / (R.d.frames.length - 1) * g.dataset.w, l = g.querySelector('.lb-cur'); l.setAttribute('x1', x); l.setAttribute('x2', x); });
 }
-function play() { if (playT) { clearInterval(playT); playT = 0; return; } const R = LB.res, st = Math.max(1, Math.round(R.fs / 30)); playT = setInterval(() => { if (!$('lbRC') || LB.res !== R || !LB.el.isConnected) { clearInterval(playT); playT = 0; return; } LB.cur = (LB.cur + st) % R.d.frames.length; showFrame(); }, 1000 * st / R.fs * (R.fs > 60 ? 2 : 1)); }
+function drawFrame(i) {
+  const R = LB.res, c = $('lbRC'); if (!R || !c) return; const f = R.d.frames[i], A = { L: {}, R: {} }; ALLJ.forEach(j => ['L', 'R'].forEach(s => { A[s][j] = R.ser[j][s][i]; }));
+  drawPose(c, R.view ? R.view[i] : f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), R.d.aspect, null, A);
+}
+function showFrame() {
+  const R = LB.res; if (!R || !$('lbRC')) return; const i = LB.cur, v = LB.vid; frameUI(i);
+  if (!(R.src && v.getAttribute('src'))) return drawFrame(i);
+  const ff = R.src.ff; if (!seeking && Math.abs(v.currentTime - (i + .5) / ff) < .3 / ff) return drawFrame(i);
+  seekQ = i; if (seeking) return; seeking = true;
+  (async () => { try { while (seekQ >= 0 && LB.res === R) { const k = seekQ; seekQ = -1; await seek(v, (k + .5) / ff); if (LB.res === R && !playV) drawFrame(k); } } finally { seeking = false; } })();
+}
+function stopPlay() { if (playT) clearInterval(playT); if (playW) clearInterval(playW); playT = playW = 0; if (playV) { playV = 0; try { LB.vid.pause(); } catch (e) {} } }
+function play() {
+  if (playT || playV) return stopPlay(); const R = LB.res, v = LB.vid; if (!R) return; const N = R.d.frames.length, gone = () => !$('lbRC') || LB.res !== R || !LB.el.isConnected;
+  if (R.src && v.getAttribute('src') && v.requestVideoFrameCallback) {
+    const ff = R.src.ff, last = (N - .5) / ff, id = playV = ++playN;
+    playW = setInterval(() => { if (playV === id && gone()) stopPlay(); }, 1000);
+    const tick = (now, m) => {
+      if (playV !== id) return; if (gone()) return stopPlay();
+      const mt = m && m.mediaTime != null ? m.mediaTime : v.currentTime, i = Math.max(0, Math.min(N - 1, Math.floor(mt * ff))); LB.cur = i; frameUI(i); drawFrame(i);
+      if (mt < last && !v.ended) return v.requestVideoFrameCallback(tick);
+      v.pause(); seek(v, .5 / ff).then(() => { if (playV !== id) return; LB.cur = 0; frameUI(0); drawFrame(0); v.requestVideoFrameCallback(tick); v.play().catch(stopPlay); }); // back to the start, and on
+    };
+    if (LB.cur >= N - 1) LB.cur = 0; seekQ = -1;
+    (async () => { while (seeking) await wait(30); if (playV !== id) return; await seek(v, (LB.cur + .5) / ff); if (playV !== id) return; v.muted = true; try { v.playbackRate = ff > 60 ? .5 : 1; } catch (e) {} v.requestVideoFrameCallback(tick); v.play().catch(() => { stopPlay(); toast('This browser would not play the video. Use the frame buttons or the slider.'); }); })();
+    return;
+  }
+  // the sample (no video) or an old browser: step through the frames, never asking for a new jump before the last one is done
+  const st = Math.max(1, Math.round(R.fs / 30)); playT = setInterval(() => { if (gone()) return stopPlay(); if (seeking) return; LB.cur = (LB.cur + st) % N; showFrame(); }, 1000 * st / R.fs * (R.fs > 60 ? 2 : 1));
+}
 function saveTrial() {
   const R = LB.res; if (!R || R.saved) return; if (R.demo) return toast('This is a sample movement. Only real trials can be saved.'); if (!R.aid) return toast('Choose the athlete on the Live tab before recording, then save.');
   const j = {}; [...R.sk.keys, ...ALLJ].forEach(q => { const x = R.joints[q]; if (x.L && x.R) j[q] = [Math.round(x.L.max), Math.round(x.R.max)]; }); const C = store(), u = typeof authUser === 'function' ? authUser() : null;
@@ -416,13 +575,21 @@ function pickAthlete(id) {
 function build() {
   const e = LB.el = document.createElement('div'), v = LB.vid = document.createElement('video'); v.id = 'lbV'; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', '');
   e.addEventListener('click', ev => {
-    const b = ev.target.closest('button'); if (!b) return; if (b.dataset.t) { if (LB.busy || LB.rec) return toast('Wait until the recording or analysis is finished'); if (LB.tab === 'live' && b.dataset.t !== 'live') stopAll(true); LB.tab = b.dataset.t; return paint(); }
+    const b = ev.target.closest('button'); if (!b) return; if (b.dataset.t) { if (LB.busy || LB.rec) return toast('Wait until the recording or analysis is finished'); stopPlay(); if (LB.tab === 'live' && b.dataset.t !== 'live') stopAll(true); LB.tab = b.dataset.t; return paint(); }
     const a = b.dataset.a, C = () => store().bio;
-    if (a === 'start') start(); else if (a === 'stop') { stopAll(); if (LB.busy === 'cam') { LB.busy = ''; paint(); } } else if (a === 'demo') demo(); else if (a === 'rec') record(); else if (a === 'file') $('lbFile').click(); else if (a === 'zero') { repReset(); drawLive(); } else if (a === 'retune') { const on = !!LB.stream; saveTune(null); LB.now = null; BMCam.forget(); if (on) start(); else { dropPose(); paint(); toast('This device is measured again at the next start'); } } else if (a === 'save') saveTrial(); else if (a === 'new') { LB.tab = 'live'; LB.vid.removeAttribute('src'); say(''); paint(); } else if (a === 'targets') targets();
-    else if (a === 'prev' || a === 'next') { const n = LB.res.d.frames.length; LB.cur = Math.max(0, Math.min(n - 1, LB.cur + (a === 'next' ? 1 : -1))); showFrame(); } else if (a === 'play') play();
+    if (a === 'start') start(); else if (a === 'stop') { stopAll(); if (LB.busy === 'cam') { LB.busy = ''; paint(); } } else if (a === 'demo') demo(); else if (a === 'rec') record(); else if (a === 'file') $('lbFile').click(); else if (a === 'zero') { repReset(); drawLive(); } else if (a === 'retune') { const on = !!LB.stream; saveTune(null); LB.now = null; BMCam.forget(); if (on) start(); else { dropPose(); paint(); toast('This device is measured again at the next start'); } } else if (a === 'save') saveTrial(); else if (a === 'new') { stopPlay(); LB.tab = 'live'; LB.vid.removeAttribute('src'); say(''); paint(); } else if (a === 'targets') targets();
+    else if (a === 'prev' || a === 'next') { stopPlay(); const n = LB.res.d.frames.length; LB.cur = Math.max(0, Math.min(n - 1, LB.cur + (a === 'next' ? 1 : -1))); showFrame(); } else if (a === 'play') play();
+    else if (a === 'pk' && LB.pick) { const x = LB.pick.L[+b.dataset.i]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'tap' }); } else if (a === 'pkBig' && LB.pick) { const x = LB.pick.L[0]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'largest' }); else say('Nobody found in this frame. Move the slider first.', true); }
+    else if (a === 'fs') fullScreen();
+    else if (a === 'rebody' && LB.blob) { stopPlay(); fromVideo(LB.blob, Object.assign({}, LB.vidO, { force: true })); }
     else if (a === 'del') { if (b.dataset.sure) { store().bio = C().filter(x => x.id !== b.dataset.i); save(); paint(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; } } else if (a === 'ref') { const x = C().find(q => q.id === b.dataset.i), on = !x.ref; C().forEach(q => { if (q.aid === x.aid && q.sp === x.sp && q.sk === x.sk) q.ref = false; }); x.ref = on; save(); paint(); }
   });
-  e.addEventListener('input', ev => { if (ev.target.id === 'lbCur') { LB.cur = +ev.target.value; showFrame(); } });
+  e.addEventListener('input', ev => { if (ev.target.id === 'lbCur') { stopPlay(); LB.cur = +ev.target.value; showFrame(); } else if (ev.target.id === 'lbPk' && LB.pick) LB.pick.look(+ev.target.value); });
+  e.addEventListener('click', ev => { if (ev.target.id === 'lbC' && LB.busy === 'pick') pickTap(ev); });
+  const fsc = () => { const f = document.fullscreenElement || document.webkitFullscreenElement; if (f === e) LB.fsNat = true; else if (LB.fsNat) { LB.fsNat = false; if (LB.fs) fullScreen(false); } }; // left with the browser's own key or gesture
+  document.addEventListener('fullscreenchange', fsc); document.addEventListener('webkitfullscreenchange', fsc);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && LB.fs && e.isConnected) fullScreen(false); });
+  let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(redraw, 120); });
   e.addEventListener('change', ev => {
     const t = ev.target, x = t.value, live = !!LB.stream; let again = false;
     if (t.id === 'lbSp') { LB.sp = x; LB.sk = skillsOf(x)[0].n; repReset(); } else if (t.id === 'lbSk') { LB.sk = x; repReset(); } else if (t.id === 'lbAt') pickAthlete(x); else if (t.id === 'lbH') { LB.h = Math.max(90, Math.min(230, +x || 170)); } else if (t.id === 'lbM') { LB.m = Math.max(15, Math.min(250, +x || 65)); }
@@ -434,11 +601,11 @@ function build() {
 }
 P[KEY] = () => {
   if (!canStaff()) return '<p class="muted">Available to coaches and staff.</p>';
-  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (!LB.el) build(); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }, 0);
+  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (!LB.el) build(); if (LB.fs) fullScreen(false); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }, 0);
   return `<div class="muted"><span style="color:var(--accent)">Sport coaching</span> / Coaching Home</div><h2 style="font-size:30px;margin:6px 0">${NAMEP}</h2><p class="muted" style="margin-top:0">Joint angles, speeds and estimated forces for every sport. The video stays on this device.</p><div id="lbHost"></div>`;
 };
 TITLES[KEY] = NAMEP;
-LB._test = { angles, skillsOf, SK, KIND, resample, summarise, analyse, fromVideo, engine, repStep, fileFps, nextCfg, bestCfg, even, seekM, guide, euro, makePose };
+LB._test = { pbox, same1, cdist, sig, cropOf, uncrop, iou, angles, skillsOf, SK, KIND, resample, summarise, analyse, fromVideo, engine, repStep, fileFps, nextCfg, bestCfg, even, seekM, guide, euro, makePose };
 /* ---------- sidebar and Coaching Home ---------- */
 try {
   const g = NAV.find(x => x[1].some(i => i[0] === 'coaching')); if (g && !g[1].some(i => i[0] === KEY)) g[1].splice(1, 0, [KEY, NAMEP]);
