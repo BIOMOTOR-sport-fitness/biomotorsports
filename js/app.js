@@ -1898,14 +1898,15 @@ async function btLegacy(cx,smooth){await mpScript();const p=new window.Pose({loc
  await Promise.race([p.initialize(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Body tracking took too long to start')),40000))]);
  return {engine:'MediaPipe Pose (legacy)',delegate:'GPU/CPU',send:img=>new Promise(res=>{let done=false;const fin=r=>{if(done)return;done=true;if(cb===fin)cb=null;res(r)};cb=fin;p.send({image:img}).catch(()=>fin(null));setTimeout(()=>fin(null),4000)}),close:()=>{try{p.close()}catch(e){}}}}
 /* returns {send(image, timeMs?) → {poseLandmarks, poseWorldLandmarks} | null} */
-async function btCreate(cx,live,dg){const m=BT_MODELS[cx]||'full',t0=performance.now();let err;
+/* np = most people to find (default 1). With np > 1 the result also holds all: every person found, each {poseLandmarks, poseWorldLandmarks} */
+async function btCreate(cx,live,dg,np){const m=BT_MODELS[cx]||'full',t0=performance.now();let err;
  try{const {mod,fs,src}=await btLib();const url=await btModelUrl(m);
   for(const delegate of dg?[dg]:['GPU','CPU']){try{
-   const pl=await mod.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:url,delegate},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5,outputSegmentationMasks:false});
+   const pl=await mod.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:url,delegate},runningMode:'VIDEO',numPoses:np>1?np:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5,outputSegmentationMasks:false});
    let lastTs=0;const ms=Math.round(performance.now()-t0);Object.assign(BT.info,{engine:'MediaPipe Pose Landmarker',delegate,model:m,src,ms,err:''});
    return {engine:'MediaPipe Pose Landmarker',delegate,model:m,src,
-    send:async(img,tMs)=>{let ts=tMs!=null?tMs:performance.now();ts=Math.max(lastTs+1,Math.round(ts));lastTs=ts;try{const r=pl.detectForVideo(img,ts);const L=r&&r.landmarks&&r.landmarks[0];
-     return L?{poseLandmarks:L.map(p=>({x:p.x,y:p.y,z:p.z,visibility:p.visibility==null?1:p.visibility})),poseWorldLandmarks:r.worldLandmarks&&r.worldLandmarks[0]}:null}catch(e){return null}},
+    send:async(img,tMs)=>{let ts=tMs!=null?tMs:performance.now();ts=Math.max(lastTs+1,Math.round(ts));lastTs=ts;try{const r=pl.detectForVideo(img,ts);const L=r&&r.landmarks&&r.landmarks[0],one=(L,W)=>({poseLandmarks:L.map(p=>({x:p.x,y:p.y,z:p.z,visibility:p.visibility==null?1:p.visibility})),poseWorldLandmarks:W});
+     return L?Object.assign(one(L,r.worldLandmarks&&r.worldLandmarks[0]),np>1?{all:r.landmarks.map((q,i)=>one(q,r.worldLandmarks&&r.worldLandmarks[i]))}:{}):null}catch(e){return null}},
     close:()=>{try{pl.close()}catch(e){}}}}catch(e){err=e}}}catch(e){err=e}
  try{const L=await btLegacy(cx,live);Object.assign(BT.info,{engine:L.engine,delegate:L.delegate,model:['lite','full','heavy'][cx]||'full',src:'CDN',ms:Math.round(performance.now()-t0),err:err?String(err.message||err):''});return L}
  catch(e2){BT.info.err=String((err&&err.message)||e2.message||e2);throw new Error('Body tracking could not start: '+BT.info.err)}}
@@ -9313,7 +9314,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v279-2026-12-24';
+const BM_APP_VER='biomotor-v280-2026-12-24';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};

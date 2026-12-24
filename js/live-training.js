@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v279: background effects (js/live-bg.js), full screen with everybody and every tool, video that comes back by itself, 🔁 Refresh; live video room, group sessions, join link, workout sheet EX.PX, Workout Design (saved sheets per athlete), timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
+/* BIOMOTOR – BIOMOTOR Live Session (v280: background effects (js/live-bg.js), full screen with everybody and every tool, video that comes back by itself, 🔁 Refresh; live video room, group sessions, join link, workout sheet EX.PX, Workout Design (saved sheets per athlete), timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -22,7 +22,7 @@
    offers Join. It opens nothing by itself: the server still lets in only the coach, the athlete and (under 18) the parent.
    Under 18: the session can be created only when a parent login is linked; the parent sees every session of
    their child, can watch it live and sees who joined and left.
-   WHEN THE VIDEO STOPS (v279): phones take the camera away when another app is opened. checkMedia() opens it again on return, heal()
+   WHEN THE VIDEO STOPS (v280): phones take the camera away when another app is opened. checkMedia() opens it again on return, heal()
    repairs the connection, watchPeers() looks every 2 s whether pictures really come and go and repairs step by step, and 🔁 Refresh
    (ltRefresh) starts camera, channel and connection anew without leaving the session. */
 (function () {

@@ -1,4 +1,4 @@
-/* BIOMOTOR – Live Session effects (v279): background blur, ready-made and own backgrounds, low-light and colour styles
+/* BIOMOTOR – Live Session effects (v280): background blur, ready-made and own backgrounds, low-light and colour styles
    Load this file BEFORE js/live-training.js (that file uses window.BMBG).
 
    HOW IT WORKS
