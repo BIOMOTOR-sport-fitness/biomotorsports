@@ -265,6 +265,7 @@ async function start() {
   } catch (e) { stopAll(true); LB.busy = ''; paint(); if (e && e.superseded) return; say(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'The camera is not allowed here. Allow the camera for this page, or use “Choose video”.' : e && e.name === 'NotFoundError' ? 'No camera was found. Use “Choose video”.' : 'Could not start: ' + (e && e.message || e), true); }
 }
 function stopAll(quiet) {
+  clearInterval(LB.recT); LB.recT = 0; // v282: a recording timer left running would stop the next recording
   LB.run++; LB.stop = true; if (LB.pick) LB.pick.done(null); try { BMCam.cancel(); } catch (e) {} if (LB.rec) { const r = LB.rec; LB.rec = null; r.onstop = null; try { r.stop(); } catch (e) {} }
   if (LB.stream) LB.stream.getTracks().forEach(t => t.stop()); LB.stream = null; LB.demoOn = false; LB.hz = { cam: 0, tr: 0 }; const v = $('lbV'); if (v) v.srcObject = null; if (!quiet) { say(''); paint(); }
 }
@@ -367,7 +368,7 @@ function record() {
   if (!window.MediaRecorder) return say('This browser cannot record. Film with the phone camera and use “Choose video”.', true);
   LB.chunks = []; const r = LB.rec = new MediaRecorder(LB.stream, Object.assign({ videoBitsPerSecond: BMCam.bitrate(LB.stream) }, mt ? { mimeType: mt } : {})), t0 = performance.now(), fps = LB.info && LB.info.fps;
   r.ondataavailable = e => { if (e.data && e.data.size) LB.chunks.push(e.data); }; r.onstop = () => { clearInterval(LB.recT); LB.rec = null; const b = new Blob(LB.chunks, { type: r.mimeType || 'video/mp4' }); stopAll(true); fromVideo(b, { cam: fps, slow: 1 }); };
-  r.start(250); paint(); LB.recT = setInterval(() => { const s = (performance.now() - t0) / 1000, b = $('lbRec'); if (b) b.textContent = `Stop (${Math.max(0, MAXSEC - s).toFixed(0)} s left)`; if (s >= MAXSEC && LB.rec) LB.rec.stop(); }, 200);
+  r.start(250); paint(); LB.recT = setInterval(() => { const s = (performance.now() - t0) / 1000, b = $('lbRec'); if (b) b.textContent = `Stop (${Math.max(0, MAXSEC - s).toFixed(0)} s left)`; if (s >= MAXSEC && LB.rec === r) r.stop(); }, 200);
 }
 const seek = (v, t) => new Promise(r => { if (Math.abs(v.currentTime - t) < 1e-6 && !v.seeking) return r(); let d = 0; const go = () => { if (!d) { d = 1; v.removeEventListener('seeked', go); r(); } }; v.addEventListener('seeked', go); v.currentTime = t; setTimeout(go, 1500); });
 // go to a time and return the real time of the picture shown there (null when the browser does not tell)

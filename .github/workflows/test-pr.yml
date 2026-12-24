@@ -1,0 +1,25 @@
+# Runs the same safety gate as the deploy (release check + smoke test in Chrome) on every pull request,
+# so a bug is found BEFORE merging. It publishes nothing.
+name: Test pull request
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Release check (syntax, versions, secrets, unsafe code)
+        run: node tools/check.js
+      - name: Smoke test – open every page as Owner, Coach and Athlete in Chrome
+        run: |
+          npm i --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+          node tools/smoke-test.js
