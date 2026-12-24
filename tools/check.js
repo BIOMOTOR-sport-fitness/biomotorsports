@@ -6,7 +6,8 @@
       when they differ, every open of the platform reloads itself once ("Updating BIOMOTOR…")
    3. every file the offline cache lists (sw.js SHELL) must exist
    4. no secret Supabase key in the public config
-   5. no user text placed raw inside an onclick JavaScript string (code-injection risk) */
+   5. no user text placed raw inside an onclick JavaScript string (code-injection risk)
+   6. no function declared twice in js/app.js (the second one silently replaces the first) */
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const fail = [], ok = m => console.log('  ✓ ' + m), bad = m => { fail.push(m); console.log('  ✗ ' + m); };
@@ -51,6 +52,14 @@ for (const f of ['js/app.js', 'js/ppd.js', 'js/rpe.js', 'js/cloud-tables.js', 'j
     if (FIELD.test(v[1]) && !/\.id\b|Id\b|\buid\b|slugify|encodeURI|stringify/.test(v[1])) { nU++; bad(`${f}:${s.slice(0, m.index).split('\n').length} user text inside onclick string: ${v[0]} – use \${jsq(...)} instead`); }
 }
 if (!nU) ok('no user text inside onclick strings');
+
+console.log('6. One function, one name (js/app.js)');
+{ // v282: two "function x(" with the same name in app.js – the second silently replaces the first everywhere
+  // (this broke the Weekly Summary page: the workout-sheet wsHtml/wsPrint replaced it)
+  const seen = {}, dup = [];
+  rd('js/app.js').split('\n').forEach((l, i) => { const m = l.match(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/); if (!m) return; if (seen[m[1]]) dup.push(`${m[1]} (lines ${seen[m[1]]} and ${i + 1})`); else seen[m[1]] = i + 1; });
+  dup.length ? bad('js/app.js declares the same function twice: ' + dup.join(', ') + ' – rename one, or replace it with x = function… on purpose') : ok('no function declared twice');
+}
 
 console.log(fail.length ? `\nFAILED – ${fail.length} problem(s). Fix them before publishing.` : '\nAll checks passed.');
 process.exit(fail.length ? 1 : 0);

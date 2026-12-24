@@ -692,6 +692,7 @@ const TPC={
 /* lactate thresholds: OBLA 4 mmol (linear interpolation) and Dmax (3rd-order polynomial) */
 function TPLac(s){const P=s.split(/[,;\n]+/).map(x=>x.trim().split(/[: \t=]+/).map(Number)).filter(p=>p.length>=2&&isFinite(p[0])&&isFinite(p[1])).sort((a,b)=>a[0]-b[0]);const o={};if(P.length<4)return {'Need':'at least 4 stages'};
  for(let i=1;i<P.length;i++)if(P[i-1][1]<4&&P[i][1]>=4){o['OBLA 4 mmol speed']=fin(P[i-1][0]+(4-P[i-1][1])*(P[i][0]-P[i-1][0])/(P[i][1]-P[i-1][1]));break}
+ /* v282: 4 stages at the same speed made the Dmax loop below never end and froze the tab */if(new Set(P.map(p=>p[0])).size<4)return Object.assign(o,{'Need':'at least 4 different speeds'});
  /* least-squares cubic (x centred for stability) */const n=4,mu=P.reduce((a,p)=>a+p[0],0)/P.length,X=P.map(p=>p[0]-mu),Y=P.map(p=>p[1]);const M=[...Array(n)].map((_,r)=>[...Array(n)].map((_,c)=>X.reduce((a,x)=>a+Math.pow(x,r+c),0)));const B=[...Array(n)].map((_,r)=>X.reduce((a,x,i)=>a+Y[i]*Math.pow(x,r),0));
  for(let i=0;i<n;i++){let mx=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[mx][i]))mx=k;[M[i],M[mx]]=[M[mx],M[i]];[B[i],B[mx]]=[B[mx],B[i]];for(let k=i+1;k<n;k++){const f=M[k][i]/M[i][i];for(let j=i;j<n;j++)M[k][j]-=f*M[i][j];B[k]-=f*B[i]}}
  const c=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s2=B[i];for(let j=i+1;j<n;j++)s2-=M[i][j]*c[j];c[i]=s2/M[i][i]}

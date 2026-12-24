@@ -70,8 +70,14 @@ function calcBox(pk){const p=TP[pk],c=TPC[p.calc];if(!c)return '';const st=TPS.c
  return `<div class="tpsec"><h4>🧮 Calculator</h4><div class="tpcalc">${c.i.map(([k,l,u])=>`<div style="${/,/.test(l)?'grid-column:1/-1':''}"><label>${E(l)}${u?' ('+E(u)+')':''}</label><input value="${E(st[k]??'')}" oninput="TPS.calc['${pk}']['${k}']=this.value;TPUI.calcOut('${pk}')" ${/,/.test(l)?'':'inputmode="decimal"'}></div>`).join('')}</div><div class="tpout" id="tpCalc_${pk}">${calcHtml(pk)}</div></div>`}
 function calcHtml(pk){const p=TP[pk],c=TPC[p.calc];let o={};try{o=c.f(TPS.calc[pk]||{})}catch(e){}const ks=Object.keys(o).filter(k=>o[k]!==''&&o[k]!=null&&!(typeof o[k]==='number'&&!isFinite(o[k])));
  if(!ks.length)return '<span class="muted" style="font-size:13px">Enter the values to see the result.</span>';
- return ks.map(k=>`<div><span>${E(k)}</span><span><b>${E(String(o[k]))}</b> ${p.m.length?`<button class="btn sm" onclick="TPUI.useVal('${pk}',${jsq(k)})">Use ↓</button>`:''}</span></div>`).join('')}
+ return ks.map(k=>`<div><span>${E(k)}</span><span><b>${E(String(o[k]))}</b> ${p.m.length&&useIdx(pk,k)>=0?`<button class="btn sm" onclick="TPUI.useVal('${pk}',${jsq(k)})">Use ↓</button>`:''}</span></div>`).join('')}
 function guessMetric(pk,label){const p=TP[pk];const w=nm(label).replace(/\(.*?\)/g,'').split(/[^a-z0-9%]+/).filter(x=>x.length>1);let best=0,bs=-1;p.m.forEach((s,i)=>{const n=nm(s[0]);const sc=w.filter(x=>n.includes(x)).length;if(sc>bs){bs=sc;best=i}});return best}
+/* v282: the calculator's "Use" button only fills a metric with the same unit and meaning (before, power in W went into jump height in cm) */
+function useIdx(pk,label){const p=TP[pk];if(pk==='rm_est')return 0;const L=String(label);let u=(L.match(/\(([^)]*)\)\s*$/)||[])[1];if(u&&!/[\/%²³]|^(mm|cm|m|km|kg|g|s|ms|w|bpm|l|years?)$/i.test(u))u=null;const un=x=>nm(x).replace(/\s+/g,'');
+ const w=nm(L).replace(/\(.*?\)/g,'').split(/[^a-z0-9%]+/).filter(x=>x.length>1);let best=-1,bs=0;
+ p.m.forEach((s,i)=>{const mu=un(s[1]),ok=u?un(u)===mu:(mu==='ratio'||mu===''||w.length>0);if(!ok)return;const n=nm(s[0]),sc=w.filter(x=>n.includes(x)).length+(u?1:0);
+  if(w.some(x=>/^(min|minimum|mean|average|age|loss|sum)$/.test(x)&&!n.includes(x)))return;if(sc>bs){bs=sc;best=i}});
+ return best}
 function page(pk){const p=TP[pk];const [hg,hf]=homeOf(pk);if(!TPS.g){TPS.g=hg;TPS.f=hf}const a=(p.v&&p.v.a)||'stand',L=inLib(pk);const alt=(p.vs||[]).filter(x=>x!==a);
  const rec=TPS.rec&&TPS.rec.pk===pk?TPS.rec:(TPS.rec={pk,ath:'',date:today(),vals:{},ex:'Back Squat'});
  const aths=db.athletes.filter(x=>x.status!=='Inactive').sort((x,y)=>String(x.name).localeCompare(String(y.name)));
@@ -107,7 +113,7 @@ const TPUI={
  add(k){tpAdd(k)},addFolder(g,f){const F=fold(g,f);if(!F)return;F.t.forEach(k=>tpAdd(k,1));save();render();toast(F.t.length+' tests added to your library')},
  swapAnim(a){const el=document.getElementById('tpMain');if(!el)return;el.dataset.anim=a;el.dataset.view=(V.A[a]||{}).view||'side';el.setAttribute('viewBox',V.vbox(a,el.dataset.view));el._t0=null;if(TPS.v3){TPS.v3=a;const h=document.getElementById('tp3d');if(h)V.open3D(h,a)}},
  calcOut(pk){const el=document.getElementById('tpCalc_'+pk);if(el)el.innerHTML=calcHtml(pk)},
- useVal(pk,label){const p=TP[pk],c=TPC[p.calc];const o=c.f(TPS.calc[pk]||{});const v=o[label];if(v===''||v==null)return;const i=pk==='rm_est'?0:guessMetric(pk,label);TPS.rec.vals[i]=String(v);const el=document.getElementById('tpRec_'+i);if(el){el.value=v;el.focus()}toast('Copied into '+(pk==='rm_est'?'1RM':p.m[i][0]))},
+ useVal(pk,label){const p=TP[pk],c=TPC[p.calc];const o=c.f(TPS.calc[pk]||{});const v=o[label];if(v===''||v==null)return;const i=useIdx(pk,label);if(i<0)return;TPS.rec.vals[i]=String(v);const el=document.getElementById('tpRec_'+i);if(el){el.value=v;el.focus()}toast('Copied into '+(pk==='rm_est'?'1RM':p.m[i][0]))},
  saveRec(pk){const p=TP[pk],r=TPS.rec;if(!r.ath){toast('Choose an athlete');return}let n=0;
   const specs=pk==='rm_est'?[[String(r.ex||'Back Squat').trim().replace(/\s*1rm$/i,'')+' 1RM','kg','Higher','Strength']]:p.m;
   specs.forEach((s,i)=>{const v=r.vals[i];if(v===''||v==null||!isFinite(+v))return;const id=addMetric(s,pk);db.results.push({id:uid('re'),athlete:r.ath,test:id,session:'',value:+v,date:r.date||today()});n++});

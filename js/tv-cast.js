@@ -54,9 +54,11 @@ async function tvConnect(raw, src) {
     catch (e) { return say('Screen sharing was not allowed. Press Share again and choose this tab, window or screen.'); }
     const vt = TV.scr.getVideoTracks()[0]; if (vt) { try { vt.contentHint = 'detail'; } catch (e) {} vt.onended = () => { if (TV.on) tvStop(true); }; }
   }
-  if (!window.RTCPeerConnection) return say('This browser cannot send video to a TV. Use Chrome, Edge or Safari, or use screen mirroring.');
+  /* v282: stop a screen share that was picked when the cast cannot start, so the browser does not keep sharing */
+  const drop = () => { try { TV.scr && TV.scr.getTracks().forEach(t => t.stop()); } catch (e) {} TV.scr = null; };
+  if (!window.RTCPeerConnection) return drop(), say('This browser cannot send video to a TV. Use Chrome, Edge or Safari, or use screen mirroring.');
   const ch = window.BMP && BMP.channel ? BMP.channel('bmtv-' + code) : null;
-  if (!ch) return say('Playing on a TV needs the internet and a signed-in BIOMOTOR account. Or use screen mirroring.');
+  if (!ch) return drop(), say('Playing on a TV needs the internet and a signed-in BIOMOTOR account. Or use screen mirroring.');
   Object.assign(TV, { on: true, src: src === 'screen' ? 'screen' : 'game', code, ph: rid(), ch, pc: null, st: '', stAt: 0 });
   try { localStorage.setItem('bm_tv_code', code); } catch (e) {}
   say('Looking for the TV…');
@@ -121,7 +123,7 @@ setInterval(() => {
   if (location.hash !== '#games') { tvStop(true); return; }
   if (!TV.pc) return;
   const d = fdoc(), cv = d && d.getElementById('cv');
-  if (cv && cv !== TV.cv && TV.snd) { const s = stream(); if (s && TV.track) TV.snd.replaceTrack(TV.track).catch(() => {}); }
+  if (cv && cv !== TV.cv && TV.snd) { const old = TV.track, s = stream(); if (s && TV.track) { TV.snd.replaceTrack(TV.track).catch(() => {}); try { if (old && old !== TV.track) old.stop(); } catch (e) {} } }
   sendState(false);
 }, 700);
 addEventListener('pagehide', () => { if (TV.on) tvStop(true); });

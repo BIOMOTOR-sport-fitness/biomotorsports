@@ -1,19 +1,22 @@
 /* BIOMOTOR Sport and Fitness — offline support for the installed app */
-const VERSION = 'biomotor-v281-2026-12-24';
+const VERSION = 'biomotor-v282-2026-12-24';
 const SHELL = ['./', './index.html', './download.html', './css/styles.css', './js/cloud-tables.js', './js/app.js', './js/bmcam.js', './js/expx-autism.js', './js/expx-autism-lib.js', './js/autism-tools.js', './js/page-access.js', './js/live-bg.js', './js/live-training.js', './assets/vendor/selfie_segmentation.tflite', './js/portal-charts.js', './js/expx-rtt.js', './js/expx-rtt-vis.js', './js/expx-rtt-inj.js', './js/coaching-data.js', './js/coaching.js', './js/coaching-sci.js', './js/coaching-venue.js', './js/live-biomech.js', './js/gpu-guard.js', './js/tv-cast.js', './js/tv-mode.js', './tv.html', './js/ppd.js', './js/rpe.js', './js/test-protocols-data.js', './js/test-protocols-viz.js', './js/test-protocols.js', './sk/config.sk', './manifest.webmanifest',
   './assets/bm-logo.png', './assets/bm-mark.png', './assets/bm-fav.png', './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/vendor/pdf-lib.min.js', './vbt/index.html', './motion-lab/', './motion-lab/engine.js','./motion-lab/three.min.js','./motion-lab/bones.js','./motion-lab/mp4-muxer.min.js','./games/','./games/logo.png','./games/count.html','./games/speech.html','./games/track-worker.js','./games/native-voice.js','./games/voice.js','./games/myvoice.js','./games/read.html','./games/read.js','./games/langs.js'];
 const CDN = /^(https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|storage\.googleapis\.com\/mediapipe-models))/;
 const BIG = /\/assets\/mediapipe\//;   // body-tracking model files: cache first, they never change
+const MODELS = 'biomotor-models';      // v282: kept across releases, so a new version does not download the models again
+// v282: if one of these fails to download, the update waits (the working version stays) instead of breaking offline start
+const CORE = ['./', './index.html', './css/styles.css', './js/cloud-tables.js', './js/app.js'];
 
 // a response that came through a redirect (Firebase "cleanUrls": /index.html -> /) must not be handed to the page as it is:
 // Safari refuses it ("Response served by service worker has redirections") – copy it into a fresh response first
 const clean = r => (r && r.redirected) ? r.blob().then(b => new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers })) : Promise.resolve(r);
 self.addEventListener('install', e => {
   // fresh copies of this version's files (bypass the browser HTTP cache)
-  e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => r.ok ? clean(r).then(x => c.put(u, x)) : null).catch(() => null)))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => { const core = CORE.includes(u), p = fetch(new Request(u, { cache: 'reload' })).then(r => r.ok ? clean(r).then(x => c.put(u, x)) : core ? Promise.reject(new Error('missing ' + u)) : null); return core ? p : p.catch(() => null); }))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== MODELS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -21,7 +24,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (/supabase\.(co|in)$/.test(url.hostname)) return;              // never cache login / data calls
   if (url.origin === location.origin && BIG.test(url.pathname)) {
-    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then(x => x.put(req, c)); } return r; })));
+    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(MODELS).then(x => x.put(req, c)); } return r; })));
     return;
   }
   if (url.origin === location.origin) {
@@ -45,6 +48,6 @@ self.addEventListener('fetch', e => {
   }
   if (CDN.test(req.url)) {
     // libraries and fonts: cache first
-    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(x => x.put(req, c)); return r; })));
+    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(VERSION).then(x => x.put(req, c)); } return r; })));   // v282: an error page is not kept
   }
 });

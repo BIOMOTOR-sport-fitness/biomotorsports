@@ -100,7 +100,7 @@ if (!document.getElementById('ltCss')) {
 .lt-r input.lt-vis{width:18px;height:18px}
 .lt-r.wd{grid-template-columns:26px minmax(130px,2fr) 58px 72px 84px 66px minmax(110px,1.5fr) 36px;padding:2px 0}
 .lt-wds .lt-sheet-h{color:var(--accent);font-size:15px}.lt-wds .lt-sec{color:var(--muted,#667)}.lt-wds .lt-r.lt-rh span{color:var(--muted,#667)}
-.lt-wds .lt-r input:not([type=checkbox]){width:100% !important}
+.lt-wds .lt-r input:not([type=checkbox]),.lt-r input:not([type=checkbox]):not(.lt-vis){width:100% !important}
 @media(max-width:700px){.lt-r.wd{grid-template-columns:26px minmax(0,1fr) 54px 64px 36px;grid-template-areas:"v n s r x" ". l l t t" ". o o o o";border-bottom:1px solid var(--line);padding:6px 0}
  .lt-r.wd.lt-rh{display:none}.lt-r.wd>:nth-child(1){grid-area:v}.lt-r.wd>:nth-child(2){grid-area:n}.lt-r.wd>:nth-child(3){grid-area:s}.lt-r.wd>:nth-child(4){grid-area:r}
  .lt-r.wd>:nth-child(5){grid-area:l}.lt-r.wd>:nth-child(6){grid-area:t}.lt-r.wd>:nth-child(7){grid-area:o}.lt-r.wd>:nth-child(8){grid-area:x}}
@@ -336,17 +336,18 @@ function listHtml() {
 function listDraw() { const el = document.getElementById('ltList'); if (el) el.innerHTML = listHtml(); const c = document.getElementById('ltCal'); if (c) c.innerHTML = calHtml(); }
 
 async function ltLoad(force) {
-  if (!cloudOk() || LT.busy) return;
+  if (!cloudOk()) return;
+  if (LT.busy) return LT.loadP; // v282: wait for the load already running (Workout Design sheet did not open after a join link)
   if (!force && LT.list !== null && Date.now() - LT.listAt < 15000) return listDraw();
   LT.busy = true;
-  try {
+  return LT.loadP = (async () => { try {
     const { data, error } = await SB.rpc('live_list', { p_org: BMT.org });
     if (error) throw error;
     LT.list = Array.isArray(data) ? data : []; LT.listErr = '';
   } catch (e) {
     LT.list = []; const u = me();
     LT.listErr = notReady(e) ? (u && (u.owner || (typeof isAdmin === 'function' && isAdmin(u))) ? 'BIOMOTOR Live Session is not set up on the server yet: run supabase/stage3/63_live_training.sql in the Supabase SQL Editor.' : 'BIOMOTOR Live Session is not switched on for this academy yet.') : 'Could not load the sessions: ' + errText(e);
-  } finally { LT.busy = false; LT.listAt = Date.now(); listDraw(); }
+  } finally { LT.busy = false; LT.listAt = Date.now(); listDraw(); } })();
 }
 async function ltCreate(now) {
   const t = document.getElementById('ltTitle'), at = document.getElementById('ltAt'), rep = document.getElementById('ltRep');
@@ -492,7 +493,7 @@ async function fxApply() {
   const B = window.BMBG, raw = rawCam(), id = LT.id;
   if (!B || !raw || !B.active()) { if (B) B.stop(); LT.fx = null; }
   else try { const t = await B.start(raw); if (!LT.on || LT.id !== id) { B.stop(); return; } if (t) { t.enabled = LT.cam; LT.fx = t; } }
-  catch (e) { if (String(e && e.message) === 'stopped') return; console.warn('live effects', e); LT.fx = null; toast('Background effects do not work on this device or network – the normal camera picture is shown'); }
+  catch (e) { if (String(e && e.message) === 'stopped') return; console.warn('live effects', e); try { B.stop(); } catch (e2) {} LT.fx = null; toast('Background effects do not work on this device or network – the normal camera picture is shown'); }
   if (LT.on) { pushTracks(); layout(); }
 }
 if (window.BMBG) BMBG.onfail = () => { LT.fx = null; if (LT.on) { pushTracks(); layout(); if (Date.now() - (LT.fxT || 0) > 60000) { LT.fxT = Date.now(); setTimeout(fxApply, 500); } else toast('The background effect stopped'); } };
@@ -519,6 +520,10 @@ async function checkMedia(force) {
 // tell the others whether the camera is off on purpose or another app is open (so nobody takes it for a fault)
 function sendAv(to) { LT.send({ t: 'av', cam: !!(LT.sharing || (LT.cam && rawCam())), mic: !!(LT.mic && rawMic()), away: document.visibilityState !== 'visible', share: !!LT.sharing }, to); }
 async function ltJoin(id) {
+  if (LT.joining) return; LT.joining = true; // v282: a double tap on Join (slow network) started two rooms
+  try { return await ltJoin0(id); } finally { LT.joining = false; }
+}
+async function ltJoin0(id) {
   if (!UUID.test(id)) return;
   if (LT.on) { if (LT.id === id) return; ltLeave(''); }
   if (!window.RTCPeerConnection) return modalNote('This browser cannot do live video', 'Use Chrome on Android, or Safari on iPhone, and update it.');
@@ -526,6 +531,7 @@ async function ltJoin(id) {
   let info;
   try { const { data, error } = await SB.rpc('live_join', { p_session: id }); if (error) throw error; info = data || {}; }
   catch (e) { return modalNote('Could not join', notReady(e) ? 'The server is not set up for live sessions yet.' : errText(e)); }
+  try { const d = JSON.parse(localStorage.getItem(REMDONE) || '{}') || {}; d[id] = Date.now(); localStorage.setItem(REMDONE, JSON.stringify(d)); } catch (e) {} // v282: no reminder for a session already joined
   let fresh = true; try { fresh = !sessionStorage.getItem('bm_live_st_' + id); } catch (e) {}
   Object.assign(LT, { ready: false, fx: null, noCam: false, noMic: false, byed: false, fixing: false, refreshing: false, askFix: false, chTry: 0, aids: [], on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
     pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'sheet', joinedAt: Date.now() });
@@ -629,9 +635,9 @@ function sig(m) { try { if (LT.ch) LT.ch.send({ type: 'broadcast', event: 'sig',
 const DEV = (() => { let d = ''; try { d = sessionStorage.getItem('bm_live_dev') || ''; if (!d) sessionStorage.setItem('bm_live_dev', d = rid()); } catch (e) { d = rid(); } return d; })();
 function hello(to) { sig({ t: 'hello', to: to || '*', role: LT.role, name: String(LT.myName || '').slice(0, 60), media: !!LT.local, dev: DEV, fix: !to && LT.askFix || undefined }); if (!to) LT.askFix = false; }
 async function onSig(m) {
-  if (!LT.on || !m || m.from === LT.pid || typeof m.from !== 'string' || m.from.length > 40) return;
+  if (!LT.on || !m || m.from === LT.pid || typeof m.from !== 'string' || !/^[0-9a-f]{16}$/.test(m.from)) return;
   if (m.to && m.to !== '*' && m.to !== LT.pid) return;
-  if (m.t === 'end') { ltLeave('The coach ended the session.'); return; }
+  if (m.t === 'end') { if ((LT.peers[m.from] || {}).role === 'coach') ltLeave('The coach ended the session.'); return; } // v282: only a coach ends the room
   if (m.t === 'bye') { dropPeer(m.from); return; }
   if (m.t === 'hello') {
     const r = ['coach', 'client', 'parent'].includes(m.role) ? m.role : 'client';
@@ -747,7 +753,7 @@ const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return is
 const VG_KEY = 'bm_live_voice', savedVg = () => { try { return localStorage.getItem(VG_KEY) === 'male' ? 'male' : 'female'; } catch (e) { return 'female'; } };
 function blankSt() { return { v: 0, clock: { mode: 'off', run: false, rest: false, dur: 60000, el: 0, at: 0 },
   sheet: { title: '', auto: true, voice: true, vg: savedVg(), show: true, pv: false, seq: false, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
-function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
+function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { if (j.clock.run) j.clock.el = (+j.clock.el || 0) + Math.max(0, Date.now() - (+j.clock.at || Date.now())); j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
 function keepSt() { try { if (LT.role === 'coach' && LT.id) sessionStorage.setItem('bm_live_st_' + LT.id, JSON.stringify(LT.st)); } catch (e) {} }
 function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
 function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, rest: c.rest, dur: c.dur, el: elapsed(c) }, sheet: st.sheet }; }
@@ -772,7 +778,10 @@ function applySt(w, remote) {
   // the coach opens or closes the sheet panel on the athlete's screen
   const pvOld = !!(prev.v && prev.sheet && prev.sheet.pv);
   if (remote && LT.role !== 'coach' && next.sheet.pv !== pvOld) { const v = document.getElementById('ltSheetView'); if (v) v.style.display = next.sheet.pv ? 'block' : 'none'; }
-  LT.st = next; LT.endBeep = 0; drawHud(); drawSheetView();
+  // v282: the coach's 'time is up' can arrive before this phone's own clock reaches zero – still ring and speak
+  const pc = prev.clock || {}, nc = next.clock, ended = !!remote && LT.role !== 'coach' && pc.mode === 'down' && pc.run && !nc.run && nc.mode === 'down' && nc.dur > 0 && nc.el >= nc.dur;
+  if (ended && !LT.endBeep) { alarm(); if (next.sheet.voice) speak(nc.rest ? 'Rest over. Go!' : 'Time'); }
+  LT.st = next; LT.endBeep = ended ? 1 : 0; drawHud(); drawSheetView();
 }
 /* what the athlete's phone shows big and says aloud when the coach changes something */
 function announce(a, b) {
