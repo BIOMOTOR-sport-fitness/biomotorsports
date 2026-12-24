@@ -726,7 +726,13 @@ function dropPeer(id) {
    Later steps register their own message types with BMLIVE.listen(type, fn). */
 function onData(p, d) {
   if (d.t === 'cue' && p.role === 'coach') { const t = String(d.text || '').slice(0, 80); showCue(t); if (d.say !== false && LT.st && LT.st.sheet && LT.st.sheet.voice) speak(t.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, '')); return; }
-  if (d.t === 'state' && p.role === 'coach' && d.st) return applySt(d.st, true);
+  if (d.t === 'state' && p.role === 'coach' && d.st) {
+    // v283: two coaches in one session – the newest change wins everywhere, so they no longer overwrite each other back and forth
+    const nv = +d.st.v || 0, cv = (LT.st && +LT.st.v) || 0;
+    if (LT.role === 'coach') { if (nv > cv) { applySt(d.st, false); keepSt(); drawCoach(); } return; }   // another coach changed it: take it over, no voice on a coach phone
+    if (nv < cv && Object.values(LT.peers).filter(x => x.role === 'coach').length > 1) return;    // with two coaches: an older copy (or a blank sheet) from the other one
+    return applySt(d.st, true);
+  }
   if (d.t === 'av') { p.av = { cam: d.cam !== false, mic: d.mic !== false, away: !!d.away, share: !!d.share }; p.w = null; return layout(); }
   if (d.t === 'fix') { if (Date.now() - (LT.camT || 0) > 30000) { LT.camT = Date.now(); checkMedia(true); } return; }
   if (d.t === 'want' && LT.role === 'coach') return sendSt(p.id);             // someone joined late: send them the state
@@ -759,7 +765,8 @@ function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
 function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, rest: c.rest, dur: c.dur, el: elapsed(c) }, sheet: st.sheet }; }
 function sendSt(to) { if (LT.role === 'coach' && LT.st) LT.send({ t: 'state', st: wire() }, to); }
 // redraw = false while the coach types in the sheet, so the field being typed in keeps its place
-function changed(redraw) { LT.st.v = Date.now(); keepSt(); sendSt(); drawHud(); drawSheetView(); if (redraw !== false) drawCoach(); }
+function changed(redraw) { LT.st.v = Math.max(Date.now(), (+LT.st.v || 0) + 1); // v283: always newer than a copy taken from another coach, even if this phone's clock is behind
+  keepSt(); sendSt(); drawHud(); drawSheetView(); if (redraw !== false) drawCoach(); }
 function cleanRow(r) {
   const sets = clamp(r.sets, 1, 30);
   return { id: /^r[a-z0-9]{3,12}$/.test(String(r.id)) ? String(r.id) : rid2(), sec: ['warm', 'main', 'cool'].includes(r.sec) ? r.sec : 'main',
@@ -1216,6 +1223,8 @@ async function autoSheet(id, fresh) {
   const aids = LT.aids = sessionAths(id);
   if (!fresh) return;
   const S = aids.flatMap(sheetsFor).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+  // v283: a second coach who joins does not replace the sheet the first coach is already running
+  if (S[0] && (Object.values(LT.peers || {}).some(x => x.role === 'coach') || (LT.st && +LT.st.v))) { toast('Another coach is running this session – their sheet stays. 📂 Saved sheets loads yours.'); return; }
   if (S[0]) { useSheet(S[0], true); toast('Saved workout sheet loaded' + (aids.length > 1 ? ' (' + ((athOf(S[0].athlete) || {}).name || 'athlete') + ')' : '') + ' – 📂 Saved sheets for another'); }
 }
 function savedPick() {
