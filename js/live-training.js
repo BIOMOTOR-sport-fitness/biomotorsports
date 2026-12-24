@@ -1,4 +1,4 @@
-/* BIOMOTOR – BIOMOTOR Live Session (v275: live video room, group sessions, join link, workout sheet EX.PX, timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
+/* BIOMOTOR – BIOMOTOR Live Session (v278: live video room, group sessions, join link, workout sheet EX.PX, Workout Design (saved sheets per athlete), timer / rest, spoken cues in a female or male voice, screen sharing, schedule and reminders)
    Load this file BEFORE js/page-access.js: that file keeps a copy of the athlete / parent pages when it loads.
    A coach (for example in Mumbai) runs a live training session with an athlete who trains at home in another city.
    Both open BIOMOTOR on their own phone. The athlete only joins and puts the phone in front of them.
@@ -89,11 +89,21 @@ if (!document.getElementById('ltCss')) {
 .lt-coach button.on{background:#f26a1b;border-color:#f26a1b}
 .lt-sheet{width:100%;display:flex;flex-direction:column;gap:4px}.lt-sheet-h{font-weight:800;font-size:14px;color:#ffb27f;margin-top:4px}
 .lt-sec{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin-top:8px}
-.lt-r{display:grid;grid-template-columns:22px 34px minmax(110px,2fr) 52px 64px 72px 60px minmax(90px,1.5fr) 30px;gap:4px;align-items:center}
+.lt-r{display:grid;grid-template-columns:22px 34px 24px minmax(110px,2fr) 52px 64px 72px 60px minmax(90px,1.5fr) 30px;gap:4px;align-items:center}
 .lt-r.lt-rh span{font-size:11px;color:#9aa3b5}.lt-r input{padding:5px 6px;font-size:13px;min-width:0}.lt-r input[type=checkbox]{width:18px;height:18px}
 .lt-r.on{background:rgba(242,106,27,.18);border-radius:8px}.lt-r.done input:not([type=checkbox]){opacity:.55;text-decoration:line-through}
 .lt-coach .lt-go,.lt-coach .lt-del{padding:5px 0}.lt-coach .lt-add{align-self:flex-start;padding:5px 10px;font-size:12px}
-@media(max-width:700px){.lt-r{grid-template-columns:22px 30px minmax(90px,1fr) 44px 54px 30px}.lt-r>:nth-child(6),.lt-r>:nth-child(7),.lt-r>:nth-child(8){display:none}}
+@media(max-width:700px){.lt-r:not(.wd){grid-template-columns:22px 30px 22px minmax(90px,1fr) 44px 54px 30px}.lt-r:not(.wd)>:nth-child(7),.lt-r:not(.wd)>:nth-child(8),.lt-r:not(.wd)>:nth-child(9){display:none}}
+.lt-r input.lt-vis{width:18px;height:18px}
+.lt-r.wd{grid-template-columns:26px minmax(130px,2fr) 58px 72px 84px 66px minmax(110px,1.5fr) 36px;padding:2px 0}
+.lt-wds .lt-sheet-h{color:var(--accent);font-size:15px}.lt-wds .lt-sec{color:var(--muted,#667)}.lt-wds .lt-r.lt-rh span{color:var(--muted,#667)}
+.lt-wds .lt-r input:not([type=checkbox]){width:100% !important}
+@media(max-width:700px){.lt-r.wd{grid-template-columns:26px minmax(0,1fr) 54px 64px 36px;grid-template-areas:"v n s r x" ". l l t t" ". o o o o";border-bottom:1px solid var(--line);padding:6px 0}
+ .lt-r.wd.lt-rh{display:none}.lt-r.wd>:nth-child(1){grid-area:v}.lt-r.wd>:nth-child(2){grid-area:n}.lt-r.wd>:nth-child(3){grid-area:s}.lt-r.wd>:nth-child(4){grid-area:r}
+ .lt-r.wd>:nth-child(5){grid-area:l}.lt-r.wd>:nth-child(6){grid-area:t}.lt-r.wd>:nth-child(7){grid-area:o}.lt-r.wd>:nth-child(8){grid-area:x}}
+.lt-wdath{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 6px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;cursor:pointer}.lt-wdath:hover{background:var(--soft,rgba(0,0,0,.04))}
+.lt-wdsh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.lt-wdsh.on{background:rgba(242,106,27,.08);border-radius:8px;padding:8px}
+.lt-wdopt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .lt-sheetv{position:absolute;left:10px;top:10px;max-width:min(78%,360px);max-height:70%;overflow:auto;background:rgba(5,7,11,.88);border:1px solid #343a4d;border-radius:12px;padding:8px 10px;z-index:4;display:none;font-size:13px}
 .lt-sv-h{font-weight:800;color:#ffb27f;margin-bottom:4px}.lt-sv-s{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin:6px 0 2px}
 .lt-sv-r{display:grid;grid-template-columns:22px 1fr;column-gap:4px;padding:3px 0}.lt-sv-r i{grid-column:2;font-style:normal;color:#9aa3b5;font-size:12px}.lt-sv-r.on b{color:#ffb27f}.lt-sv-r.done b{text-decoration:line-through;opacity:.7}
@@ -145,9 +155,15 @@ P[KEY] = function () {
   if (!cloudOk()) return h + `<div class="card empty">BIOMOTOR Live Session needs the BIOMOTOR cloud and a signed-in account. Check the internet and sign in again.</div>`;
   const staff = !isPortal(u);
   const canCreate = staff && !isViewer(u);
+  if (canCreate && WD.on) {
+    setTimeout(wdDraw, 0);
+    return h + `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn" onclick="ltWD(false)">← Back to live sessions</button><b style="font-size:17px">📝 Workout Design</b></div><div id="ltWD" style="display:flex;flex-direction:column;gap:12px"></div>`;
+  }
+  WD.on = false;
   setTimeout(() => { ltLoad(false); ltAthFilter(); }, 0);
   return h + `<div class="lt-grid"><div>
    ${canCreate ? createCard() : ''}
+   ${canCreate ? wdCard() : ''}
    <div class="card"><div class="row" style="justify-content:space-between"><b>${staff ? 'Live sessions' : u && u.role === 'Parent' ? 'Live sessions of your child' : 'My live sessions'}</b>
      <button class="btn sm" onclick="ltLoad(true)">↻ Refresh</button></div>
      <div id="ltList" style="margin-top:6px">${listHtml()}</div></div>
@@ -157,6 +173,11 @@ P[KEY] = function () {
    ${tipsCard(staff, u)}</div></div>`;
 };
 
+function wdCard() {
+  const n = (Array.isArray(db.liveSheets) ? db.liveSheets : []).filter(Boolean).length;
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>📝 Workout Design</b><button class="btn pri" onclick="ltWD()">📝 Workout Design</button></div>
+   <div class="muted" style="font-size:13px;margin-top:4px">Write the workout sheet (EX.PX) before the session and save it for an athlete. It opens by itself when their live session starts.${n ? ' ' + n + ' saved.' : ''}</div></div>`;
+}
 const athsForCreate = () => (db.athletes || []).filter(a => a && a.status !== 'Inactive' && !a.deletedAt && (!BMT.athUuid || BMT.athUuid(a.id)))
   .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 function createCard() {
@@ -277,7 +298,7 @@ setInterval(() => { if (!LT.on && cloudOk() && location.hash !== '#' + KEY) { LT
 
 function tipsCard(staff, u) {
   return `<div class="card"><b>How it works</b><ol style="margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55">
-   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
+   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Before the session, use <b>📝 Workout Design</b>: pick the athlete, write the sheet (saved as you type). It opens by itself in their live session. Untick 👁 to keep an exercise off the athlete's screen; <b>⏭ Now + next only</b> shows just the exercise being done and the next one.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
      : u && u.role === 'Parent' ? `<li>When the coach starts a session for your child, it shows here.</li><li>Press <b>Watch</b> to see the session live. Your camera and microphone stay off.</li><li>Under each session you can see who joined and left.</li>`
      : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you and talks to you. You see the exercise, your sets and reps and the rest timer on the screen, and hear the coach's cues. <b>📋 Workout</b> shows the whole session.</li>`}
   </ol><div class="muted" style="font-size:12.5px;margin-top:10px">Best on Wi-Fi or a strong 4G/5G signal. Keep the phone charging for long sessions. The video goes straight between the phones and is not saved anywhere.</div></div>`;
@@ -441,9 +462,11 @@ async function ltJoin(id) {
   let info;
   try { const { data, error } = await SB.rpc('live_join', { p_session: id }); if (error) throw error; info = data || {}; }
   catch (e) { return modalNote('Could not join', notReady(e) ? 'The server is not set up for live sessions yet.' : errText(e)); }
-  Object.assign(LT, { on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
+  let fresh = true; try { fresh = !sessionStorage.getItem('bm_live_st_' + id); } catch (e) {}
+  Object.assign(LT, { aids: [], on: true, id, role: info.role || '', title: info.title || NAMEP, athlete: info.athlete || '', minor: !!info.minor, group: (+info.size || 1) > 1, view: '', sharing: null, myName: info.name || (me() || {}).name || '',
     pid: rid(), peers: {}, main: '', mic: true, cam: info.role !== 'parent', facing: 'user', st: loadSt(id), panel: 'sheet', joinedAt: Date.now() });
   showRoom(); status('Starting camera…');
+  if (LT.role === 'coach') autoSheet(id, fresh).catch(() => {});
   LT.local = await getMedia(LT.role);
   if (!LT.on || LT.id !== id) { stopLocal(); return; }
   if (LT.local) LT.local.getVideoTracks().forEach(t => { try { t.contentHint = 'motion'; } catch (e) {} });
@@ -565,17 +588,19 @@ function showCue(text) { const c = document.getElementById('ltCue'); if (!c) ret
           el = time already run (ms) while paused; run = running. On the wire "el" is the time run at the moment of
           sending, so the phones' own clocks do not need to agree.
    sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), vg ('female' | 'male' voice), cur = the row being done,
-          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, load, rest (s), note, done, set (current set), log (reps per set) }.
+          show (exercise box on the athlete's screen), pv (the sheet panel opens on the athlete's screen), seq (the panel shows only
+          the exercise being done and the next one; a ticked exercise leaves the panel),
+          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, load, rest (s), note, vis (shown in the athlete's panel), done, set (current set), log (reps per set) }.
    Only a coach changes the state; everybody else shows it. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(+n || 0)));
 const SECS = [['warm', 'Warm-up'], ['main', 'Main training'], ['cool', 'Cool-down']];
 const rid2 = () => 'r' + Math.random().toString(36).slice(2, 9);
-const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', load: '', rest: sec === 'main' ? 60 : 0, note: '', done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
+const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', load: '', rest: sec === 'main' ? 60 : 0, note: '', vis: true, done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
 const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return isFinite(n) && n > 0 ? n : 0; };
 // the coach's last choice of voice is the start value of the next session
 const VG_KEY = 'bm_live_voice', savedVg = () => { try { return localStorage.getItem(VG_KEY) === 'male' ? 'male' : 'female'; } catch (e) { return 'female'; } };
 function blankSt() { return { v: 0, clock: { mode: 'off', run: false, rest: false, dur: 60000, el: 0, at: 0 },
-  sheet: { title: '', auto: true, voice: true, vg: savedVg(), show: true, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
+  sheet: { title: '', auto: true, voice: true, vg: savedVg(), show: true, pv: false, seq: false, cur: '', rows: [newRow('warm'), newRow('main'), newRow('cool')] } }; }
 function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
 function keepSt() { try { if (LT.role === 'coach' && LT.id) sessionStorage.setItem('bm_live_st_' + LT.id, JSON.stringify(LT.st)); } catch (e) {} }
 function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
@@ -587,7 +612,7 @@ function cleanRow(r) {
   const sets = clamp(r.sets, 1, 30);
   return { id: /^r[a-z0-9]{3,12}$/.test(String(r.id)) ? String(r.id) : rid2(), sec: ['warm', 'main', 'cool'].includes(r.sec) ? r.sec : 'main',
     name: String(r.name || '').slice(0, 80), sets, reps: String(r.reps == null ? '' : r.reps).slice(0, 20), load: String(r.load || '').slice(0, 30),
-    rest: clamp(r.rest, 0, 900), note: String(r.note || '').slice(0, 160), done: !!r.done, set: clamp(r.set, 1, sets),
+    rest: clamp(r.rest, 0, 900), note: String(r.note || '').slice(0, 160), vis: r.vis !== false, done: !!r.done, set: clamp(r.set, 1, sets),
     log: Array.from({ length: sets }, (_, i) => clamp((r.log || [])[i], 0, 999)) };
 }
 function applySt(w, remote) {
@@ -596,8 +621,11 @@ function applySt(w, remote) {
   const rows = (Array.isArray(k.rows) ? k.rows : []).slice(0, 80).map(cleanRow);
   const next = { v: +w.v || 0,
     clock: { mode: ['off', 'down', 'up'].includes(c.mode) ? c.mode : 'off', run: !!c.run, rest: !!c.rest, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now() },
-    sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, vg: k.vg === 'male' ? 'male' : 'female', show: k.show !== false, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
+    sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, vg: k.vg === 'male' ? 'male' : 'female', show: k.show !== false, pv: !!k.pv, seq: !!k.seq, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
   if (remote) announce(prev, next);
+  // the coach opens or closes the sheet panel on the athlete's screen
+  const pvOld = !!(prev.v && prev.sheet && prev.sheet.pv);
+  if (remote && LT.role !== 'coach' && next.sheet.pv !== pvOld) { const v = document.getElementById('ltSheetView'); if (v) v.style.display = next.sheet.pv ? 'block' : 'none'; }
   LT.st = next; LT.endBeep = 0; drawHud(); drawSheetView();
 }
 /* what the athlete's phone shows big and says aloud when the coach changes something */
@@ -684,14 +712,27 @@ function drawHud() {
 const nextRow = (sh, r) => { const L = orderRows(sh.rows), i = r ? L.findIndex(x => x.id === r.id) : -1; return L.slice(i + 1).find(x => !x.done && x.name) || null; };
 const orderRows = rows => SECS.flatMap(([k]) => rows.filter(r => r.sec === k));
 
-/* the full workout sheet, read-only, for the athlete and the parent (📋 Workout button) */
+/* the workout sheet panel, read-only, for the athlete and the parent (📋 Workout button; the coach can open it for them).
+   Only the exercises the coach ticked 👁 are shown. Sequence mode (seq): only the exercise being done now and the next one. */
+function panelRows(sh) {
+  const L = orderRows(sh.rows).filter(r => r.name && r.vis !== false);
+  if (!sh.seq) return L;
+  const ci = L.findIndex(r => r.id === sh.cur), cur = ci >= 0 && !L[ci].done ? L[ci] : null;
+  const after = L.slice(ci + 1).filter(r => !r.done), before = ci >= 0 ? L.slice(0, ci).filter(r => !r.done) : [];
+  return (cur ? [cur] : []).concat(after, before).slice(0, 2);
+}
 function drawSheetView() {
   const v = document.getElementById('ltSheetView'); if (!v || !LT.st || v.style.display !== 'block') return;
-  const sh = LT.st.sheet;
-  v.innerHTML = `<div class="lt-sv-h">EX.PX · ${E(sh.title || 'Workout sheet')}</div>` + SECS.map(([k, l]) => {
-    const L = sh.rows.filter(r => r.sec === k && r.name); if (!L.length) return '';
-    return `<div class="lt-sv-s">${E(l)}</div>` + L.map(r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || k === 'main' ? r.sets + ' × ' + (r.reps || '–') : r.reps, r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`).join('');
-  }).join('') || '<div class="lt-sv-s">The coach has not written the workout yet.</div>';
+  const sh = LT.st.sheet, L = panelRows(sh);
+  const line = r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || r.sec === 'main' ? r.sets + ' × ' + (r.reps || '–') : r.reps, r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`;
+  let x = `<div class="lt-sv-h">EX.PX · ${E(sh.title || 'Workout sheet')}</div>`;
+  if (sh.seq) {
+    const any = sh.rows.some(r => r.name && r.vis !== false);
+    x += L.length ? L.map((r, i) => `<div class="lt-sv-s">${r.id === sh.cur && !r.done ? 'Now' : i === 0 ? 'Up next' : 'Next'}</div>` + line(r)).join('') : `<div class="lt-sv-s">${any ? 'Workout done 💪' : 'The coach has not written the workout yet.'}</div>`;
+  } else {
+    x += SECS.map(([k, l]) => { const R = L.filter(r => r.sec === k); return R.length ? `<div class="lt-sv-s">${E(l)}</div>` + R.map(line).join('') : ''; }).join('') || '<div class="lt-sv-s">The coach has not written the workout yet.</div>';
+  }
+  v.innerHTML = x;
 }
 
 /* ---------- coach actions ---------- */
@@ -751,7 +792,9 @@ function fromPlan(wo) {
   });
   return R.filter(r => r.name);
 }
-function loadProgram() {
+// sh: the sheet to fill (the live sheet, or a Workout Design sheet); done: called after loading
+function loadProgram(sh, done) {
+  if (!sh || !Array.isArray(sh.rows)) { sh = LT.st.sheet; done = () => { sh.cur = ''; LT.panel = 'sheet'; changed(); }; }
   const S = progSources();
   if (!S.length) return modalNote('No workouts found', 'Write a session in Quick Programs or a Step 5 workout in Periodisation Program Design first.');
   const grps = [...new Set(S.map(s => s.grp))];
@@ -759,26 +802,53 @@ function loadProgram() {
    <label class="muted" style="font-size:12px">Program</label><select id="ltPg" style="width:100%;margin:3px 0 8px"></select>
    <label class="muted" style="font-size:12px">Session</label><select id="ltPs" style="width:100%;margin:3px 0 8px"></select>
    <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltPadd" style="width:auto"> Add to the rows already in the sheet (else they are replaced)</label>
-   <div class="row" style="gap:8px;margin-top:12px;justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="ltPgo">Load into the live session</button></div>`);
+   <div class="row" style="gap:8px;margin-top:12px;justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" id="ltPgo">Load into the sheet</button></div>`);
   const pg = document.getElementById('ltPg'), ps = document.getElementById('ltPs');
   grps.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; pg.appendChild(o); });
   const fill = () => { ps.innerHTML = ''; S.filter(s => s.grp === pg.value).forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.label; ps.appendChild(o); }); };
   pg.onchange = fill; fill();
   document.getElementById('ltPgo').onclick = () => {
     const s = S.find(x => x.key === ps.value); if (!s) return;
-    const rows = s.rows().slice(0, 80), sh = LT.st.sheet, add = document.getElementById('ltPadd').checked;
+    const rows = s.rows().slice(0, 80), add = document.getElementById('ltPadd').checked;
     sh.rows = add ? sh.rows.filter(r => r.name).concat(rows).slice(0, 80) : rows;
     sh.title = add && sh.title ? sh.title : s.title.slice(0, 80);
-    sh.cur = ''; LT.panel = 'sheet'; closeModal(); changed(); toast(rows.length + ' exercises loaded');
+    closeModal(); done(); toast(rows.length + ' exercises loaded');
   };
+}
+
+const mk = (tag, txt, fn, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (fn) e.onclick = fn; if (cls) e.className = cls; return e; };
+/* the EX.PX sheet table, the same in the live room (o.live: tick ✓ and ▶ start) and in Workout Design.
+   👁 = the exercise is shown in the panel on the athlete's screen. o.change(redraw) is called after every edit. */
+function sheetTable(sh, o) {
+  const live = !!o.live, wd = live ? '' : ' wd', tb = mk('div', null, null, 'lt-sheet' + (live ? '' : ' lt-wds'));
+  tb.appendChild(mk('div', 'EX.PX · ' + (sh.title || 'Workout sheet'), null, 'lt-sheet-h'));
+  SECS.forEach(([sk, sl]) => {
+    tb.appendChild(mk('div', sl, null, 'lt-sec'));
+    const hd = mk('div', null, null, 'lt-r lt-rh' + wd);
+    (live ? ['✓', '', '👁'] : ['👁']).concat(['Exercise', 'Sets', 'Reps', 'Load', 'Rest s', 'Notes', '']).forEach(t => hd.appendChild(mk('span', t))); tb.appendChild(hd);
+    sh.rows.filter(x => x.sec === sk).forEach(x => {
+      const line = mk('div', null, null, 'lt-r' + wd + (live && x.id === sh.cur ? ' on' : '') + (live && x.done ? ' done' : ''));
+      if (live) {
+        const cb = mk('input'); cb.type = 'checkbox'; cb.title = 'Exercise done'; cb.checked = x.done; cb.onchange = () => { if (cb.checked && x.id === sh.cur) exDone(x); else { x.done = cb.checked; changed(); } }; line.appendChild(cb);
+        line.appendChild(mk('button', x.id === sh.cur ? '●' : '▶', () => setCur(x.id), 'lt-go'));
+      }
+      const vb = mk('input'); vb.type = 'checkbox'; vb.className = 'lt-vis'; vb.checked = x.vis !== false; vb.title = 'Show this exercise on the athlete\'s screen';
+      vb.onchange = () => { x.vis = vb.checked; o.change(false); }; line.appendChild(vb);
+      const f = (key, w, type, ph) => { const i = mk('input'); i.value = x[key] == null ? '' : x[key]; i.placeholder = ph; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : key === 'reps' ? 20 : key === 'load' ? 30 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets); } o.change(false); }; line.appendChild(i); return i; };
+      f('name', '100%', '', 'Exercise'); f('sets', '52px', 'number', 'Sets'); f('reps', '64px', '', 'Reps'); f('load', '72px', '', 'Load'); f('rest', '60px', 'number', 'Rest s'); f('note', '100%', '', 'Notes');
+      line.appendChild(mk('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; o.change(); }, 'lt-del' + (live ? '' : ' btn sm ghost')));
+      tb.appendChild(line);
+    });
+    tb.appendChild(mk('button', '＋ Add row', () => { if (sh.rows.length >= 80) return toast('80 rows at most'); sh.rows.push(newRow(sk)); o.change(); }, 'lt-add' + (live ? '' : ' btn sm')));
+  });
+  return tb;
 }
 
 /* coach panel: Workout sheet · Timer · Cues */
 function drawCoach() {
   const c = document.getElementById('ltCoach'); if (!c || !c.classList.contains('open') || LT.role !== 'coach' || !LT.st) return;
   const st = LT.st, sh = st.sheet, k = st.clock;
-  const el = (tag, txt, fn, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (fn) e.onclick = fn; if (cls) e.className = cls; return e; };
-  const keep = c.scrollTop;
+  const el = mk, keep = c.scrollTop;
   c.innerHTML = '';
   const tabs = el('div', null, null, 'lt-tabs');
   [['sheet', '📋 Workout (EX.PX)'], ['clock', '⏱ Timer'], ['cue', '🗣 Cues']].forEach(([k2, l]) => tabs.appendChild(el('button', l, () => { LT.panel = k2; drawCoach(); }, LT.panel === k2 ? 'on' : '')));
@@ -816,28 +886,15 @@ function drawCoach() {
       };
       opt.appendChild(vs);
     }
-    opt.appendChild(el('button', sh.show ? '👁 On screen' : '🙈 Hidden', () => { sh.show = !sh.show; changed(); }));
-    opt.appendChild(el('button', '📥 Load from program', loadProgram));
+    opt.appendChild(el('button', sh.show ? '👁 Exercise box on' : '🙈 Exercise box off', () => { sh.show = !sh.show; changed(); }));
+    opt.appendChild(el('button', sh.pv ? '📋 Sheet on athlete screen' : '📋 Sheet hidden', () => { sh.pv = !sh.pv; changed(); toast(sh.pv ? 'The sheet panel opens on the athlete\'s screen (only the 👁 ticked exercises)' : 'The sheet panel is closed on the athlete\'s screen'); }, sh.pv ? 'on' : ''));
+    opt.appendChild(el('button', sh.seq ? '⏭ Now + next only' : '☰ Whole sheet', () => { sh.seq = !sh.seq; changed(); toast(sh.seq ? 'The athlete\'s panel shows only the exercise now and the next one' : 'The athlete\'s panel shows every 👁 ticked exercise'); }, sh.seq ? 'on' : ''));
+    opt.appendChild(el('button', '📥 Load from program', () => loadProgram()));
+    opt.appendChild(el('button', '📂 Saved sheets', savedPick));
     opt.appendChild(el('button', 'Reset ticks', () => { if (!confirm('Clear the ticks and the reps of every exercise?')) return; sh.rows.forEach(x => { x.done = false; x.set = 1; x.log = x.log.map(() => 0); }); sh.cur = ''; changed(); }));
     pane.appendChild(opt);
     // the sheet: three sections in order, editable rows, + Add row
-    const tb = el('div', null, null, 'lt-sheet');
-    tb.appendChild(el('div', 'EX.PX · ' + (sh.title || 'Workout sheet'), null, 'lt-sheet-h'));
-    SECS.forEach(([sk, sl]) => {
-      tb.appendChild(el('div', sl, null, 'lt-sec'));
-      const hd = el('div', null, null, 'lt-r lt-rh'); ['✓', '', 'Exercise', 'Sets', 'Reps', 'Load', 'Rest s', 'Notes', ''].forEach(t => hd.appendChild(el('span', t))); tb.appendChild(hd);
-      sh.rows.filter(x => x.sec === sk).forEach(x => {
-        const line = el('div', null, null, 'lt-r' + (x.id === sh.cur ? ' on' : '') + (x.done ? ' done' : ''));
-        const cb = el('input'); cb.type = 'checkbox'; cb.checked = x.done; cb.onchange = () => { if (cb.checked && x.id === sh.cur) exDone(x); else { x.done = cb.checked; changed(); } }; line.appendChild(cb);
-        line.appendChild(el('button', x.id === sh.cur ? '●' : '▶', () => setCur(x.id), 'lt-go'));
-        const f = (key, w, type) => { const i = el('input'); i.value = x[key] == null ? '' : x[key]; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets); } changed(false); }; line.appendChild(i); return i; };
-        f('name', '100%'); f('sets', '52px', 'number'); f('reps', '64px'); f('load', '72px'); f('rest', '60px', 'number'); f('note', '100%');
-        line.appendChild(el('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; changed(); }, 'lt-del'));
-        tb.appendChild(line);
-      });
-      tb.appendChild(el('button', '＋ Add row', () => { if (sh.rows.length >= 80) return toast('80 rows at most'); sh.rows.push(newRow(sk)); changed(); }, 'lt-add'));
-    });
-    pane.appendChild(tb);
+    pane.appendChild(sheetTable(sh, { live: true, change: changed }));
   } else if (LT.panel === 'clock') {
     pane.appendChild(el('button', 'Countdown', () => { st.clock = { mode: 'down', run: false, rest: false, dur: k.dur || 60000, el: 0, at: Date.now() }; changed(); }, k.mode === 'down' && !k.rest ? 'on' : ''));
     pane.appendChild(el('button', 'Rest timer', () => { st.clock = { mode: 'down', run: false, rest: true, dur: k.dur || 60000, el: 0, at: Date.now() }; changed(); }, k.mode === 'down' && k.rest ? 'on' : ''));
@@ -861,6 +918,159 @@ function drawCoach() {
     const i = el('input'); i.maxLength = 80; i.placeholder = 'Type a cue and press Enter (spoken on the athlete\'s phone)'; i.onkeydown = ev => { if (ev.key === 'Enter') { sendCue(i.value); i.value = ''; } }; pane.appendChild(i);
   }
   c.scrollTop = keep;
+}
+
+/* ---------- 📝 Workout Design: write the EX.PX sheet before the session and keep it with one athlete ----------
+   Saved sheets are db.liveSheets: { id, athlete (app id), title, date, updated, by, auto, seq, pv, rows }.
+   They sync like the athlete's other records (cloud table athlete_records, kind "liveSheets"), so only staff who may
+   change this athlete's records can write them. Saved as you type. When a live session of that athlete starts, the coach's
+   room loads the newest saved sheet. 🗑 Delete removes the sheet from the platform, and then also deletes the cloud copy
+   (not only marked deleted), so the storage is cleaned. */
+const WD = LT.wd = { on: false, aid: '', sid: '', q: '', t: null };
+const sheetsDb = () => (db.liveSheets = Array.isArray(db.liveSheets) ? db.liveSheets : []);
+const sheetsFor = aid => sheetsDb().filter(x => x && String(x.athlete) === String(aid)).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+const athOf = aid => (db.athletes || []).find(a => String(a.id) === String(aid)) || null;
+const exCount = x => (x.rows || []).filter(r => r && r.name).length;
+const nowIso = () => new Date().toISOString();
+function newSheet(aid) {
+  return { id: (typeof uid === 'function' ? uid('ls') : 'ls_' + Date.now().toString(36)), athlete: aid, title: '', date: nowIso().slice(0, 10), updated: nowIso(), by: String((me() || {}).name || '').slice(0, 60),
+    auto: true, seq: false, pv: true, rows: [newRow('warm'), newRow('main'), newRow('cool')] };
+}
+function wdSaveSoon() {
+  const st = document.getElementById('ltWdSt'); if (st) st.textContent = 'Saving…';
+  clearTimeout(WD.t); WD.t = setTimeout(() => { try { save(); } catch (e) {} const s2 = document.getElementById('ltWdSt'); if (s2) s2.textContent = '✓ Saved ' + new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); }, 600);
+}
+// every edit: stamp the sheet, keep it in db (a cloud pull can replace db while the editor is open) and save
+function wdTouch(x, redraw) {
+  x.updated = nowIso(); x.date = x.updated.slice(0, 10);
+  const L = sheetsDb(), i = L.findIndex(y => y && y.id === x.id); if (i < 0) L.unshift(x); else if (L[i] !== x) L[i] = x;
+  wdSaveSoon(); if (redraw !== false) wdDraw();
+}
+function ltWD(on) { WD.on = on !== false; if (!WD.on) { WD.sid = ''; } render(); window.scrollTo(0, 0); }
+function wdDraw() {
+  const box = document.getElementById('ltWD'); if (!box) return;
+  const y = window.scrollY; box.innerHTML = '';
+  const card = t => { const c = mk('div', null, null, 'card'); if (t) c.appendChild(mk('b', t)); box.appendChild(c); return c; };
+  const a = WD.aid ? athOf(WD.aid) : null; if (!a) WD.aid = '';
+  // 1. the athlete
+  const c1 = card('1. Athlete');
+  if (a) {
+    const r = mk('div', null, null, 'row'); r.style.cssText = 'gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap';
+    r.appendChild(mk('span', '👤 ' + (a.name || 'Athlete') + (a.sport ? ' · ' + a.sport : '') + (under18(a) ? ' · 👪 under 18' : ''))).style.fontWeight = '700';
+    r.appendChild(mk('button', 'Change athlete', () => { WD.aid = ''; WD.sid = ''; wdDraw(); }, 'btn sm'));
+    c1.appendChild(r);
+  } else {
+    const q = mk('input'); q.placeholder = 'Search athletes'; q.value = WD.q; q.style.cssText = 'width:100%;margin:6px 0'; c1.appendChild(q);
+    const list = mk('div', null, null, 'lt-athbox'); c1.appendChild(list);
+    const fill = () => {
+      list.innerHTML = ''; const t = WD.q.toLowerCase().trim();
+      const L = athsForCreate().filter(x => !t || String(x.name || '').toLowerCase().includes(t) || String(x.sport || '').toLowerCase().includes(t));
+      if (!L.length) list.appendChild(mk('div', 'No athlete found.', null, 'muted'));
+      L.forEach(x => { const n = sheetsFor(x.id).length, b = mk('button', null, () => { WD.aid = String(x.id); WD.sid = ''; const S = sheetsFor(x.id); if (S.length === 1) WD.sid = S[0].id; wdDraw(); }, 'lt-wdath');
+        b.appendChild(mk('span', x.name || 'Athlete')).style.flex = '1'; b.appendChild(mk('span', (x.sport || '') + (n ? ' · 📋 ' + n + ' saved' : ''), null, 'muted')); list.appendChild(b); });
+    };
+    q.oninput = () => { WD.q = q.value.slice(0, 60); fill(); }; fill();
+    box.appendChild(mk('p', 'Pick the athlete, then write their workout sheet. It is saved as you type and opens by itself in their next live session.', null, 'muted')).style.fontSize = '13px';
+    window.scrollTo(0, y); return;
+  }
+  // 2. this athlete's saved sheets
+  const S = sheetsFor(a.id), c2 = card('2. Saved workout sheets of ' + (a.name || 'the athlete'));
+  if (!S.length) c2.appendChild(mk('p', 'None yet.', null, 'muted'));
+  S.forEach((x, i) => {
+    const r = mk('div', null, null, 'lt-wdsh' + (x.id === WD.sid ? ' on' : ''));
+    const t = mk('div'); t.style.cssText = 'flex:1;min-width:160px';
+    t.appendChild(mk('b', x.title || 'Workout sheet')); t.appendChild(mk('div', exCount(x) + ' exercises · saved ' + fmtWhen(x.updated) + (i === 0 ? ' · opens in the next live session' : ''), null, 'muted')).style.fontSize = '12.5px';
+    r.appendChild(t);
+    if (x.id !== WD.sid) r.appendChild(mk('button', '✏️ Open', () => { WD.sid = x.id; wdDraw(); }, 'btn sm'));
+    if (i > 0) r.appendChild(mk('button', '⬆ Use next', () => { wdTouch(x); toast('This sheet opens in the next live session'); }, 'btn sm ghost'));
+    r.appendChild(mk('button', '🗑 Delete', () => wdDelete(x.id), 'btn sm ghost danger'));
+    c2.appendChild(r);
+  });
+  const nb = mk('button', '＋ New workout sheet', () => { if (sheetsDb().length >= 400) return toast('400 saved sheets at most – delete old ones first'); const x = newSheet(a.id); WD.sid = x.id; wdTouch(x); }, 'btn pri'); nb.style.marginTop = '8px'; c2.appendChild(nb);
+  // 3. the sheet itself (the same EX.PX sheet as in the live room)
+  const x = S.find(z => z.id === WD.sid);
+  if (x) {
+    x.rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 80).map(cleanRow);
+    const c3 = card('3. Workout sheet (EX.PX)');
+    const ti = mk('input'); ti.maxLength = 80; ti.placeholder = 'Workout name, e.g. Lower body strength'; ti.value = x.title || ''; ti.style.cssText = 'width:100%;margin:6px 0';
+    ti.oninput = () => { x.title = ti.value.slice(0, 80); const h = c3.querySelector('.lt-sheet-h'); if (h) h.textContent = 'EX.PX · ' + (x.title || 'Workout sheet'); wdTouch(x, false); };
+    c3.appendChild(ti);
+    const op = mk('div', null, null, 'lt-wdopt');
+    const tg = (on, a1, a2, fn, tip) => { const b = mk('button', on ? a1 : a2, () => { fn(); wdTouch(x); }, 'btn sm' + (on ? ' pri' : '')); b.title = tip; op.appendChild(b); };
+    tg(x.auto !== false, '⚙ Auto', '✋ Manual', () => { x.auto = x.auto === false; }, 'Auto: sets, rest and the next exercise follow by themselves in the live session. Manual: the coach does each step.');
+    tg(!!x.pv, '📋 Sheet on athlete screen', '📋 Sheet hidden', () => { x.pv = !x.pv; }, 'Open the sheet panel on the athlete\'s screen when the session starts');
+    tg(!!x.seq, '⏭ Now + next only', '☰ Whole sheet', () => { x.seq = !x.seq; }, 'Now + next only: the athlete\'s panel shows only the exercise being done and the next one; a ticked exercise leaves the screen');
+    op.appendChild(mk('button', '📥 Load from program', () => loadProgram(x, () => wdTouch(x)), 'btn sm'));
+    c3.appendChild(op);
+    c3.appendChild(mk('div', '👁 = show this exercise in the panel on the athlete\'s screen. In the live session you tick ✓ each exercise when it is done.', null, 'muted')).style.fontSize = '12.5px';
+    c3.appendChild(sheetTable(x, { live: false, change: r => wdTouch(x, r) }));
+    const ft = mk('div', null, null, 'row'); ft.style.cssText = 'gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px';
+    const st = mk('span', '✓ Saved', null, 'muted'); st.id = 'ltWdSt'; st.style.fontSize = '12.5px'; ft.appendChild(st);
+    const bs = mk('div', null, null, 'row'); bs.style.gap = '8px';
+    bs.appendChild(mk('button', '🗑 Delete this sheet', () => wdDelete(x.id), 'btn ghost danger'));
+    bs.appendChild(mk('button', 'Done', () => { try { save(); } catch (e) {} WD.sid = ''; wdDraw(); toast('Saved'); }, 'btn pri'));
+    ft.appendChild(bs); c3.appendChild(ft);
+  }
+  window.scrollTo(0, y);
+}
+/* delete: off the platform at once; the cloud copy is then deleted for good (not only marked deleted) */
+const DELQ = 'bm_live_sheetdel';
+function delQ(add) { let q = []; try { q = JSON.parse(localStorage.getItem(DELQ) || '[]') || []; } catch (e) {} if (add) q.push(String(add)); q = [...new Set(q.filter(v => /^[\w-]{3,60}$/.test(v)))].slice(-200); try { localStorage.setItem(DELQ, JSON.stringify(q)); } catch (e) {} return q; }
+function wdDelete(id) {
+  const x = sheetsDb().find(y => y && y.id === id); if (!x) return;
+  if (!confirm('Delete the workout sheet "' + (x.title || 'Workout sheet') + '"? This cannot be undone.')) return;
+  db.liveSheets = sheetsDb().filter(y => y !== x); if (WD.sid === id) WD.sid = '';
+  try { save(); } catch (e) {} delQ(id); [8000, 30000, 90000].forEach(t => setTimeout(purgeRun, t));
+  toast('Workout sheet deleted'); wdDraw();
+}
+async function purgeRun() {
+  const q = delQ(); if (!q.length || !cloudOk()) return;
+  const tables = typeof bmT === 'function' && bmT();
+  if (!tables) { try { localStorage.removeItem(DELQ); } catch (e) {} return; }   // the old one-record sync keeps nothing that was deleted
+  try {
+    // only rows the sync has already marked deleted, so a sheet that is still on the platform is never touched
+    await SB.from('athlete_records').delete().eq('org_id', BMT.org).eq('kind', 'liveSheets').in('legacy_id', q).not('deleted_at', 'is', null);
+    const { data, error } = await SB.from('athlete_records').select('legacy_id').eq('org_id', BMT.org).eq('kind', 'liveSheets').in('legacy_id', q);
+    if (error) return;
+    const left = new Set((data || []).map(r => String(r.legacy_id))), have = new Set(sheetsDb().map(y => y && String(y.id)));
+    const keep = q.filter(v => left.has(v) && !have.has(v));
+    try { keep.length ? localStorage.setItem(DELQ, JSON.stringify(keep)) : localStorage.removeItem(DELQ); } catch (e) {}
+  } catch (e) {}
+}
+setTimeout(() => { try { purgeRun(); } catch (e) {} }, 20000);
+/* the live room: the newest saved sheet of the session's athlete(s) opens by itself; 📂 Saved sheets picks another */
+function useSheet(x, quiet) {
+  if (!x || !LT.st) return;
+  const sh = LT.st.sheet;
+  Object.assign(sh, { title: String(x.title || '').slice(0, 80), auto: x.auto !== false, pv: !!x.pv, seq: !!x.seq, cur: '', src: x.id,
+    rows: (Array.isArray(x.rows) ? x.rows : []).slice(0, 80).map(cleanRow).map(r => Object.assign(r, { done: false, set: 1, log: r.log.map(() => 0) })) });
+  if (!sh.rows.length) sh.rows = [newRow('warm'), newRow('main'), newRow('cool')];
+  LT.panel = 'sheet'; changed();
+  if (!quiet) toast('Workout sheet loaded: ' + (sh.title || 'Workout sheet'));
+}
+function sessionAths(id) {
+  const s = (LT.list || []).find(z => z.id === id); if (!s) return [];
+  const map = (BMT.ctx && BMT.ctx.athApp) || {};
+  return [...new Set([].concat(s.athlete_ids || [], s.athlete_id ? [s.athlete_id] : []).map(u => map[u]).filter(v => v != null).map(String))];
+}
+// fresh = this coach opens the session for the first time on this device (a rejoin keeps the sheet as it was)
+async function autoSheet(id, fresh) {
+  if (LT.role !== 'coach') return;
+  if (!(LT.list || []).some(z => z.id === id)) { LT.listAt = 0; await ltLoad(true); }
+  if (!LT.on || LT.id !== id) return;
+  const aids = LT.aids = sessionAths(id);
+  if (!fresh) return;
+  const S = aids.flatMap(sheetsFor).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+  if (S[0]) { useSheet(S[0], true); toast('Saved workout sheet loaded' + (aids.length > 1 ? ' (' + ((athOf(S[0].athlete) || {}).name || 'athlete') + ')' : '') + ' – 📂 Saved sheets for another'); }
+}
+function savedPick() {
+  const aids = LT.aids || [], S = sheetsDb().filter(Boolean).sort((a, b) => (aids.includes(String(b.athlete)) - aids.includes(String(a.athlete))) || String(b.updated || '').localeCompare(String(a.updated || '')));
+  if (!S.length) return modalNote('No saved workout sheets', 'Write one in 📝 Workout Design on the BIOMOTOR Live Session page.');
+  modal(`<h3 style="margin-top:0">📂 Saved workout sheets</h3><p class="muted" style="margin-top:0">The sheet replaces the one in this session. Ticks and reps start from zero.</p><div id="ltSvL" style="max-height:55vh;overflow:auto"></div><div style="text-align:right;margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
+  const L = document.getElementById('ltSvL');
+  S.slice(0, 120).forEach(x => { const r = mk('div', null, null, 'lt-row'), t = mk('div'); t.style.cssText = 'flex:1;min-width:160px';
+    t.appendChild(mk('b', x.title || 'Workout sheet')); t.appendChild(mk('div', ((athOf(x.athlete) || {}).name || 'Athlete') + (aids.includes(String(x.athlete)) ? ' · in this session' : '') + ' · ' + exCount(x) + ' exercises · ' + fmtWhen(x.updated), null, 'muted')).style.fontSize = '12.5px';
+    r.appendChild(t); r.appendChild(mk('button', 'Load', () => { closeModal(); useSheet(x); }, 'btn sm pri')); L.appendChild(r); });
 }
 
 let AC = null;
@@ -1143,7 +1353,7 @@ try { if (typeof updBusy === 'function') { const _ub = updBusy; updBusy = functi
 /* keep the list fresh while the page is open */
 setInterval(() => { if (!LT.on && location.hash === '#' + KEY && document.visibilityState === 'visible') ltLoad(true); }, 20000);
 
-Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet });
+Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet, ltWD });
 // the first page may be drawn before this file loads
 try { const n = document.getElementById('nav'); if (n && n.children.length && me()) { if (location.hash === '#' + KEY) render(); else drawNav(cur()); } } catch (e) {}
 })();
