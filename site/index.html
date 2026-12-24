@@ -52,25 +52,22 @@ body{margin:0;background:var(--bg)}
 .flagbox{position:relative;width:258px;height:210px;flex:0 0 auto}
 .flagpole{position:absolute;left:0;top:10px;width:8px;height:200px;border-radius:4px;background:linear-gradient(90deg,#6f7392,#f2f3fa 45%,#9aa0c2)}
 .flagpole:before{content:"";position:absolute;top:-11px;left:-4px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3c4,#d9a420 60%,#8a6410)}
-.flag{position:absolute;left:8px;top:14px;width:240px;height:160px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.35))}
-.flag i{position:absolute;top:0;height:100%;background-image:url(media/india-flag.svg);background-size:240px 160px;animation:bmwave 2.2s ease-in-out infinite}
+.flag{position:absolute;left:8px;top:14px;width:240px;height:160px;background:url(media/india-flag.svg) 0 0/100% 100%}
 .intro .flagbox{width:400px;height:330px}
 .intro .flagpole{height:320px;width:10px}
 .intro .flag{left:10px;top:16px;width:384px;height:256px}
-.intro .flag i{background-size:384px 256px}
-@media (max-width:560px){.intro .flagbox{width:258px;height:210px}.intro .flagpole{height:200px;width:8px}.intro .flag{left:8px;top:14px;width:240px;height:160px}.intro .flag i{background-size:240px 160px}}
-@keyframes bmwave{0%,100%{transform:translateY(calc(var(--a)*-1));filter:brightness(.9)}50%{transform:translateY(var(--a));filter:brightness(.68)}}
+@media (max-width:560px){.intro .flagbox{width:258px;height:210px}.intro .flagpole{height:200px;width:8px}.intro .flag{left:8px;top:14px;width:240px;height:160px}}
 @keyframes bmfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-.intro{position:absolute;inset:0;z-index:50;background:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:22px;padding:72px 24px 24px;overflow:hidden;text-align:center;opacity:0;visibility:hidden;pointer-events:none;animation:introOut 1s ease-in 4s both}
+.intro{position:absolute;inset:0;z-index:50;background:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:22px;padding:72px 24px 24px;overflow:hidden;text-align:center;opacity:0;visibility:hidden;pointer-events:none;animation:introOut 1s ease-in 4.6s both}
 .intro-flag{animation:introRise 1.1s cubic-bezier(.2,.8,.2,1) both}
-.intro-logo{width:min(560px,86vw);height:auto;animation:introPop .9s cubic-bezier(.2,1.4,.4,1) .9s both}
-.intro-line{animation:introUp .7s ease-out 1.7s both}
-.intro-line2{animation:introUp .7s ease-out 2.1s both}
+.bml{position:relative;display:block;aspect-ratio:900/242}.bml img{display:block;width:100%;height:100%;transition:opacity .3s}.bml.wait img,.bml.live img{opacity:0}.bml.live img{transition:none}
+.intro-logo{width:min(560px,86vw)}
+.intro-line{animation:introUp .7s ease-out 2.7s both}
+.intro-line2{animation:introUp .7s ease-out 3s both}
 @keyframes introOut{from{opacity:1;visibility:visible}to{opacity:0;visibility:hidden}}
 @keyframes introRise{from{opacity:0;transform:translateY(60px) scale(.85)}}
-@keyframes introPop{from{opacity:0;transform:scale(.6)}}
 @keyframes introUp{from{opacity:0;transform:translateY(18px)}}
-@media (prefers-reduced-motion:reduce){.flagwrap,.flag i,.intro-flag,.intro-logo,.intro-line,.intro-line2{animation:none}.intro{animation:none;display:none}}
+@media (prefers-reduced-motion:reduce){.flagwrap,.intro-flag,.intro-line,.intro-line2{animation:none}.intro{animation:none;display:none}}
 .wa-float{position:fixed;right:18px;bottom:18px;z-index:40;width:56px;height:56px;border-radius:50%;background:#1FA855;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.4)}.wa-float svg{width:30px;height:30px}
 
 html{scroll-behavior:smooth;scroll-padding-top:24px}
@@ -117,8 +114,8 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <!-- HERO -->
 <section id="top" class="on-red fill grid-bg" style="border-bottom:1px solid var(--line)">
 <div class="intro" aria-hidden="true">
-<div class="intro-flag"><div class="flagbox"><div class="flagpole"></div><div class="flag"><i style="left:0.000%;width:2.674%;background-position:0.000% 0;--a:1.20px;animation-delay:-0.000s"></i><i style="left:2.174%;width:2.674%;background-position:2.222% 0;--a:1.44px;animation-delay:-0.075s"></i><i style="left:4.348%;width:2.674%;background-position:4.444% 0;--a:1.68px;animation-delay:-0.150s"></i><i style="left:6.522%;width:2.674%;background-position:6.667% 0;--a:1.92px;animation-delay:-0.225s"></i><i style="left:8.696%;width:2.674%;background-position:8.889% 0;--a:2.16px;animation-delay:-0.300s"></i><i style="left:10.870%;width:2.674%;background-position:11.111% 0;--a:2.40px;animation-delay:-0.375s"></i><i style="left:13.043%;width:2.674%;background-position:13.333% 0;--a:2.64px;animation-delay:-0.450s"></i><i style="left:15.217%;width:2.674%;background-position:15.556% 0;--a:2.88px;animation-delay:-0.525s"></i><i style="left:17.391%;width:2.674%;background-position:17.778% 0;--a:3.12px;animation-delay:-0.600s"></i><i style="left:19.565%;width:2.674%;background-position:20.000% 0;--a:3.36px;animation-delay:-0.675s"></i><i style="left:21.739%;width:2.674%;background-position:22.222% 0;--a:3.60px;animation-delay:-0.750s"></i><i style="left:23.913%;width:2.674%;background-position:24.444% 0;--a:3.84px;animation-delay:-0.825s"></i><i style="left:26.087%;width:2.674%;background-position:26.667% 0;--a:4.08px;animation-delay:-0.900s"></i><i style="left:28.261%;width:2.674%;background-position:28.889% 0;--a:4.32px;animation-delay:-0.975s"></i><i style="left:30.435%;width:2.674%;background-position:31.111% 0;--a:4.56px;animation-delay:-1.050s"></i><i style="left:32.609%;width:2.674%;background-position:33.333% 0;--a:4.80px;animation-delay:-1.125s"></i><i style="left:34.783%;width:2.674%;background-position:35.556% 0;--a:5.04px;animation-delay:-1.200s"></i><i style="left:36.957%;width:2.674%;background-position:37.778% 0;--a:5.28px;animation-delay:-1.275s"></i><i style="left:39.130%;width:2.674%;background-position:40.000% 0;--a:5.52px;animation-delay:-1.350s"></i><i style="left:41.304%;width:2.674%;background-position:42.222% 0;--a:5.76px;animation-delay:-1.425s"></i><i style="left:43.478%;width:2.674%;background-position:44.444% 0;--a:6.00px;animation-delay:-1.500s"></i><i style="left:45.652%;width:2.674%;background-position:46.667% 0;--a:6.24px;animation-delay:-1.575s"></i><i style="left:47.826%;width:2.674%;background-position:48.889% 0;--a:6.48px;animation-delay:-1.650s"></i><i style="left:50.000%;width:2.674%;background-position:51.111% 0;--a:6.72px;animation-delay:-1.725s"></i><i style="left:52.174%;width:2.674%;background-position:53.333% 0;--a:6.96px;animation-delay:-1.800s"></i><i style="left:54.348%;width:2.674%;background-position:55.556% 0;--a:7.20px;animation-delay:-1.875s"></i><i style="left:56.522%;width:2.674%;background-position:57.778% 0;--a:7.44px;animation-delay:-1.950s"></i><i style="left:58.696%;width:2.674%;background-position:60.000% 0;--a:7.68px;animation-delay:-2.025s"></i><i style="left:60.870%;width:2.674%;background-position:62.222% 0;--a:7.92px;animation-delay:-2.100s"></i><i style="left:63.043%;width:2.674%;background-position:64.444% 0;--a:8.16px;animation-delay:-2.175s"></i><i style="left:65.217%;width:2.674%;background-position:66.667% 0;--a:8.40px;animation-delay:-2.250s"></i><i style="left:67.391%;width:2.674%;background-position:68.889% 0;--a:8.64px;animation-delay:-2.325s"></i><i style="left:69.565%;width:2.674%;background-position:71.111% 0;--a:8.88px;animation-delay:-2.400s"></i><i style="left:71.739%;width:2.674%;background-position:73.333% 0;--a:9.12px;animation-delay:-2.475s"></i><i style="left:73.913%;width:2.674%;background-position:75.556% 0;--a:9.36px;animation-delay:-2.550s"></i><i style="left:76.087%;width:2.674%;background-position:77.778% 0;--a:9.60px;animation-delay:-2.625s"></i><i style="left:78.261%;width:2.674%;background-position:80.000% 0;--a:9.84px;animation-delay:-2.700s"></i><i style="left:80.435%;width:2.674%;background-position:82.222% 0;--a:10.08px;animation-delay:-2.775s"></i><i style="left:82.609%;width:2.674%;background-position:84.444% 0;--a:10.32px;animation-delay:-2.850s"></i><i style="left:84.783%;width:2.674%;background-position:86.667% 0;--a:10.56px;animation-delay:-2.925s"></i><i style="left:86.957%;width:2.674%;background-position:88.889% 0;--a:10.80px;animation-delay:-3.000s"></i><i style="left:89.130%;width:2.674%;background-position:91.111% 0;--a:11.04px;animation-delay:-3.075s"></i><i style="left:91.304%;width:2.674%;background-position:93.333% 0;--a:11.28px;animation-delay:-3.150s"></i><i style="left:93.478%;width:2.674%;background-position:95.556% 0;--a:11.52px;animation-delay:-3.225s"></i><i style="left:95.652%;width:2.674%;background-position:97.778% 0;--a:11.76px;animation-delay:-3.300s"></i><i style="left:97.826%;width:2.674%;background-position:100.000% 0;--a:12.00px;animation-delay:-3.375s"></i></div></div></div>
-<img class="intro-logo" src="media/logo-full.png" alt="">
+<div class="intro-flag"><div class="flagbox"><div class="flagpole"></div><div class="flag"></div></div></div>
+<div class="bml intro-logo"><img src="media/logo-hd.webp" alt=""></div>
 <div><div class="h or intro-line" style="font-size:clamp(34px,5vw,56px)">Not done yet.</div>
 <div class="h intro-line2" style="font-size:clamp(18px,2.4vw,28px);margin-top:10px;color:var(--text)">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div></div>
 </div>
@@ -130,8 +127,134 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <p style="font-size:19px;line-height:1.65;margin:28px 0 0;max-width:560px">BIOMOTOR combines sports science, strength &amp; conditioning and long-term athlete development to turn raw potential into measurable, repeatable performance.</p>
 <div style="margin:34px 0 0">
 <div class="flagwrap" role="img" aria-label="Indian national flag waving, next to the BIOMOTOR Sport &amp; Fitness logo">
-<div class="flagbox"><div class="flagpole"></div><div class="flag"><i style="left:0.000%;width:2.674%;background-position:0.000% 0;--a:0.75px;animation-delay:-0.000s"></i><i style="left:2.174%;width:2.674%;background-position:2.222% 0;--a:0.90px;animation-delay:-0.075s"></i><i style="left:4.348%;width:2.674%;background-position:4.444% 0;--a:1.05px;animation-delay:-0.150s"></i><i style="left:6.522%;width:2.674%;background-position:6.667% 0;--a:1.20px;animation-delay:-0.225s"></i><i style="left:8.696%;width:2.674%;background-position:8.889% 0;--a:1.35px;animation-delay:-0.300s"></i><i style="left:10.870%;width:2.674%;background-position:11.111% 0;--a:1.50px;animation-delay:-0.375s"></i><i style="left:13.043%;width:2.674%;background-position:13.333% 0;--a:1.65px;animation-delay:-0.450s"></i><i style="left:15.217%;width:2.674%;background-position:15.556% 0;--a:1.80px;animation-delay:-0.525s"></i><i style="left:17.391%;width:2.674%;background-position:17.778% 0;--a:1.95px;animation-delay:-0.600s"></i><i style="left:19.565%;width:2.674%;background-position:20.000% 0;--a:2.10px;animation-delay:-0.675s"></i><i style="left:21.739%;width:2.674%;background-position:22.222% 0;--a:2.25px;animation-delay:-0.750s"></i><i style="left:23.913%;width:2.674%;background-position:24.444% 0;--a:2.40px;animation-delay:-0.825s"></i><i style="left:26.087%;width:2.674%;background-position:26.667% 0;--a:2.55px;animation-delay:-0.900s"></i><i style="left:28.261%;width:2.674%;background-position:28.889% 0;--a:2.70px;animation-delay:-0.975s"></i><i style="left:30.435%;width:2.674%;background-position:31.111% 0;--a:2.85px;animation-delay:-1.050s"></i><i style="left:32.609%;width:2.674%;background-position:33.333% 0;--a:3.00px;animation-delay:-1.125s"></i><i style="left:34.783%;width:2.674%;background-position:35.556% 0;--a:3.15px;animation-delay:-1.200s"></i><i style="left:36.957%;width:2.674%;background-position:37.778% 0;--a:3.30px;animation-delay:-1.275s"></i><i style="left:39.130%;width:2.674%;background-position:40.000% 0;--a:3.45px;animation-delay:-1.350s"></i><i style="left:41.304%;width:2.674%;background-position:42.222% 0;--a:3.60px;animation-delay:-1.425s"></i><i style="left:43.478%;width:2.674%;background-position:44.444% 0;--a:3.75px;animation-delay:-1.500s"></i><i style="left:45.652%;width:2.674%;background-position:46.667% 0;--a:3.90px;animation-delay:-1.575s"></i><i style="left:47.826%;width:2.674%;background-position:48.889% 0;--a:4.05px;animation-delay:-1.650s"></i><i style="left:50.000%;width:2.674%;background-position:51.111% 0;--a:4.20px;animation-delay:-1.725s"></i><i style="left:52.174%;width:2.674%;background-position:53.333% 0;--a:4.35px;animation-delay:-1.800s"></i><i style="left:54.348%;width:2.674%;background-position:55.556% 0;--a:4.50px;animation-delay:-1.875s"></i><i style="left:56.522%;width:2.674%;background-position:57.778% 0;--a:4.65px;animation-delay:-1.950s"></i><i style="left:58.696%;width:2.674%;background-position:60.000% 0;--a:4.80px;animation-delay:-2.025s"></i><i style="left:60.870%;width:2.674%;background-position:62.222% 0;--a:4.95px;animation-delay:-2.100s"></i><i style="left:63.043%;width:2.674%;background-position:64.444% 0;--a:5.10px;animation-delay:-2.175s"></i><i style="left:65.217%;width:2.674%;background-position:66.667% 0;--a:5.25px;animation-delay:-2.250s"></i><i style="left:67.391%;width:2.674%;background-position:68.889% 0;--a:5.40px;animation-delay:-2.325s"></i><i style="left:69.565%;width:2.674%;background-position:71.111% 0;--a:5.55px;animation-delay:-2.400s"></i><i style="left:71.739%;width:2.674%;background-position:73.333% 0;--a:5.70px;animation-delay:-2.475s"></i><i style="left:73.913%;width:2.674%;background-position:75.556% 0;--a:5.85px;animation-delay:-2.550s"></i><i style="left:76.087%;width:2.674%;background-position:77.778% 0;--a:6.00px;animation-delay:-2.625s"></i><i style="left:78.261%;width:2.674%;background-position:80.000% 0;--a:6.15px;animation-delay:-2.700s"></i><i style="left:80.435%;width:2.674%;background-position:82.222% 0;--a:6.30px;animation-delay:-2.775s"></i><i style="left:82.609%;width:2.674%;background-position:84.444% 0;--a:6.45px;animation-delay:-2.850s"></i><i style="left:84.783%;width:2.674%;background-position:86.667% 0;--a:6.60px;animation-delay:-2.925s"></i><i style="left:86.957%;width:2.674%;background-position:88.889% 0;--a:6.75px;animation-delay:-3.000s"></i><i style="left:89.130%;width:2.674%;background-position:91.111% 0;--a:6.90px;animation-delay:-3.075s"></i><i style="left:91.304%;width:2.674%;background-position:93.333% 0;--a:7.05px;animation-delay:-3.150s"></i><i style="left:93.478%;width:2.674%;background-position:95.556% 0;--a:7.20px;animation-delay:-3.225s"></i><i style="left:95.652%;width:2.674%;background-position:97.778% 0;--a:7.35px;animation-delay:-3.300s"></i><i style="left:97.826%;width:2.674%;background-position:100.000% 0;--a:7.50px;animation-delay:-3.375s"></i></div></div>
-<img src="media/logo-full.png" alt="BIOMOTOR Sport &amp; Fitness" style="height:108px;width:auto;max-width:100%;display:block">
+<div class="flagbox"><div class="flagpole"></div><div class="flag"></div></div>
+<div class="bml" style="width:402px;max-width:100%"><img src="media/logo-hd.webp" alt="BIOMOTOR Sport &amp; Fitness"></div>
+<script>
+(function(){
+/* Indian flag and BIOMOTOR logo, drawn on canvas so every edge stays sharp on any screen */
+var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches,T=Math.PI*2,items=[],running=false;
+function clamp(x){return x<0?0:x>1?1:x}
+function out3(x){x=clamp(x);return 1-Math.pow(1-x,3)}
+function back(x){x=clamp(x)-1;return 1+2.2*x*x*x+1.2*x*x}
+function add(el,draw){var it={el:el,draw:draw,on:false,t0:null};items.push(it);
+  if('IntersectionObserver' in window)new IntersectionObserver(function(es){it.on=es[es.length-1].isIntersecting;kick()}).observe(el);else it.on=true;
+  kick();return it}
+function kick(){if(!running&&!document.hidden){running=true;requestAnimationFrame(loop)}}
+function loop(now){var busy=false;items.forEach(function(it){if(it.on&&!it.off&&it.draw(now)!==false)busy=true});
+  if(busy&&!document.hidden&&!calm)requestAnimationFrame(loop);else running=false}
+document.addEventListener('visibilitychange',kick);
+function fit(c,w,h){var d=Math.min(window.devicePixelRatio||1,3),W=Math.round(w*d),H=Math.round(h*d);if(c.width!==W||c.height!==H){c.width=W;c.height=H}return d}
+
+function flag(box){
+  var c=document.createElement('canvas'),g=c.getContext('2d'),W,H,P;box.style.background='none';box.appendChild(c);
+  function size(){W=box.clientWidth;H=box.clientHeight;P=Math.round(H*.17);c.style.cssText='position:absolute;left:'+-P+'px;top:'+-P+'px;width:'+(W+2*P)+'px;height:'+(H+2*P)+'px'}
+  size();window.addEventListener('resize',function(){size();kick()});
+  function draw(now){
+    if(!W)size();if(!W)return;
+    var d=fit(c,W+2*P,H+2*P),t=calm?.6:now/1000,K=9.2,M=1.5,A=H*.05;
+    function ph(u,v){return K*u+M*v-t*3.3}
+    function ph2(u,v){return 1.75*(K*u+M*v)-t*4.4+1}
+    function env(u){return Math.pow(u,.75)}
+    function pt(u,v){var e=env(u),a=ph(u,v),b=ph2(u,v);return[W*(u-.012*e+.011*e*Math.cos(a)),H*v+A*e*(Math.sin(a)+.28*Math.sin(b))]}
+    function band(a,b){var i,p;g.beginPath();for(i=0;i<=60;i++){p=pt(i/60,a);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}
+      for(i=1;i<=12;i++){p=pt(1,a+(b-a)*i/12);g.lineTo(p[0],p[1])}for(i=59;i>=0;i--){p=pt(i/60,b);g.lineTo(p[0],p[1])}g.closePath()}
+    g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W+2*P,H+2*P);g.translate(P,P);
+    g.save();g.shadowColor='rgba(0,0,0,.38)';g.shadowBlur=H*.07*d;g.shadowOffsetY=H*.045*d;band(0,1);g.fillStyle='#fff';g.fill();g.restore();
+    band(0,1/3);g.fillStyle='#FF9933';g.fill();band(2/3,1);g.fillStyle='#138808';g.fill();
+    var r=.148,i,j,q;function ck(x,y){return pt(.5+x*r*H/W,.5+y*r)}
+    g.strokeStyle=g.fillStyle='#000080';g.lineWidth=H*.0125;g.beginPath();
+    for(i=0;i<=72;i++){q=ck(Math.cos(i/72*T),Math.sin(i/72*T));i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])}g.closePath();g.stroke();
+    for(i=0;i<24;i++){var x=Math.cos(i/24*T),y=Math.sin(i/24*T),n=.028;
+      g.beginPath();[[0,0],[x*.5-y*n,y*.5+x*n],[x*.97,y*.97],[x*.5+y*n,y*.5-x*n]].forEach(function(s,k){q=ck(s[0],s[1]);k?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fill();
+      var o=(i+.5)/24*T;q=ck(Math.cos(o)*.92,Math.sin(o)*.92);g.beginPath();g.arc(q[0],q[1],H*.0052,0,T);g.fill()}
+    q=ck(0,0);g.beginPath();g.arc(q[0],q[1],H*.02,0,T);g.fill();
+    /* folds: light and shade follow the slope of the cloth */
+    var kx=K/W,ky=M/H,k2=kx*kx+ky*ky,s1=K+M,gr=g.createLinearGradient(0,0,kx/k2*s1,ky/k2*s1);
+    for(j=0;j<=48;j++){var f=j/48*s1,e=env(clamp(f/K)),l=e*(Math.cos(f-t*3.3)+.4*Math.cos(1.75*f-t*4.4+1))/1.4;
+      gr.addColorStop(j/48,l>0?'rgba(255,255,255,'+(l*.2).toFixed(3)+')':'rgba(20,10,30,'+(-l*.34).toFixed(3)+')')}
+    band(0,1);g.fillStyle=gr;g.fill();
+    gr=g.createLinearGradient(0,0,W*.05,0);gr.addColorStop(0,'rgba(0,0,0,.28)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fill();
+  }
+  return add(box,draw);
+}
+
+/* logo parts: x,y,w,h in the picture, then x,y in the 900 x 242 logo */
+var S={"base":[0,0,792,484,0.0,0.0],"tag":[796,0,816,68,440.0,158.0],"l0":[0,488,146,111,406.0,90.0],"l1":[150,488,63,112,474.5,89.5],"l2":[217,488,142,116,500.5,88.5],"l3":[363,488,174,112,566.5,89.5],"l4":[541,488,140,116,648.5,88.5],"l5":[685,488,123,112,718.0,89.5],"l6":[812,488,137,116,770.0,88.5],"l7":[953,488,134,112,833.0,89.5],"target":[1091,488,107,107,300.5,0.0],"foot":[1202,488,82,82,286.0,81.5],"cricket":[1288,488,73,73,265.0,138.0],"tennis":[1365,488,57,57,217.0,180.0]};
+var L=['l0','l1','l2','l3','l4','l5','l6','l7'],PX=36,PY=46,VW=900+2*PX,VH=242+2*PY;
+var road=[[40,238],[72,227],[110,217],[160,210],[205,202],[231.1,194],[258,179],[283.5,156.4],[299,131],[306.6,102.2]],high=[[150,60],[185,43],[230,29],[275,25],[327.6,24.8]];
+/* name, centre, radius, path, start, time, turns */
+var B=[['foot',306.6,102.2,19,road,.55,.95,1.5],['cricket',283.5,156.4,17,road.slice(0,8),.78,.85,1.5],['tennis',231.1,194,13,road.slice(0,6),1,.7,1.5],['target',327.6,24.8,25,high,1.05,.6,0]];
+function along(p,t){var f=clamp(t)*(p.length-1),i=Math.min(p.length-2,Math.floor(f)),u=f-i,a=p[Math.max(0,i-1)],b=p[i],c=p[i+1],d=p[Math.min(p.length-1,i+2)];
+  return[0,1].map(function(k){return .5*(2*b[k]+(c[k]-a[k])*u+(2*a[k]-5*b[k]+4*c[k]-d[k])*u*u+(3*b[k]-a[k]-3*c[k]+d[k])*u*u*u)})}
+var sheet=new Image(),white=null,ready=false,failed=false,wait=[];
+sheet.onload=function(){white=document.createElement('canvas');white.width=sheet.width;white.height=sheet.height;var w=white.getContext('2d');w.drawImage(sheet,0,0);w.globalCompositeOperation='source-in';w.fillStyle='#fff';w.fillRect(0,0,white.width,white.height);ready=true;wait.forEach(function(f){f()})};
+sheet.onerror=function(){failed=true;wait.forEach(function(f){f()})};
+sheet.src='media/logo-parts.webp';
+var END=3.1,EVERY=6.5,RUN=2;
+function logo(box){
+  if(calm)return null;
+  var c=document.createElement('canvas'),g=c.getContext('2d'),tmp=document.createElement('canvas'),h=tmp.getContext('2d'),start=null,still=false,it,go=false;
+  c.style.cssText='position:absolute;pointer-events:none;left:'+-PX/9+'%;top:'+-PY/2.42+'%;width:'+VW/9+'%;height:'+VH/2.42+'%';
+  box.classList.add('wait');
+  function put(x,n,im,sc){var s=S[n];x.drawImage(im||sheet,s[0],s[1],s[2],s[3],s[4],s[5],s[2]/2,s[3]/2)}
+  function draw(now){
+    if(!go||!ready)return false;
+    if(start===null){start=now;box.appendChild(c);box.classList.add('live')}
+    var t=(now-start)/1000,idle=t>END?(t-END)%EVERY-(EVERY-RUN):-1,w=box.clientWidth;if(!w)return false;
+    if(t>END&&idle<0&&still&&c.width===still)return;
+    var d=fit(c,w*VW/900,w*VW/900*VH/VW),z=c.width/VW;if(tmp.width!==c.width||tmp.height!==c.height){tmp.width=c.width;tmp.height=c.height}
+    function set(x){x.setTransform(z,0,0,z,PX*z,PY*z);x.imageSmoothingQuality='high'}
+    function wipe(paint,stops,x0,x1,mode,al){h.setTransform(1,0,0,1,0,0);h.globalCompositeOperation='source-over';h.globalAlpha=1;h.clearRect(0,0,tmp.width,tmp.height);set(h);paint(h);
+      h.globalCompositeOperation='destination-in';var gr=h.createLinearGradient(x0,0,x1,-(x1-x0)*.25);stops.forEach(function(s){gr.addColorStop(s[0],'rgba(0,0,0,'+s[1]+')')});h.fillStyle=gr;h.fillRect(-PX,-PY,VW,VH);
+      g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation=mode||'source-over';g.globalAlpha=al==null?1:al;g.drawImage(tmp,0,0);g.restore()}
+    g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);set(g);
+    /* 1. streaks shoot in from the left and build the B */
+    var p=clamp(t/1.15),x=-90+p*(2-p)*640;
+    if(p<1){wipe(function(k){put(k,'base')},[[0,1],[1,0]],x-70,x);
+      wipe(function(k){put(k,'base',white)},[[0,0],[.75,1],[1,0]],x-150,x,'lighter',.9)}
+    else put(g,'base');
+    /* light that keeps running through the finished logo */
+    var y=idle>=0?-160+idle/RUN*1240:-999;
+    if(y>-999&&y<560)wipe(function(k){put(k,'base',white)},[[0,0],[.7,.85],[1,0]],y-170,y,'lighter',.8);
+    /* 2. balls roll up the green line, the target flies in on top */
+    B.forEach(function(b,i){
+      var q=(t-b[5])/b[6];if(q<=0)return;
+      var s=S[b[0]],e=out3(q),n,land=t-b[5]-b[6]*.8,sc=1,rot=(1-e)*-b[7]*T,dy=0;
+      if(land>0&&land<.7)sc=1+.24*Math.exp(-land*6)*Math.sin(land*17);
+      if(idle>=0&&b[7]){var hop=clamp((idle-(b[1]+160)/1240*RUN)/.75);if(hop>0&&hop<1){dy=-Math.sin(hop*Math.PI)*9;rot=(hop*hop*(3-2*hop))*T}}
+      if(idle>=0&&!b[7]){var u=idle-(b[1]+160)/1240*RUN;if(u>0&&u<.7)sc=1+.14*Math.exp(-u*5)*Math.sin(u*18)}
+      function at(q2,al,rr){var o=along(b[4],out3(q2));g.save();g.globalAlpha=al;g.translate(o[0],o[1]+dy);g.rotate(rr);g.scale(sc,sc);g.drawImage(sheet,s[0],s[1],s[2],s[3],s[4]-b[1],s[5]-b[2],s[2]/2,s[3]/2);g.restore()}
+      if(q<1)for(n=5;n>0;n--)if(q-n*.035>0)at(q-n*.035,.16*(1-n/6)*clamp(q*5),rot);
+      at(q,clamp(q*5),rot);
+      if(land>0&&land<.5){var k=land/.5;g.save();g.globalAlpha=(1-k)*.8;g.strokeStyle='#fff';g.lineWidth=3*(1-k)+.5;g.beginPath();g.arc(b[1],b[2],b[3]*(1+k*1.1),0,T);g.stroke();
+        for(n=0;n<8;n++){var an=n/8*T+i,r0=b[3]*(1.15+k*.9),r1=r0+b[3]*.45*(1-k);g.beginPath();g.moveTo(b[1]+Math.cos(an)*r0,b[2]+Math.sin(an)*r0);g.lineTo(b[1]+Math.cos(an)*r1,b[2]+Math.sin(an)*r1);g.stroke()}g.restore()}
+    });
+    /* 3. BIOMOTOR lands letter by letter, white hot, then cools to orange */
+    L.forEach(function(n,i){var q=(t-1.15-i*.075)/.55;if(q<=0)return;var s=S[n],e=back(q),cx=s[4]+s[2]/4,cy=s[5]+s[3]/2;
+      g.save();g.globalAlpha=clamp(q*3);g.translate(cx+(1-e)*70,cy);g.transform(1+(1-clamp(q))*.5,0,-(1-e)*.5,1,0,0);g.translate(-cx,-cy);put(g,n);
+      var hot=1-clamp((q-.35)/1.1);if(hot>0){g.globalAlpha*=hot;put(g,n,white)}g.restore()});
+    /* 4. SPORT & FITNESS */
+    var m=(t-1.95)/.6;if(m>0){if(m<1)wipe(function(k){put(k,'tag')},[[0,1],[1,0]],430+m*510-90,430+m*510);else put(g,'tag')}
+    /* shine over the name */
+    var sh=t>2.3&&t<END?380+(t-2.3)/(END-2.3)*640:y>380?y:-999;
+    if(sh>-999)wipe(function(k){L.forEach(function(n){put(k,n,white)});put(k,'tag',white)},[[0,0],[.5,1],[1,0]],sh-110,sh,'source-over',.75);
+    still=t>END&&idle<0?c.width:false;
+  }
+  it=add(box,draw);
+  function show(){box.classList.remove('wait')}
+  it.play=function(){go=true;if(failed)show();else if(!ready)setTimeout(function(){if(start===null){it.off=true;show()}},2500);kick()};
+  wait.push(function(){if(failed&&go)show();kick()});
+  return it;
+}
+var intro=document.querySelector('.intro'),flags=[].map.call(document.querySelectorAll('.flag'),flag),iL=logo(intro.querySelector('.bml')),hL=logo(document.querySelector('.flagwrap .bml'));
+if(calm)return;
+setTimeout(iL.play,650);
+intro.addEventListener('animationstart',function(e){if(e.animationName==='introOut')hL.play()});
+intro.addEventListener('animationend',function(e){if(e.animationName==='introOut'){intro.style.display='none';iL.off=flags[0].off=true}});
+document.addEventListener('DOMContentLoaded',function(){var f=document.querySelector('footer .bml')||document.querySelectorAll('.bml')[2];if(!f)return;var l=logo(f);
+  if('IntersectionObserver' in window){var o=new IntersectionObserver(function(es){if(es[es.length-1].isIntersecting){o.disconnect();l.play()}},{threshold:.6});o.observe(f)}else l.play()});
+})();
+</script>
 </div>
 </div>
 <div style="border-left:3px solid var(--acc);padding-left:18px;margin:22px 0 0">
@@ -626,7 +749,7 @@ form input:focus,form textarea:focus,a:focus-visible,button:focus-visible{outlin
 <footer class="on-red" style="border-top:3px solid var(--acc);background:var(--bg)">
 <div class="wrap" style="display:flex;flex-wrap:wrap;gap:40px;justify-content:space-between;padding-top:56px;padding-bottom:40px">
 <div style="max-width:420px">
-<img src="media/logo.png" alt="BIOMOTOR Sport &amp; Fitness" style="height:56px;width:auto;max-width:100%;display:block">
+<div class="bml" style="width:260px;max-width:100%"><img src="media/logo-hd.webp" alt="BIOMOTOR Sport &amp; Fitness"></div>
 <div class="h or" style="font-size:22px;margin-top:22px">Not done yet.</div>
 <div class="h" style="font-size:16px;margin-top:6px;color:var(--text)">Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
 <p style="font-size:14px;line-height:1.7;margin:12px 0 0">A sports science and high performance academy building stronger, faster, more resilient athletes through evidence-based training.</p>
