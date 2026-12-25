@@ -152,7 +152,7 @@
   // one camera opening at a time: a newer request stops an older one that is still testing
   let busy = null;
   async function open(o = {}) {
-    if (busy) { busy.dead = true; await busy.done.catch(() => {}); }
+    if (busy) { busy.dead = true; await Promise.race([busy.done.catch(() => {}), new Promise(r => setTimeout(r, 3000))]); } // v287: an opening the browser never answers must not block the next one
     const job = { dead: false }; let end; job.done = new Promise(r => { end = r; }); busy = job;
     try { return await openOne(o, job); } finally { end(); if (busy === job) busy = null; }
   }

@@ -43,6 +43,7 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
 #hud #ht{font-variant-numeric:tabular-nums;letter-spacing:1px}
 #hud span:empty{display:none}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 10px #000;padding:20px;pointer-events:none}
+.helping .ctl{display:none!important}@media(max-width:700px){#stage.helping:not(.max):not(:fullscreen){aspect-ratio:auto!important;min-height:min(380px,calc(100vh - 110px));width:100%!important}}
 .ctl{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
 .ctl .btn{background:var(--hud);border:1px solid rgba(255,255,255,.2);color:#fff}
 #rec{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:none;color:#fff;font-weight:800;font-size:13px;background:rgba(220,38,38,.85);border-radius:99px;padding:3px 10px;pointer-events:none}
@@ -83,7 +84,7 @@ h1{font-size:26px;margin:0;color:var(--or)}h2{margin:0 0 6px;font-size:19px}
  </section>
 
  <section id="stage"><canvas id="cv" width="1280" height="720"></canvas><div id="hud" style="display:none"><span id="hl"></span><span id="ht"></span><span id="hr"></span></div><div id="rec">● REC</div><div id="msg"></div>
-  <div class="ctl"><button class="btn" id="flip" title="Switch between front and back camera">🔄 Camera</button><button class="btn" id="full" title="Bigger screen">⛶ Full screen</button><button class="btn" id="stop">Stop</button></div></section>
+  <div class="ctl"><button class="btn" id="flip" title="Switch between front and back camera">Camera</button><button class="btn" id="full" title="Bigger screen">Full screen</button><button class="btn" id="stop">Stop</button></div></section>
 
  <section id="res" class="card">
   <h2 id="rt">Result</h2>
@@ -303,14 +304,18 @@ let CAMINFO=null,stream=null,raf=0,G=null,lastTs=0,AC=null,flash=0;
 let FACING='user';const MIR=()=>FACING==='user';
 const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
 const DC=document.createElement('canvas'),dcx=DC.getContext('2d',{willReadFrequently:false});
-async function camera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+/* every opening has a number: a camera that answers after the player pressed Stop or Try again is switched off, not left running */
+let CAMN=0;
+async function camera(){const my=++CAMN;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ const mine=s=>{if(my!==CAMN){s.getTracks().forEach(t=>t.stop());throw Object.assign(new Error('A newer camera request replaced this one'),{superseded:true})}return s};
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Object.assign(new Error('no camera support'),{name:'NoCameraSupport'});
  const want=f=>({video:{facingMode:{ideal:f},width:{ideal:MOBILE?1280:1920},height:{ideal:MOBILE?720:1080},frameRate:{ideal:30,max:30}},audio:false});
- if(G&&G.g.hand){/* the hand model works on a small picture: that small picture is cut out of an HD one (see zoom), so a hand 3 m away is still sharp */stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:LITE?1280:1920},height:{ideal:LITE?720:1080},frameRate:{ideal:LITE?30:60}},audio:false})}
- else if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=r.stream;CAMINFO=r.info}else stream=await navigator.mediaDevices.getUserMedia(want(FACING));vid.srcObject=stream;await vid.play();
+ if(G&&G.g.hand){/* the hand model works on a small picture: that small picture is cut out of an HD one (see zoom), so a hand 3 m away is still sharp */stream=mine(await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:FACING},width:{ideal:LITE?1280:1920},height:{ideal:LITE?720:1080},frameRate:{ideal:LITE?30:60}},audio:false}))}
+ else if(window.BMCam){const r=await BMCam.open({facing:FACING,purpose:'game',fps:30});stream=mine(r.stream);CAMINFO=r.info}else stream=mine(await navigator.mediaDevices.getUserMedia(want(FACING)));vid.srcObject=stream;await vid.play();
  {const vw=vid.videoWidth||1280,vh=vid.videoHeight||720,L=Math.max(vw,vh),k=(LITE?Math.min(960,G&&G.g.hand?960:L):G&&G.g.hand?(G.vid?1280:sharp()):MOBILE?Math.min(L,1280):L)/L;cv.width=Math.round(vw*k)&~1;cv.height=Math.round(vh*k)&~1}const ds=Math.min(1,(G&&G.g.hand?(LITE?384:512):LITE?320:MOBILE?384:512)/Math.max(cv.width,cv.height));DC.width=Math.round(cv.width*ds);DC.height=Math.round(cv.height*ds);VIG=null;const ar=cv.width/cv.height,st=$('stage');st.style.aspectRatio=`${cv.width} / ${cv.height}`;st.style.width=`min(100%, calc((100vh - 110px) * ${ar.toFixed(4)}))`}
 /* hand games are drawn, not filmed: on a sharp screen the picture is made as fine as the screen shows it */
 const sharp=()=>Math.round(Math.min(1600,Math.max(1280,Math.max(innerWidth,innerHeight)*(window.devicePixelRatio||1)*.9)));
-function stopAll(){cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function stopAll(){$('stage').classList.remove('helping');CAMN++;cancelAnimationFrame(raf);raf=0;$('msg').innerHTML='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 const W=()=>cv.width,H=()=>cv.height,S=()=>Math.min(W(),H());
 /* landmarks are mirrored so the player moves like in a mirror; x,y in canvas pixels */
 const pt=(L,i)=>L&&L[i]&&(L[i].visibility??1)>.5?{x:(MIR()?1-L[i].x:L[i].x)*W(),y:L[i].y*H()}:null;
@@ -958,14 +963,31 @@ const MAKE={
 
 /* ---------- flow ---------- */
 /* camera opening: a branded card with live steps, camera and body tracking load at the same time, and the camera picture shows while tracking finishes */
-function loadCard(steps){$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
+function loadCard(steps){$('stage').classList.remove('helping');$('msg').innerHTML=`<div style="background:rgba(11,16,48,.86);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px 26px;min-width:min(420px,86%);text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.5)"><img src="logo.png" alt="" style="height:46px;display:block;margin:0 auto 14px">${steps.map(([t,st])=>`<div style="display:flex;align-items:center;gap:12px;font-size:17px;margin:8px 0;opacity:${st==='wait'?.55:1}"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;${st==='done'?'background:#22c55e':st==='now'?'border:3px solid #ff8a1f;border-top-color:transparent;animation:spin .8s linear infinite':'border:2px solid rgba(255,255,255,.4)'}">${st==='done'?'✓':''}</span>${esc(t)}</div>`).join('')}</div>`}
+/* v287: the camera does not open. Many TV browsers never answer (no camera, or a permission question that is not shown), so after a
+   short wait this card says what is wrong and what to do. If the camera still opens while the card is up, the game carries on. */
+const onTV=()=>{try{if(document.documentElement.classList.contains('tvm')||localStorage.getItem('bm_tv_seen')==='1')return true;const m=window.parent!==window&&window.parent.BMTVM;return !!(m&&(m.on||m.tvBrowser))}catch(e){return false}};
+function camHelp(why,id,n){const tv=onTV(),dev=tv?'TV':'device',T={
+  none:['No camera found on this '+dev,tv?'Most TVs have no camera. Use your phone as the camera and watch the game here.':'Connect a camera, or open BIOMOTOR on a phone, tablet or laptop with a camera.'],
+  denied:['The camera is not allowed','Allow the camera for BIOMOTOR in the browser or app settings, then press Try again.'],
+  busy:['The camera is busy','Another app or tab may be using it. Close it, then press Try again.'],
+  slow:['The camera is not answering',tv?'This TV may have no camera, or its browser may block it. Use your phone as the camera and watch the game here.':'If a question about the camera is open, choose Allow. Otherwise press Try again.']}[why];
+ $('stage').classList.add('helping');$('msg').innerHTML=`<div id="camHelp" role="alert" style="pointer-events:auto;background:#0b1030;border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:22px 26px;max-width:min(760px,94%);max-height:100%;overflow:auto;text-shadow:none"><div style="font-size:clamp(20px,3vw,28px);line-height:1.2">${T[0]}</div><div style="font-size:clamp(14px,2vw,18px);font-weight:600;line-height:1.45;margin:8px 0 16px;color:#d5d8f0">${T[1]}</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${tv?'<button class="btn pri" id="chPhone">Use my phone as the camera</button>':''}<button class="btn${tv?'':' pri'}" id="chAgain">Try again</button><button class="btn" id="chBack">Back to games</button></div></div>`;
+ if(tv)$('chPhone').onclick=()=>{const u=new URL('../tv.html',location.href).href;G=null;stopAll();try{window.top.location.href=u}catch(e){location.href=u}};
+ $('chAgain').onclick=()=>start(id,n);$('chBack').onclick=()=>$('stop').click();$(tv?'chPhone':'chAgain').focus()}
+const camWhy=e=>({NotFoundError:'none',DevicesNotFoundError:'none',OverconstrainedError:'none',NoCameraSupport:'none',NotAllowedError:'denied',SecurityError:'denied',NotReadableError:'busy',TrackStartError:'busy'})[e&&e.name]||'slow';
+const hasCam=()=>navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices?navigator.mediaDevices.enumerateDevices().then(l=>l.some(d=>d.kind==='videoinput'),()=>true):Promise.resolve(true);
 async function start(id,n=1){const g=GAMES.find(x=>x.id===id),c=cfg(id);G={g,n:g.duo?n:1,phase:'load',end:false,sec:c.dur==='auto'?g.sec:c.dur,snd:c.snd,vid:c.vid==='auto'?!LITE&&!g.hand:!!c.vid,vauto:c.vid==='auto',auto:c.spd==='auto'&&!g.calm,k:c.spd==='auto'?.9:c.spd};POPS=[];PARTS=[];SM=[];SHOCK=[];HANDS=[];ZL=null;ZI=0;ZW='';FR=PR=null;PM=9;PI=0;PZW='';PT=0;PBAD=0;LAST=[];LV=null;Object.assign(FAR,{on:false,h:null,L:null,none:0,tries:0,seed:0,busy:false,was:false,gone:[],force:0});show('stage');hud('','');$('ht').textContent='';
+ const me=G;
  beep(10,.01,.001); /* unlock sound on the Play tap */
- const st={cam:'now',trk:'now'};const draw=()=>loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
- const pc=camera().then(()=>{st.cam='done';draw();lastTs=0;if(!raf)loop()}),pe=trackStart(g.hand?'hand':'pose',G.n).then(ok=>ok||(g.hand?handEngine():engine())).then(()=>{st.trk='done';draw()});
- try{await pc}catch(e){$('msg').innerHTML='';say('Camera not available. Allow camera access for BIOMOTOR in the browser or app settings, then try again.');return}
- try{await pe}catch(e){$('msg').innerHTML='';say((g.hand?'Hand':'Body')+' tracking could not load. Check the internet connection and try again.');return}
- if(!G||G.g!==g)return;if(!g.hand&&!TW)await poses(G.n);vfc();if(G.vid)prepVideo().then(v=>{VPREP=v});await new Promise(r=>setTimeout(r,350));G.phase='intro';G.t0=performance.now()}
+ const st={cam:'now',trk:'now',help:false};const draw=()=>st.help||G!==me||loadCard([['Opening the camera',st.cam],[g.hand?'Loading hand tracking':'Loading body tracking',st.trk],[g.hand?'Finding your hand':'Finding you',st.cam==='done'&&st.trk==='done'?'now':'wait']]);draw();
+ const help=w=>{if(G!==me||st.cam==='done')return;st.help=true;camHelp(w,id,n)};
+ const t1=setTimeout(()=>hasCam().then(ok=>{if(!ok)help('none')}),4000),t2=setTimeout(()=>{if(!st.help)help('slow')},g.hand?12000:20000),off=()=>{clearTimeout(t1);clearTimeout(t2)};
+ const pc=camera().finally(off).then(()=>{st.cam='done';st.help=false;draw();lastTs=0;if(!raf)loop()}),pe=trackStart(g.hand?'hand':'pose',G.n).then(ok=>ok||(g.hand?handEngine():engine())).then(()=>{st.trk='done';draw()});
+ pe.catch(()=>{});try{await pc}catch(e){if(G===me&&!(e&&e.superseded))help(camWhy(e));return}
+ if(G!==me)return;
+ try{await pe}catch(e){if(G!==me)return;$('msg').innerHTML='';say((g.hand?'Hand':'Body')+' tracking could not load. Check the internet connection and try again.');return}
+ if(G!==me)return;if(!g.hand&&!TW)await poses(G.n);vfc();if(G.vid)prepVideo().then(v=>{VPREP=v});await new Promise(r=>setTimeout(r,350));if(G!==me)return;G.phase='intro';G.t0=performance.now()}
 /* where to stand: a body outline per player that turns green when the player is in the right place */
 function guide(Ls,now){const n=G.n,out=[];
  for(let i=0;i<n;i++){const L=Ls[i],cxp=n>1?W()*(i?.75:.25):W()/2,h=H()*.78,w=h*.34,top=H()*.11;
@@ -1041,12 +1063,16 @@ async function finish(){const g=G.g,r=G.game.result(),two=G.n>1;const vp=recStop
  $('clip').style.display='none';$('vbtn').innerHTML=noVid?'':'<span class="note" style="font-size:15px;font-weight:700">⏳ Preparing your game video…</span>';
  const blob=await Promise.race([vp,new Promise(r=>setTimeout(()=>r(null),15000))]);stopAll();if(noVid)$('vbtn').innerHTML='<span class="note">Game video is off'+(LITE||g.hand?' so the game stays fast':'')+'. Turn it on with ⚙ on the game card.</span>';else showClip(blob,g)}
 $('stop').onclick=async()=>{G=null;stopAll();await Promise.race([recStop(),new Promise(r=>setTimeout(r,3000))]);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});$('stage').classList.remove('max');show('menu');drawMenu()};
+/* v287: button pictures are drawn (SVG); many TV fonts have no such symbols and show an empty box */
+const ICO=(p)=>`<svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-.22em;margin-right:.35em">${p}</svg>`;
+$('flip').innerHTML=ICO('<path d="M4 11a8 8 0 0 1 14-4.5L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.5L3 15M3 20v-5h5"/>')+'Camera';
 /* bigger screen: real full screen where the browser allows it, otherwise fill the window */
-function fsLabel(){$('full').textContent=(document.fullscreenElement||$('stage').classList.contains('max'))?'🗗 Smaller':'⛶ Full screen'}
+function fsLabel(){$('full').innerHTML=(document.fullscreenElement||$('stage').classList.contains('max'))?ICO('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>')+'Smaller':ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')+'Full screen'}
+fsLabel();
 $('full').onclick=()=>{const st=$('stage');if(document.fullscreenElement){document.exitFullscreen().catch(()=>{})}else if(st.classList.contains('max')){st.classList.remove('max')}else if(st.requestFullscreen&&document.fullscreenEnabled){st.requestFullscreen().catch(()=>st.classList.add('max'))}else st.classList.add('max');setTimeout(fsLabel,150)};
 document.addEventListener('fullscreenchange',fsLabel);
 /* front camera (mirror view) or back camera (usually sharper): switching restarts the player check */
-$('flip').onclick=async()=>{if(!G||G.phase==='play'||G.phase==='end'||G.phase==='done'){if(G&&G.phase==='play')say('Switch the camera before the game starts');return}
+$('flip').onclick=async()=>{if(!stream)return;/* still opening */if(!G||G.phase==='play'||G.phase==='end'||G.phase==='done'){if(G&&G.phase==='play')say('Switch the camera before the game starts');return}
  FACING=MIR()?'environment':'user';SM=[];try{await camera()}catch(e){FACING=MIR()?'environment':'user';try{await camera()}catch(e2){}}if(G&&G.phase==='count'){await recStop();G.phase='check';G.okT=0}};
 $('back').onclick=()=>{show('menu');drawMenu()};
 addEventListener('pagehide',stopAll);
