@@ -434,6 +434,27 @@ BMT.keepLocalCfg=()=>BMT.flag()&&typeof CLOUD_CFG!=='undefined'&&BMT_TEST_REFS.i
 /* ---------- glue with the app's sync (uses app.js globals at call time) ---------- */
 function rowsOf(d){PHBASE=true;try{return toRows(d||{},BMT.ctx).rows}finally{PHBASE=false}}   // the base: what the server holds now
 async function version(){const {data,error}=await SB.rpc('bm_org_version',{p_org:BMT.org});if(error)throw error;return String(data||'')}
+/* v293: the academy settings (org_settings) are saved by the Owner / Organization Admin; the server refuses them from any other login.
+   But some values change by themselves or belong to one person: the counter of printed reports, "this test is already linked", which
+   sensor belongs to which athlete, TV screens, kg / lb, own 3D Motion Lab choice. For a coach every print or download then ended in
+   "1 change(s) not allowed for your role - undone", and a linked Live VBT test was saved again every few seconds. These values now stay
+   on this device for that login and are never sent. A real change of an academy setting is still sent, refused and reported as before. */
+const MY_META=['reports','protoSeeded','vbSt','dvPair','tv','spUnit','wUnit','annSeen','lw'],STAFF_SET=['coach','xp','ppdTpl','fcNormEdits','fcNormCustom'];
+const noSet=()=>typeof CME!=='undefined'&&!!CME&&!!CME.id&&typeof isAdmin==='function'&&!isAdmin(CME);
+const myKey=()=>'bm_mine_'+CME.id+'_'+BMT.org;
+function myGet(){try{const o=JSON.parse(localStorage.getItem(myKey())||'{}');return isObj(o)?o:{}}catch(e){return {}}}
+// before a save: remember my values here and give the base the same ones, so they count as saved
+function myKeep(){if(!noSet()||!CBASE.data||!isObj(db.meta))return;const B=CBASE.data,o=myGet();let ch=false;if(!isObj(B.meta))B.meta={};
+ MY_META.forEach(k=>{const v=db.meta[k];if(same(B.meta[k],v))return;ch=true;if(v===undefined){delete o[k];delete B.meta[k]}else{o[k]=cClone(v);B.meta[k]=cClone(v)}});
+ const mine=isObj(db.motionPrefs)?db.motionPrefs[CME.id]:undefined,was=isObj(B.motionPrefs)?B.motionPrefs[CME.id]:undefined;
+ if(isObj(mine)&&!same(mine,was)){ch=true;o.motionPref=cClone(mine);if(!isObj(B.motionPrefs))B.motionPrefs={};B.motionPrefs[CME.id]=cClone(mine)}
+ if(ch)try{localStorage.setItem(myKey(),JSON.stringify(o))}catch(e){}}
+// after a read: my own values lie over the academy's
+function myOver(data){if(!noSet())return;const o=myGet();if(!Object.keys(o).length)return;data.meta=Object.assign({},isObj(data.meta)?data.meta:{});
+ MY_META.forEach(k=>{if(o[k]!==undefined)data.meta[k]=k==='vbSt'?Object.assign({},data.meta.vbSt,o.vbSt):o[k]});if(isObj(o.motionPref))data.motionPrefs=Object.assign({},isObj(data.motionPrefs)?data.motionPrefs:{},{[CME.id]:o.motionPref})}
+// a settings object that a page only filled with its starting values (the academy has none yet) is not a change by this person
+const startSet=(k,v)=>k==='anCfg'?Object.values(isObj(v)?v:{}).every(x=>x==='Auto'):k==='rc'?!Object.values(isObj(v)?v:{}).some(x=>Array.isArray(x)&&x.length):true;
+function mySkip(now,base){if(!noSet())return now;[...now.values()].forEach(r=>{if(r.t==='org_settings'&&!STAFF_SET.includes(r.c.key)&&!base.has(r.key)&&startSet(r.c.key,r.c.value))now.delete(r.key)});return now}
 // read the academy and build the app's db shape. Device-only keys come from this device.
 async function load(){
  // the version is asked first: if somebody saves while we read, the next check sees a newer version and reads again
@@ -449,7 +470,7 @@ async function load(){
    // who I am comes from my login and my member row, not from this device
    if(ctx.photos&&mine.photo)pr.photo=mine.photo;pr.first=mine.first||'';pr.last=mine.last||'';pr.pref='';pr.name=mine.name||pr.name||'';pr.email=CME.email||pr.email||'';pr.role=mine.role||CME.role||pr.role;
    if(arr(ctx.detIds).includes(CME.id))D_KEYS.forEach(k=>{pr[k]=mine[k]||''})}}
- bmSafeIds(data);return {remote:data,ver}}
+ myOver(data);bmSafeIds(data);return {remote:data,ver}}
 // lists that only change through server functions: always show what the tables say.
 // (Stage 3b: people are merged like any other list now, so an unsaved local change is not lost when someone else saves.)
 function peopleFrom(remote){RO_KEYS.forEach(k=>{if(remote[k]===undefined)delete db[k];else db[k]=cClone(remote[k])})}
@@ -597,7 +618,7 @@ BMT.fresh=async function(){if(!SB||!CME||BMT.stopped||!CBASE.data||!CBASE.ts||CD
 
 BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BMT.stopped)return;if(cloudPush._run){cloudPush._again=true;return}if(!(await sameUser()))return;cloudPush._run=true;
  let note='';
- try{
+ try{myKeep();
   // 1) someone else saved since our last sync: merge their changes in first
   const v0=await version();
   if(v0!==CBASE.ts){const {remote,ver}=await load();if(!(await sameUser()))throw new Error('another account signed in in this browser');db=Object.assign(seed(),bmPendMerge(CBASE.data,db,remote));peopleFrom(remote);cSetBase(remote,ver);cloudPush._merged=true;keepLocal()}
@@ -610,7 +631,7 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    const snap=cClone(db);if(BMPEND.up)BMPEND.mine=cMine(CBASE.data,snap);
    // 3a) photos (49): upload the new pictures first, so the rows keep only the file ref
    let phr=null,phBefore=null;if(BMT.ctx&&BMT.ctx.photos){phBefore=phRefs(CBASE.data||{},true);phr=await phUpload(snap)}
-   const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const res=await writeRows(SB,BMT.org,rowsOf(CBASE.data),nowT.rows,BMT.ctx);
+   const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const baseR=rowsOf(CBASE.data),res=await writeRows(SB,BMT.org,baseR,mySkip(nowT.rows,baseR),BMT.ctx);
    // 3b) people: one server call; the server checks the role and writes the audit lines (after the athletes above, so new athletes have their id)
    const pc=peopleChanges(CBASE.data,snap,BMT.ctx);let pres=[],perr=null;
    if(pc.changes.length){try{pres=await savePeople(pc.changes)}catch(e){perr=e}}

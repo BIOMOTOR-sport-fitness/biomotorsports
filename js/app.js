@@ -257,7 +257,7 @@ P.dashboard=()=>{
  const C={a:'#ff7a2f',b:'#5fb3ff',c:'#3ee08f',d:'#b18cff',e:'#ffd23f',f:'#ff6fb1'};
  const wkDelta=rows=>{const w=dsWeekly(rows,2);return w[1]};
  const stats=[['Athletes',db.athletes.filter(a=>a.status!=='Inactive').length,'On the roster','athletes','athletes',null,C.a],
-  ['Coaches / Users',db.users.length,'Coaches & staff','coaches-users','users',null,C.b],
+  ['Coaches / Users',db.users.filter(u=>STAFF(u.role)&&!['Inactive','Archived'].includes(u.status)).length,'Coaches & staff','coaches-users','users',null,C.b],
   ['Testing Sessions',db.sessions.filter(s=>s.status!=='Cancelled').length,'Sessions run','testing','sessions',wkDelta(db.sessions.filter(s=>s.status!=='Cancelled')),C.c],
   ['Test Results',db.results.length,'Results logged','testing','results',wkDelta(db.results),C.d],
   ['Active Programs',db.programs.filter(p=>p.status==='Active').length+pdActivePlans().length,`${db.programs.filter(p=>p.status==='Active').length} quick · ${pdActivePlans().length} periodisation`,'programs','programs',null,C.e],
@@ -1596,9 +1596,11 @@ const isoDT=d=>_loc(d)+'T'+hm(d);
 const t12=s=>pd(s).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
 function occurrences(from,to,opt={}){const out=[];const F=pd(from),T=pd(to+'T23:59');
  SCH().forEach(it=>{if(it.archived&&!opt.arch)return;const s0=pd(it.start),e0=pd(it.end||it.start);const dur=e0-s0;const fr=it.recur||'none';const ev=Math.max(1,+it.every||1);const until=it.until?pd(it.until+'T23:59'):null;
-  let s=new Date(s0),n=0;while(n<600){if(until&&s>until)break;if(s>T)break;const e=new Date(+s+dur);const dk=_loc(s);
+  /* every date is worked out from the first one: a monthly item on the 29th-31st falls on the last day of a short month and goes back to its own day after it */
+  const at=k=>{const d=new Date(s0);if(fr==='daily')d.setDate(d.getDate()+ev*k);else if(fr==='weekly')d.setDate(d.getDate()+7*ev*k);else if(fr==='monthly'){d.setDate(1);d.setMonth(d.getMonth()+ev*k);d.setDate(Math.min(s0.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}return d};
+  let s=new Date(s0),n=0;while(n<6000){if(until&&s>until)break;if(s>T)break;const e=new Date(+s+dur);const dk=_loc(s);
    if(e>=F&&!(it.skip||[]).includes(dk))out.push({key:it.id+'@'+dk,it,date:dk,s:new Date(s),e,type:it.type,title:it.title,status:(it.occ&&it.occ[dk]&&it.occ[dk].status)||it.status});
-   if(fr==='none')break;n++;if(fr==='daily')s.setDate(s.getDate()+ev);else if(fr==='weekly')s.setDate(s.getDate()+7*ev);else if(fr==='monthly')s.setMonth(s.getMonth()+ev);else break}});
+   if(!['daily','weekly','monthly'].includes(fr))break;s=at(++n)}});
  if(!opt.onlySch){db.events.filter(e=>e.date>=from&&e.date<=to).forEach(e=>{const s=pd(e.date+'T'+(e.time||'09:00'));out.push({key:'ev:'+e.id,ext:'events',extId:e.id,it:{team:e.team,location:e.location,facility:'',coach:'',equipment:[]},date:e.date,s,e:new Date(+s+36e5),type:e.type==='Testing'?'Testing':e.type==='Match'?'Match':e.type==='Tournament'?'Tournament':e.type==='Meeting'?'Meeting':'Event',title:e.title,status:'scheduled'})});
   db.sessions.filter(x=>x.date>=from&&x.date<=to&&!SCH().some(i=>i.link==='sessions:'+x.id)).forEach(x=>{const s=pd(x.date+'T07:00');out.push({key:'se:'+x.id,ext:'sessions',extId:x.id,it:{team:x.team,facility:'',coach:'',equipment:[]},date:x.date,s,e:new Date(+s+72e5),type:'Testing',title:'🧪 '+x.name,status:x.status==='Cancelled'?'cancelled':x.status==='Completed'?'completed':'scheduled'})})}
  return out.sort((a,b)=>a.s-b.s)}
@@ -3108,7 +3110,7 @@ function orgInit(){const o=db.org;if(o.type===undefined){o.type='Sports Academy'
 const facAddr=f=>[[f.addr1,f.addr2].filter(Boolean).join(' '),[f.city,f.state].filter(Boolean).join(', ')+(f.zip?', '+f.zip:''),f.country].filter(s=>s&&s.trim()).join(' • ');
 function storeKB(){try{return Math.round((localStorage.getItem(KEY)||'').length*2/1024)}catch(e){return 0}}
 P.organization=()=>{orgInit();const o=db.org,D=db.defaults;
- const act=db.athletes.filter(a=>a.status==='Active'||a.status==='Injured').length,coaches=db.users.filter(u=>u.status!=='Inactive').length;
+ const act=db.athletes.filter(a=>a.status==='Active'||a.status==='Injured').length,coaches=db.users.filter(u=>STAFF(u.role)&&!['Inactive','Archived'].includes(u.status)).length;
  const last=(arr,k='date')=>arr.map(x=>x[k]).filter(Boolean).sort().pop();
  const recent=[['Testing results',last(db.results)],['Body Composition',last(db.weighins)],['Workouts',last(db.workouts)],['Lift sets',last(db.lifts)],['Sprints',last(db.speed)],['Testing sessions',last(db.sessions)],['Imports',(db.imports||[]).map(i=>i.date.slice(0,10)).sort().pop()]].filter(x=>x[1]).sort((a,b)=>b[1].localeCompare(a[1]));
  const upS=db.sessions.filter(s=>s.date>=today()&&s.status!=='Cancelled').sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4),upE=db.events.filter(e=>e.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
@@ -3702,7 +3704,7 @@ async function subPay(plan,cycle,manual,addon){const s=subDb();const amt=addon?(
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="subRecord(${manual?"''":`'${plan}','${cycle}',${amt},'${addon||''}'`})">Submit payment</button></div></div>`);
  if(!manual&&await ssQRLib()){try{const q=qrcode(0,'M');q.addData(upiLink(amt,note));q.make();const el=document.getElementById('upiQr');if(el){el.innerHTML=q.createImgTag(6,8).replace('<img','<img style="width:100%;border-radius:12px;background:#fff"');document.getElementById('upiQrNote').textContent='Scan with any UPI app — amount '+inr(amt)+' is filled in'}}catch(e){}}}
 async function subRecord(plan,cycle,amt,addon){const s=subDb();const utr=(document.getElementById('upUtr').value||'').replace(/\s/g,'');
- if(!plan){const f=document.getElementById('upFor').value.split('|');if(f[0]==='addon'){addon=f[1];plan=''}else{plan=f[0];cycle=f[1]}amt=+document.getElementById('upAmt').value;if(!(amt>0)){toast('Enter the amount paid');return}}
+ if(!plan&&!addon){const f=document.getElementById('upFor').value.split('|');if(f[0]==='addon'){addon=f[1];plan=''}else{plan=f[0];cycle=f[1]}amt=+document.getElementById('upAmt').value;if(!(amt>0)){toast('Enter the amount paid');return}}
  if(!/^[A-Za-z0-9]{10,22}$/.test(utr)){toast('Enter the UPI transaction ID / UTR (usually 12 digits)');return}if(s.pays.some(p=>p.utr===utr)){toast('This UTR is already recorded');return}
  let shot='';const f=document.getElementById('upShot').files[0];if(f)shot=await phShrink(f)||'';
  s.pays.unshift({id:uid('py'),plan:plan||db.meta.plan,cycle:cycle||s.cycle,addon:addon||'',amount:amt,utr,payer:document.getElementById('upBy').value.trim(),date:document.getElementById('upDt').value||today(),status:'Pending',shot});save();closeModal();render();toast('Payment submitted — verify it once it shows in your bank')}
@@ -3764,7 +3766,7 @@ function payMark(id){const p=db.payments.find(x=>x.id===id);modal(`<h3 style="ma
 function payMarkSave(id){const p=db.payments.find(x=>x.id===id);const m=document.getElementById('pkM').value,u=document.getElementById('pkU').value.trim();if(m==='UPI'&&!/^[A-Za-z0-9]{10,22}$/.test(u)){toast('Enter the UPI UTR (usually 12 digits)');return}if(u&&db.payments.some(x=>x!==p&&x.utr===u)){toast('This UTR is already used on another payment');return}
  Object.assign(p,{method:m,utr:u,status:'Paid',paidOn:document.getElementById('pkD').value||today()});save();closeModal();render();toast('Payment marked paid')}
 function payRefund(id){const p=db.payments.find(x=>x.id===id);modal(`<h3 style="margin-top:0">Refund</h3><p class="muted">Send the refund from your UPI app first, then record it here.</p><div class="form"><div><label>Refund amount (₹)</label><input id="rfA" type="number" min="1" max="${p.amount-(+p.refund||0)}" value="${p.amount-(+p.refund||0)}"></div><div><label>Reason</label><input id="rfR"></div></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="const v=+document.getElementById('rfA').value;const p=db.payments.find(x=>x.id==='${id}');if(!(v>0)||v>p.amount-(+p.refund||0)){toast('Refund must be between ₹1 and the amount paid');return}p.refund=(+p.refund||0)+v;p.refundReason=document.getElementById('rfR').value;if(p.refund>=p.amount)p.status='Refunded';save();closeModal();render();toast('Refund recorded')">Record refund</button></div>`)}
-function payReceipt(id){const p=db.payments.find(x=>x.id===id),a=byId('athletes',p.athlete)||{},b=brInit(),A=payAcct();p.rno=p.rno||'RCPT-'+today().slice(0,7).replace('-','')+'-'+String(db.payments.filter(x=>x.rno).length+1).padStart(3,'0');save();
+function payReceipt(id){const p=db.payments.find(x=>x.id===id),a=byId('athletes',p.athlete)||{},b=brInit(),A=payAcct();p.rno=p.rno||'RCPT-'+today().slice(0,7).replace('-','')+'-'+String(Math.max(0,...db.payments.map(x=>+String(x.rno||'').split('-').pop()||0))+1).padStart(3,'0');save();
  dlOut(`${p.rno}.html`,docWrap('Receipt '+p.rno,`${brLogo(b)?`<img src="${brLogo(b)}" style="max-height:60px">`:''}<h2>${esc(db.org.name)} — Fee receipt</h2><div>${p.rno} · ${fmtDate(p.paidOn||p.date)}</div><p><b>Received from:</b> ${esc(a.name||'')}${a.parent?' (parent: '+esc(a.parent)+')':''}</p><table><tr><th>Description</th><th>Amount</th></tr><tr><td>${esc(p.for)}${p.note?' — '+esc(p.note):''}</td><td>${inr(p.amount)}</td></tr>${p.refund?`<tr><td>Refund${p.refundReason?' — '+esc(p.refundReason):''}</td><td>−${inr(p.refund)}</td></tr>`:''}<tr><th>Net received</th><th>${inr(p.amount-(+p.refund||0))}</th></tr></table><p>Paid by ${esc(p.method||'UPI')}${p.utr?' · UTR '+esc(p.utr):''}${p.method==='UPI'?' to '+esc(A.upi):''}</p><p>${esc(db.org.address||'')}<br>${esc(db.org.phone||'')} ${esc(db.org.email||'')}</p><p style="color:#6b7280;font-size:12px">Powered by ${esc(b.company)}</p>`),'text/html')}
 function payCsv(){const rows=[['Date','Athlete','For','Note','Amount','Refund','Method','UTR','Status','Due','Paid on'],...db.payments.map(p=>[p.date,nameOf(byId('athletes',p.athlete)),p.for,p.note||'',p.amount,p.refund||0,p.method||'',p.utr||'',payStatus(p),p.due||'',p.paidOn||''])];dlOut(`payments-${today()}.csv`,csvOf(rows),'text/csv')}
 
@@ -4152,7 +4154,7 @@ function agEdit(id){AG.tab='tpl';AG.ed=Shubham.parse(Shubham.stringify(agNorm(by
 function agEditor(){AG.dirty=1;render()}
 function agDirty(){AG.dirty=1;const b=document.getElementById('agSaveBtn');if(b)b.style.opacity=1}
 function agBack(){if(AG.dirty)confirmBox('Leave without saving your changes?',()=>{AG.ed=null;render();scrollTo(0,0)});else{AG.ed=null;render();scrollTo(0,0)}}
-const agIcon=(on,dis,l)=>`<button class="btn sm" style="width:44px;height:40px;padding:0;${dis?'opacity:.35;pointer-events:none':''}" onclick="${on}" title="${l}">${l}</button>`;
+const agIcon=(on,dis,l)=>`<button class="btn sm" ${dis?'disabled ':''}style="width:44px;height:40px;padding:0;${dis?'opacity:.35;pointer-events:none':''}" onclick="${on}" title="${l}">${l}</button>`;
 function agEditorHtml(){const t=AG.ed,E='AG.ed';const sec=(h,sub,body)=>`<div class="card"><h3 style="margin:0 0 6px;font-weight:600;font-size:22px">${h}</h3>${sub?`<p class="muted" style="margin:0 0 14px">${sub}</p>`:''}${body}</div>`;
  const grpList=[...new Set([...agGroups(),...Object.values(t.std).flatMap(s=>Object.keys(s)).filter(x=>x!=='All')])].sort();if(AG.eg!=='All'&&!grpList.includes(AG.eg))grpList.push(AG.eg);
  const details=sec('Details','',`<div class="form"><div class="full"><label>Template name</label><input value="${esc(t.name)}" oninput="${E}.name=this.value;agDirty()" onchange="render()"></div>
@@ -9325,7 +9327,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v292-2026-12-25';
+const BM_APP_VER='biomotor-v293-2026-12-25';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
