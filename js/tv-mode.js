@@ -95,6 +95,48 @@ addEventListener('message', e => {
   if (f && d) { window.focus(); move(f, d); }
 });
 
+/* ---------- ▲ ▼ on the sidebar (v286) ----------
+   Some TV browsers (Sony / Android TV) use the remote's arrow keys to move a mouse pointer. The page never receives those keys, and
+   the browser only scrolls the page itself, so the lower part of the sidebar could not be reached. Two large buttons stay at the
+   bottom of the sidebar: resting the pointer on one scrolls continuously, OK / click jumps one step. Shown in TV mode, and also on
+   a device that has opened the /tv page or is Android without a touch screen – these are TVs even when the browser hides it. */
+const tvLike = () => TVM.on || (LS.get('bm_tv_mode') !== '0' && (LS.get('bm_tv_seen') === '1' || (/Android/i.test(UA) && navigator.maxTouchPoints === 0)));
+st.textContent += `
+#sideScroll{display:none;position:sticky;bottom:0;z-index:3;gap:8px;padding:8px 10px 10px}
+#sideScroll.show{display:flex}
+.side .nav a{scroll-margin:12px 0 76px}
+.side #sideScroll button{flex:1;min-width:0;height:48px;border-radius:14px;border:2px solid var(--accent,#f26a1b);background:#fff;color:var(--accent,#f26a1b);font-size:20px;font-weight:800;line-height:1;cursor:pointer;box-shadow:0 6px 18px -4px rgba(0,0,0,.55)}
+.side #sideScroll button:hover{background:var(--accent,#f26a1b);color:#fff}
+.side #sideScroll button:disabled{background:#ead9dc;color:#a98a90;border-color:#a98a90;cursor:default}`;
+function sideScroll() {
+  const side = document.getElementById('side'); if (!side || document.getElementById('sideScroll')) return;
+  const bar = document.createElement('div'); bar.id = 'sideScroll'; bar.setAttribute('aria-hidden', 'true');   // the arrow-key remote does not need it
+  const mk = (txt, title, dir) => {
+    const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.textContent = txt; b.title = title;
+    let wait = 0, raf = 0;
+    const stop = () => { clearTimeout(wait); cancelAnimationFrame(raf); wait = raf = 0; };
+    const run = t0 => { let last = t0; const step = t => { side.scrollTop += dir * Math.max(1, Math.round((t - last) * 0.45)); last = t; if (!b.disabled && bar.classList.contains('show')) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
+    b.addEventListener('mouseenter', () => { stop(); wait = setTimeout(() => run(performance.now()), 400); });
+    b.addEventListener('mouseleave', stop);
+    b.addEventListener('click', () => { stop(); side.scrollBy({ top: dir * side.clientHeight * 0.6, behavior: 'smooth' }); });
+    bar.appendChild(b); return b;
+  };
+  const up = mk('▲', 'Scroll the menu up', -1), dn = mk('▼', 'Scroll the menu down', 1);
+  side.appendChild(bar);
+  const upd = () => {
+    const max = side.scrollHeight - side.clientHeight;
+    bar.classList.toggle('show', tvLike() && max > 4);
+    up.disabled = side.scrollTop <= 1; dn.disabled = side.scrollTop >= max - 1;
+  };
+  side.addEventListener('scroll', upd, { passive: true }); addEventListener('resize', upd);
+  const nav = document.getElementById('nav');
+  if (nav) new MutationObserver(upd).observe(nav, { childList: true, subtree: true });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(upd); ro.observe(side); if (nav) ro.observe(nav); }
+  new MutationObserver(upd).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });   // TV mode on / off
+  upd();
+}
+sideScroll();
+
 /* ---------- 📺 button next to the bell: every way to use BIOMOTOR on a TV ---------- */
 function btn() {
   const bell = document.getElementById('bellBtn'); if (!bell || document.getElementById('tvTopBtn')) return;

@@ -67,6 +67,7 @@ const st=t=>{$('st').textContent=t};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newCode=()=>{const a=new Uint32Array(6);crypto.getRandomValues(a);return Array.from(a,x=>ABC[x%ABC.length]).join('')};
 const send=m=>{try{S.ch&&S.ch.send({type:'broadcast',event:'tv',payload:Object.assign({from:'tv',to:S.ph},m)})}catch(e){}};
+try{localStorage.setItem('bm_tv_seen','1')}catch(e){}  // this screen is a TV: the platform shows ▲ ▼ on its sidebar
 $('here').onclick=()=>{location.href='games/?tv=1'};
 $('full').onclick=()=>{location.href='./?tv=1'};
 $('full').focus();
