@@ -1692,7 +1692,7 @@ function calSel(o,roster){if(!o)return `<div class="card" id="cSelCard"><div cla
 function calItemOf(key){const [id,d]=key.split('@');return [SCH().find(x=>x.id===id),d]}
 /* js/attendance.js keeps the marks on the server (who, when, every change). Until its SQL file has been run on the project, or in one-device mode, they stay inside the calendar item as before */
 /* an athlete or parent checks in and sees every mark on My Attendance, not in the calendar */
-function calMine(){const u=authUser();return window.BMATT&&u&&(u.role==='Athlete'||u.role==='Parent')?`<div class="card"><div class="eyebrow" style="color:var(--accent);letter-spacing:.2em">Attendance</div><h2 style="margin:4px 0">Event Check-In</h2><p class="muted">Check in with your coach’s live code and see every day that was marked.</p><button class="btn pri" data-ro-ok onclick="go('my-attendance')">Open My Attendance</button></div>`:''}
+function calMine(){const u=authUser();return window.BMATT&&u&&(u.role==='Athlete'||u.role==='Parent')?`<div class="card"><div class="eyebrow" style="color:var(--accent);letter-spacing:.2em">Attendance</div><h2 style="margin:4px 0">Event Check-In</h2><p class="muted">Check in with a photo or your coach’s live code, and see every day that was marked.</p><button class="btn pri" data-ro-ok onclick="go('my-attendance')">Open My Attendance</button></div>`:''}
 function calAttOn(){return !!(window.BMATT&&BMATT.on())}
 function calMarks(it,d){return calAttOn()?BMATT.marks('cal:'+it.id,d):((it.attendance||{})[d]||{})}
 function calAtt(key,aid,v){const [it,d]=calItemOf(key);if(calAttOn()){BMATT.mark('a',aid,v,{day:d,slot:'cal:'+it.id,title:it.title});render();return}it.attendance=it.attendance||{};const A=it.attendance[d]=it.attendance[d]||{};A[aid]=A[aid]===v?undefined:v;if(!A[aid])delete A[aid];save();render()}
@@ -9325,7 +9325,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v291-2026-12-25';
+const BM_APP_VER='biomotor-v292-2026-12-25';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
