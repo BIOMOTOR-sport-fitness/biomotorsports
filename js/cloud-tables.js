@@ -544,7 +544,7 @@ BMT.switched=function(){if(BMT.stopped)return;BMT.stopped=true;try{BMT.msgReset(
  try{const el=document.getElementById('cloudDot');if(el&&typeof cloudDot==='function')el.outerHTML=cloudDot()}catch(e){}};
 // signing out in this tab: forget the last sync, so the next login never merges with the previous login's data
 BMT.reset=function(){try{BMT.msgReset()}catch(e){}CBASE={data:null,ts:null};CDIRTY=false;CPEND=null;try{clearTimeout(cPushT)}catch(e){}
- if(typeof SC!=='undefined'){SC.full=null;SC.on=false}BMT.ctx=null;BMT.org=null;BMT.stopped=false};
+ if(typeof SC!=='undefined'){SC.full=null;SC.on=false}BMT.ctx=null;BMT.org=null;BMT.stopped=false;waitSeen=null};
 
 BMT.me=async function(){BMT.stopped=false;
  if(!SB._bmAuthWatch&&SB.auth&&typeof SB.auth.onAuthStateChange==='function'){SB._bmAuthWatch=1;
@@ -574,7 +574,7 @@ BMT.me=async function(){BMT.stopped=false;
  if(CME.status!=='Active')return;
  try{localStorage.setItem('bm_cme_off',JSON.stringify({me:CME,uid:uid_,at:Date.now()}))}catch(e){}
  await cloudPull();cloudLive();BMT.msgStart();BMT.commLoad().then(ok=>{if(ok)msgRedraw()},()=>{});BMT.mcLoad().then(ok=>{if(ok)mcRedraw()},()=>{});
- if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`)}).catch(()=>{})},1500)};
+ if(isAdmin(CME))setTimeout(()=>{cloudProfiles().then(()=>{const n=(CPROF||[]).filter(a=>a.status==='Pending').length;if(n)toast(`👤 ${n} new account(s) waiting for your approval – Coaches & Users`);BMT.waitCheck()}).catch(()=>{})},1500)};
 
 BMT.pull=async function(rerender){if(!SB||!CME||BMT.stopped)return;if(!BMT.org)BMT.org=CME.org;if(!(await sameUser()))return;
  const rs=typeof bmPendRestore==='function'?await bmPendRestore(false):false;   // v207: changes a reload left waiting on this device
@@ -660,7 +660,7 @@ BMT.live=function(){if(!SB||SB._bmLive||!BMT.org)return;SB._bmLive=1;let t=null;
  const ch=SB.channel('bm_tables_'+BMT.org);
  ['teams','athletes','team_members','test_results','payments','athlete_records','org_records','org_settings','org_members','invites','coach_assignments','athlete_links',
   'athlete_permissions','ranking_prefs','record_shares','athlete_private','member_details','member_contacts']
-  .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},kick));
+  .forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+BMT.org},tb==='org_members'?()=>{kick();setTimeout(BMT.waitCheck,1000)}:kick));
  ch.subscribe()};
 
 // accounts panel (Owner / Organization Admin): the people of this academy and their role / status
@@ -671,6 +671,17 @@ BMT.profiles=async function(){if(!SB||!isAdmin(CME)||!BMT.org)return;
  CPROF=arr(ms).map(m=>{const p=P[m.user_id]||{};return {id:m.user_id,user:m.user_id,name:m.display_name||p.name||p.email||'',email:normEmail(p.email),phone:p.phone||'',
   role:m.role,status:ust[m.status]||'Disabled',owner:m.role==='Owner',created:String(p.created_at||m.joined_at||'').slice(0,10),lastLogin:p.last_login||''}});
  await cLoginInfo();if(cur()==='coaches-users')render()};
+/* v284: new sign-ups. While the app is open the Owner / Organization Admin hears about a new waiting account at once
+   (live connection) or within a minute (small check), not only after the next sign-in. */
+let waitSeen=null,waitOrg='';
+BMT.waitCheck=async function(){if(!SB||!CME||CME.status!=='Active'||!isAdmin(CME)||!BMT.org||OFF.on||BMT.stopped||BMT.waitCheck._run)return;BMT.waitCheck._run=true;
+ try{const org=BMT.org,{data,error}=await SB.from('org_members').select('user_id').eq('org_id',org).eq('status','Pending');if(error||BMT.org!==org)return;
+  const ids=arr(data).map(x=>x.user_id),first=waitSeen===null||waitOrg!==org,fresh=first?[]:ids.filter(i=>!waitSeen.has(i)),same=!first&&!fresh.length&&ids.length===waitSeen.size;
+  waitSeen=new Set(ids);waitOrg=org;if(first||same)return;
+  await cloudProfiles();if(fresh.length){const n=fresh.map(i=>(arr(CPROF).find(x=>x.id===i)||{}).name).filter(Boolean).join(', ');toast(`👤 New account waiting for your approval${n?': '+n:''} – Coaches & Users`)}
+  cRefreshView()}catch(e){}finally{BMT.waitCheck._run=false}};
+if(typeof document!=='undefined'){setInterval(()=>{if(document.visibilityState==='visible')BMT.waitCheck()},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(BMT.waitCheck,1500)})}
 BMT.profUpd=async function(id,patch,msg){const m={};if(patch.role)m.role=patch.role;
  if(patch.status)m.status=['Active','Pending','Disabled','Removed'].includes(patch.status)?patch.status:'Disabled';
  if(Object.keys(m).length){const {data,error}=await SB.from('org_members').update(m).eq('org_id',BMT.org).eq('user_id',id).select('user_id');
