@@ -224,6 +224,8 @@ function useKey(k) { TV.key = k; unlink(TV); if (TV.keyL) TV.keyL.close(); TV.ke
 function newCode() {
   if (TV.codeL) TV.codeL.close(); TV.code = rnd(6, ABC); TV.codeAt = Date.now();
   const c = TV.code; TV.codeL = line('bmrc-' + c, m => {
+    // Games → Connect to TV on a phone of the same account, while this TV shows the platform: go to the TV page with this same code
+    if (m.t === 'tv-open' && c === TV.code) { const me = uid(); if (me && m.u === me) { TV.code = ''; location.href = 'tv.html#c=' + c; } return; }
     if (m.t !== 'rc-join' || c !== TV.code || !okKey(m.key)) return;
     const me = uid(); if (me && m.u !== me) { TV.codeL.send({ t: 'rc-deny', ph: m.ph }); return; }
     TV.codeL.send({ t: 'rc-ok', ph: m.ph }); LS.set('bm_tvr_key', m.key); useKey(m.key); newCode();
@@ -259,7 +261,7 @@ const SET = { sp: +LS.get('bm_tvr_sp') || 1, vib: LS.get('bm_tvr_vib') !== '0' }
 const direct = () => !!(REM.dc && REM.dc.readyState === 'open');
 const send = (m, cloud) => { const x = Object.assign({ from: 'ph', u: uid() }, m); if (!cloud && direct()) { try { REM.dc.send(JSON.stringify(x)); return; } catch (e) {} } if (REM.L) REM.L.send(x); };
 const buzz = () => { try { if (SET.vib && navigator.vibrate) navigator.vibrate(12); } catch (e) {} };
-const msg = t => { const e = document.getElementById('tvrMsg'); if (e) e.textContent = t; };
+const msg = t => { const e = document.getElementById('tvrMsg'); if (e) e.textContent = t; }, msg0 = msg;
 const clean = raw => { const m = String(raw || '').match(/[?&]remote=([A-Za-z0-9]{6})\b/); return (m ? m[1] : String(raw || '')).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
 function join(raw) {
   const code = clean(raw); if (code.length !== 6) { msg('Type the 6 letters / numbers shown on the TV.'); return; }
@@ -273,14 +275,15 @@ function join(raw) {
 }
 function stopTries() { REM.tries.splice(0).forEach(x => x.close()); }
 /* read the TV's QR code with the camera (also inside the Android app) */
-function scan() {
+function scan(then, tell) {   // then(code): what to do with the code (default: phone remote); tell(text): where to show a message
+  const msg = tell || msg0; if (document.getElementById('tvrCam')) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('No camera here. Type the code.'); return; }
   const o = document.createElement('div'); o.id = 'tvrCam'; o.innerHTML = '<video muted playsinline autoplay></video><div></div><p>Point the camera at the QR code on the TV</p><button type="button">Cancel</button>'; document.body.appendChild(o);
   const v = o.querySelector('video'), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); let st = null, off = false;
   const stop = () => { off = true; if (st) st.getTracks().forEach(t => t.stop()); o.remove(); }; o.querySelector('button').onclick = stop;
   (window.jsQR ? Promise.resolve() : load('js/vendor/jsqr.js')).then(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } })).then(s => { if (off) { s.getTracks().forEach(t => t.stop()); return; } st = s; v.srcObject = s; v.play().catch(() => {});
     const look = () => { if (off) return; const w = v.videoWidth, h = v.videoHeight; if (w) { const k = Math.min(1, 800 / Math.max(w, h)); c.width = w * k; c.height = h * k; x.drawImage(v, 0, 0, c.width, c.height); const q = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' });
-      if (q && /^https:\/\/([\w-]+\.)*biomotorsports\.com\/\?remote=[A-Z0-9]{6}$/.test(q.data)) { buzz(); stop(); const i = document.getElementById('tvrCode'); if (i) i.value = clean(q.data); join(q.data); return; } } setTimeout(look, 120); }; look(); })
+      if (q && /^https:\/\/([\w-]+\.)*biomotorsports\.com\/\?remote=[A-Z0-9]{6}$/.test(q.data)) { buzz(); stop(); if (then) { then(clean(q.data)); return; } const i = document.getElementById('tvrCode'); if (i) i.value = clean(q.data); join(q.data); return; } } setTimeout(look, 120); }; look(); })
     .catch(e => { stop(); msg(e && e.name === 'NotAllowedError' ? 'The camera is not allowed. Allow it in the settings, or type the code.' : 'The camera did not open. Type the code.'); });
 }
 const I = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`, UP = 'M5 15l7-7 7 7', DN = 'M5 9l7 7 7-7', LT = 'M15 5l-7 7 7 7', RT = 'M9 5l7 7-7 7';
@@ -378,5 +381,7 @@ TVM.remoteCard = () => `<div class="card" style="margin:0 0 10px;border:2px soli
   if (!c || isTV()) return; let n = 0;
   const t = setInterval(() => { if (++n > 600) { clearInterval(t); return; } if (!uid() || !window.tvPlatformOpen) return; clearInterval(t); try { sessionStorage.removeItem('bm_tvr_ask'); } catch (e) {} setTimeout(() => { asked = c; tvPlatformOpen(); asked = ''; msg('Press Connect to use this phone as the TV remote.'); }, 900); }, 500);
 })();
-window.BMTVR = { join, open, close, scan, isTV };
+/* ask a TV that shows the platform to open its TV page (the game picture is shown there); returns a function that ends the asking */
+function openPage(code) { const say = () => L.send({ t: 'tv-open', u: uid() }), L = line('bmrc-' + code, () => {}, say), t = setInterval(say, 2000); let on = true; const end = () => { if (!on) return; on = false; clearInterval(t); L.close(); }; setTimeout(end, 20000); return end; }
+window.BMTVR = { join, open, close, scan, isTV, openPage };
 })();

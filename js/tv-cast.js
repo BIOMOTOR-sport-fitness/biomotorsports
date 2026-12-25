@@ -44,6 +44,9 @@ function stream() {
 }
 function say(msg, ok) { TV.msg = msg; TV.ok = !!ok; tvBarDraw(); const m = document.getElementById('tvMsg'); if (m) { m.textContent = msg; m.style.color = ok ? 'var(--green,#16a34a)' : ''; } }
 
+const endAsk = () => { if (TV.ask) TV.ask(); TV.ask = null; };
+/* v290: read the QR code on the TV with this device's camera and connect at once */
+function tvScan() { if (!window.BMTVR) return; BMTVR.scan(c => { const i = document.getElementById('tvCode'); if (i) i.value = c; tvConnect(c); }, say); }
 async function tvConnect(raw, src) {
   const code = cleanCode(raw);
   if (code.length !== 6) return say('Type the 6 letters / numbers shown on the TV.');
@@ -62,6 +65,7 @@ async function tvConnect(raw, src) {
   Object.assign(TV, { on: true, src: src === 'screen' ? 'screen' : 'game', code, ph: rid(), ch, pc: null, st: '', stAt: 0 });
   try { localStorage.setItem('bm_tv_code', code); } catch (e) {}
   say('Looking for the TV…');
+  endAsk(); if (src !== 'screen' && window.BMTVR && BMTVR.openPage) TV.ask = BMTVR.openPage(code);   // v290: the code can also come from the box on the TV's platform page
   ch.on('broadcast', { event: 'tv' }, ({ payload: m }) => onMsg(m || {})).subscribe(st => {
     if (st === 'SUBSCRIBED') { send({ t: 'join' }); clearInterval(TV.joinT); TV.joinT = setInterval(() => { if (!TV.pc) send({ t: 'join' }); }, 2000); }
     else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') say('Could not reach the BIOMOTOR cloud. Check the internet and try again.');
@@ -81,7 +85,7 @@ async function onMsg(m) {
   } catch (e) { say('TV connection problem: ' + String(e && e.message || e).slice(0, 120)); }
 }
 async function startPeer() {
-  clearInterval(TV.joinT);
+  clearInterval(TV.joinT); endAsk();
   const s = stream();
   if (!s || !TV.track) { tvStop(true); return say(TV.src === 'screen' ? 'Screen sharing stopped – press Share again.' : 'Open the Games page first, then connect the TV.'); }
   const pc = TV.pc = new RTCPeerConnection({ iceServers: ICE });
@@ -108,7 +112,7 @@ function sendState(force) {
 }
 function tvStop(tell) {
   if (tell && TV.ch) send({ t: 'bye' });
-  clearInterval(TV.joinT); clearTimeout(TV.failT);
+  clearInterval(TV.joinT); clearTimeout(TV.failT); endAsk();
   try { TV.pc && TV.pc.close(); } catch (e) {}
   try { TV.track && TV.track.stop(); } catch (e) {}
   try { TV.scr && TV.scr.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -142,8 +146,9 @@ function tvOpen() {
   modal(`<h3 style="margin-top:0">📺 Play BIOMOTOR Games on a TV</h3>
   <p class="muted" style="margin-top:0">This phone, tablet or laptop keeps the camera and runs the game – put it at waist height just below the TV, facing you, and step back 2–3 m. The TV only shows the game.</p>
   <div class="card" style="margin:0 0 10px"><b>1. TV with a browser</b> <span class="pill p-ok" style="font-size:11px">Recommended</span>
-   <div class="muted" style="font-size:13px;margin:4px 0 8px">Android TV, Google TV, Fire TV, Samsung / LG smart TV, or a laptop connected to the TV. On the TV open <b>${u}</b> – it shows a code. Same Wi-Fi as this device.</div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tvCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TV code e.g. K7M2QX" value="${E(last)}" style="flex:1;min-width:150px;font-size:20px;letter-spacing:4px;text-transform:uppercase;font-weight:800" onkeydown="if(event.key==='Enter')tvConnect(this.value)">
+   <div class="muted" style="font-size:13px;margin:4px 0 8px">Android TV, Google TV, Fire TV, Samsung / LG smart TV, or a laptop connected to the TV. On the TV open <b>${u}</b>. It shows a QR code and a 6-character code. Same Wi-Fi as this device.</div>
+   ${window.BMTVR ? '<button class="btn pri" id="tvScanBtn" style="width:100%;min-height:46px;margin-bottom:8px" onclick="tvScan()">Scan QR code</button><div class="muted" style="font-size:13px;margin-bottom:6px">or type the code:</div>' : ''}
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tvCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TV code" aria-label="Code on the TV" value="${E(last)}" style="flex:1;min-width:150px;font-size:20px;letter-spacing:4px;text-transform:uppercase;font-weight:800" onkeydown="if(event.key==='Enter')tvConnect(this.value)">
    <button class="btn pri" onclick="tvConnect(document.getElementById('tvCode').value)">Connect</button></div>
    <div id="tvMsg" style="font-size:13px;margin-top:6px;font-weight:600">${E(TV.msg)}</div></div>
   <div class="card" style="margin:0 0 10px"><b>2. Screen mirroring</b><div class="muted" style="font-size:13px;margin-top:4px">
@@ -152,9 +157,9 @@ function tvOpen() {
    <b>Windows laptop:</b> press <i>Windows + K</i> → choose the TV.<br>Then start a game and press <i>⛶ Full screen</i>; turn the phone sideways.</div></div>
   <div class="card" style="margin:0"><b>3. TV or laptop with its own camera</b><div class="muted" style="font-size:13px;margin-top:4px">Open <b>${u}</b> on the TV and press <i>Play on this TV</i>. Use the remote's arrow keys and OK to choose a game.</div></div>
   <div style="text-align:right;margin-top:12px"><button class="btn" onclick="closeModal()">Close</button></div>`);
-  setTimeout(() => { const i = document.getElementById('tvCode'); if (i && !last) i.focus(); }, 50);
+  setTimeout(() => { const i = document.getElementById('tvCode'); if (i && !last && !(navigator.maxTouchPoints > 0)) i.focus(); }, 50);   // on a phone the keyboard would cover the Scan button
 }
-Object.assign(window, { tvConnect, tvStop, tvOpen });
+Object.assign(window, { tvConnect, tvScan, tvStop, tvOpen });
 // close the window once the TV is showing the game
 const _say = say;
 say = function (m, ok) { _say(m, ok); if (ok) setTimeout(() => { try { if (document.getElementById('tvCode')) closeModal(); } catch (e) {} }, 1200); };
