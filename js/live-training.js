@@ -178,7 +178,7 @@ P[KEY] = function () {
    ${canCreate ? createCard() : ''}
    ${canCreate ? wdCard() : ''}
    <div class="card"><div class="row" style="justify-content:space-between"><b>${staff ? 'Live sessions' : u && u.role === 'Parent' ? 'Live sessions of your child' : 'My live sessions'}</b>
-     <button class="btn sm" onclick="ltLoad(true)">↻ Refresh</button></div>
+     <span class="row" style="gap:6px"><button class="btn sm" onclick="ltLoad(true)">↻ Refresh</button>${histAdmin() ? '<button class="btn sm ghost danger" onclick="ltClear()">🗑 Clear history</button>' : ''}</span></div>
      <div id="ltList" style="margin-top:6px">${listHtml()}</div></div>
   </div><div>
    <div class="card"><b>📅 Schedule (next 14 days)</b><div id="ltCal" style="margin-top:6px">${calHtml()}</div></div>
@@ -330,7 +330,7 @@ function listHtml() {
     const link = id && s.my_role === 'coach' && (live || open) ? `<button class="btn sm" onclick="ltShare('${id}')">🔗 Link</button><button class="btn sm" onclick="ltWa('${id}')">💬</button>` : '';
     const cal = id && (live || open) ? `<button class="btn sm ghost" title="Add to calendar" onclick="ltIcs('${id}')">📅</button>` : '';
     return `<div class="lt-row"><div style="flex:1;min-width:180px"><b>${E(s.title)}</b> ${state}${(s.group_size || 1) > 1 ? ` <span class="pill">👥 ${+s.group_size}</span>` : ''}${s.minor ? ' <span class="pill" title="Under 18: the parent can watch">👪 Under 18</span>' : ''}
-      <div class="muted" style="font-size:12.5px">${E(s.athlete_name)} · ${E(fmtWhen(s.started_at || s.starts_at))} · by ${E(s.created_by_name)}</div></div>${btn}${link}${cal}${end}${log}</div>`;
+      <div class="muted" style="font-size:12.5px">${E(s.athlete_name)} · ${E(fmtWhen(s.started_at || s.starts_at))} · by ${E(s.created_by_name)}</div></div>${btn}${link}${cal}${end}${log}${id && !live && !open && histAdmin() ? `<button class="btn sm ghost danger" title="Delete this session" aria-label="Delete this session" onclick="ltDel('one','${id}')">🗑</button>` : ''}</div>`;
   }).join('');
 }
 function listDraw() { const el = document.getElementById('ltList'); if (el) el.innerHTML = listHtml(); const c = document.getElementById('ltCal'); if (c) c.innerHTML = calHtml(); }
@@ -386,6 +386,33 @@ async function ltEnd(id) {
     if (LT.on && LT.id === id) { sig({ t: 'end' }); ltLeave('You ended the session.'); }
     toast('Session ended'); ltLoad(true);
   } catch (e) { toast(errText(e)); }
+}
+/* v285: delete finished sessions (Owner / Organization Admin). The server counts first, so the question shows the real number. */
+const histAdmin = () => { const u = me(); return !!(u && typeof isAdmin === 'function' && isAdmin(u)); };
+const CLR = [['today', 'Today', 'Finished sessions of today'], ['week', 'This week', 'Finished sessions of the last 7 days, today included'], ['older', 'Older than 7 days', 'Keeps the last 7 days'], ['all', 'All history', 'Every finished session']];
+function ltClear() {
+  if (!histAdmin()) return;
+  modal(`<h3 style="margin-top:0">Clear live session history</h3><p class="muted" style="margin-top:0">Choose what to delete. You are asked once more before anything is deleted. Scheduled and live sessions always stay.</p>
+   <div style="display:grid;gap:8px">${CLR.map(([k, t, d]) => `<button class="btn" style="text-align:left;padding:12px 14px" onclick="ltDel('${k}')"><b>${t}</b><br><span class="muted" style="font-size:13px">${d}</span></button>`).join('')}</div>
+   <div style="text-align:right;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+}
+async function ltDel(what, id) {
+  if (!histAdmin() || LT.deling || (what === 'one' ? !UUID.test(id || '') : !CLR.some(c => c[0] === what))) return;
+  LT.deling = true;
+  try {
+    const { data, error } = await SB.rpc('live_delete', { p_org: BMT.org, p_what: what, p_session: id || null, p_dry: true }); if (error) throw error;
+    const n = +(data && data.n) || 0, m = +(data && data.minors) || 0, c = CLR.find(x => x[0] === what);
+    if (!n) return modalNote('Nothing to delete', what === 'one' ? 'This session is already deleted or still open.' : 'There are no finished sessions in this period.');
+    modal(`<h3 style="margin-top:0">Delete ${n} session${n === 1 ? '' : 's'}?</h3><p>${what === 'one' ? 'This session' : E(c[1]) + ': ' + E(c[2].toLowerCase())}. The session and its “Who joined” list are deleted for everyone. <b>This cannot be undone.</b></p>
+     ${m ? `<p class="pill p-warn" style="display:block;white-space:normal;border-radius:12px;padding:10px 12px">👪 ${m} of them ${m === 1 ? 'is' : 'are'} with an athlete under 18. The parent will no longer see ${m === 1 ? 'it' : 'them'}. The date, athlete and coach stay in the audit log.</p>` : ''}
+     <p class="muted">Workout sheets and training logs are not deleted.</p><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" onclick="closeModal()">Keep</button><button class="btn pri" id="ltDelOk">Delete</button></div>`);
+    const b = document.getElementById('ltDelOk'); if (b) b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await SB.rpc('live_delete', { p_org: BMT.org, p_what: what, p_session: id || null, p_dry: false }); if (r.error) throw r.error; const k = +(r.data && r.data.n) || 0; closeModal(); toast(`${k} session${k === 1 ? '' : 's'} deleted`); ltLoad(true); }
+      catch (e) { b.disabled = false; toast(errText(e)); }
+    };
+  } catch (e) { toast(notReady(e) ? 'The server update 71_live_history_delete.sql is needed first' : errText(e)); }
+  finally { LT.deling = false; }
 }
 async function ltLog(id) {
   if (!UUID.test(id)) return;
@@ -1543,7 +1570,7 @@ try { if (typeof updBusy === 'function') { const _ub = updBusy; updBusy = functi
 /* keep the list fresh while the page is open */
 setInterval(() => { if (!LT.on && location.hash === '#' + KEY && document.visibilityState === 'visible') ltLoad(true); }, 20000);
 
-Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet, ltWD, ltRefresh });
+Object.assign(window, { ltLoad, ltCreate, ltJoin, ltEnd, ltClear, ltDel, ltLog, ltAthNote, ltAthFilter, ltLeave, ltShare, ltIcs, ltWa, ltRemSet, ltWD, ltRefresh });
 // the first page may be drawn before this file loads
 try { const n = document.getElementById('nav'); if (n && n.children.length && me()) { if (location.hash === '#' + KEY) render(); else drawNav(cur()); } } catch (e) {}
 })();
