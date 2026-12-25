@@ -672,9 +672,9 @@ function wiUpload(inp){const f=inp.files[0];if(!f)return;const r=new FileReader(
  const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');const hd=rows[0].map(norm);
  const ni=hd.findIndex(h=>h.includes('name')||h==='athlete'),wi=hd.findIndex(h=>h.includes('weight')||h==='kg'||h==='lb'),di=hd.findIndex(h=>h.includes('date'));
  if(ni<0||wi<0){toast('CSV needs “Name” and “Weight” columns');return}
- let ok=0;const miss=[];if(di>=0&&rows[1][di]){const d=new Date(rows[1][di]);if(!isNaN(d))wiDate=d.toISOString().slice(0,10)}
- rows.slice(1).forEach(rw=>{const a=db.athletes.find(x=>norm(x.name)===norm(rw[ni]||''));const v=(rw[wi]||'').trim();if(!v)return;if(a){wiDraft[a.id]=v;ok++}else miss.push(rw[ni])});
- render();modal(`<h3 style="margin-top:0">Spreadsheet loaded</h3><p>${ok} weight(s) filled into the table for ${fmtDate(wiDate)}. Check them, then tap <b>Save weigh-ins</b>.</p>${miss.length?`<p style="color:var(--warn)">Not matched to any athlete: ${esc(miss.join(', '))}</p>`:''}<p class="muted" style="font-size:13px">Columns used: Name, Weight${di>=0?', Date':''}. Values are read in ${WU()}.</p><div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="closeModal()">OK</button></div>`)};r.readAsText(f);inp.value=''}
+ let ok=0,oth=0;const miss=[],day=di>=0?imDate(rows[1][di]):'';if(day)wiDate=day;
+ rows.slice(1).forEach(rw=>{if(day&&rw[di]&&imDate(rw[di])!==day){if((rw[wi]||'').trim())oth++;return}const a=db.athletes.find(x=>norm(x.name)===norm(rw[ni]||''));const v=(rw[wi]||'').trim();if(!v)return;if(a){wiDraft[a.id]=v;ok++}else miss.push(rw[ni])});
+ render();modal(`<h3 style="margin-top:0">Spreadsheet loaded</h3><p>${ok} weight(s) filled into the table for ${fmtDate(wiDate)}. Check them, then tap <b>Save weigh-ins</b>.</p>${oth?`<p style="color:var(--warn)">${oth} row(s) of another date were left out, because this table saves one day. For a file with many dates use Import Centre › Body Composition.</p>`:''}${miss.length?`<p style="color:var(--warn)">Not matched to any athlete: ${esc(miss.join(', '))}</p>`:''}<p class="muted" style="font-size:13px">Columns used: Name, Weight${di>=0?', Date':''}. Values are read in ${WU()}.</p><div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="closeModal()">OK</button></div>`)};r.readAsText(f);inp.value=''}
 
 /* ============ TEAMS & GROUPS ============ */
 function tMembers(t){if(!t)return [];if(!Array.isArray(t.members))t.members=[];
@@ -1559,7 +1559,7 @@ function spImport(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader
  const gps=sl.src==='GPS'||(iT<0&&iS>=0);const yd=iDi>=0&&/yd|yard/.test(H[iDi]);const sU=iS>=0?(/mph/.test(H[iS])?'mph':/km/.test(H[iS])?'kmh':'ms'):'';
  const method={Freelap:'Freelap','Timing gates':'Timing gates',GPS:'GPS','Video app':'Video','Stopwatch app':'Stopwatch'}[sl.src];let ok=0;const miss=new Set();
  rows.slice(1).forEach(r=>{const nm=iA>=0?r[iA]:[r[iF],r[iL]].filter(Boolean).join(' ');const a=db.athletes.find(x=>x.name.toLowerCase().replace(/\s+/g,' ')===String(nm||'').toLowerCase().trim().replace(/\s+/g,' '));if(!a){if(nm)miss.add(nm);return}
-  let date=today();if(iD>=0&&r[iD]){const d=new Date(r[iD]);if(!isNaN(d))date=_loc(d)}
+  let date=today();if(iD>=0&&r[iD])date=imDate(r[iD])||date;
   if(gps){let v=+r[iS];if(!(v>0))return;v=sU==='mph'?v/2.23694:sU==='kmh'?v/3.6:v;db.speed.push({id:uid('sp'),athlete:a.id,date,drill:'Max Velocity (GPS)',distance:'',time:'',topSpeed:+v.toFixed(2),method:'GPS',t:Date.now()+ok});ok++;return}
   const t=+r[iT];if(!(t>0))return;let dist=iDi>=0&&+r[iDi]>0?+r[iDi]*(yd?0.9144:1):dFrom(+sl.dist);const drill=iDr>=0&&r[iDr]?r[iDr]:sl.drill;
   db.speed.push({id:uid('sp'),athlete:a.id,date,drill,distance:+(+dist).toFixed(2)||'',time:t,method,type:/fly/i.test(drill)?'Flying':'Standing',t:Date.now()+ok});ok++});
@@ -2311,7 +2311,7 @@ function imSaveMap(){db.imMaps=db.imMaps||[];const s=imSig();const o={sig:s,type
 function imApplyMap(){const m=(db.imMaps||[]).find(x=>x.sig===imSig());if(!m)return;Object.keys(m.map).forEach(k=>{if(k in IM.map&&(!String(m.map[k]).startsWith('m:')||byId('testlib',String(m.map[k]).slice(2))))IM.map[k]=m.map[k]});Object.assign(IM.unit,m.unit);IM.usedMap=m.date;setTimeout(()=>toast('Saved column mapping applied (from '+fmtDate(m.date)+')'),300)}
 function imName(r){const g=k=>{const i=Object.keys(IM.map).find(i=>IM.map[i]===k);return i!=null?String(r[i]||'').trim():''};const full=g('full')||[g('first'),g('last')].filter(Boolean).join(' ');return {name:full.replace(/\s+/g,' '),email:g('email').toLowerCase()}}
 const findAth=(n,e)=>db.athletes.find(a=>(e&&a.email&&a.email.toLowerCase()===e)||(n&&nrm(a.name)===nrm(n)));
-function imDate(v){if(!v)return '';v=String(v).trim();let m;if(m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/)){let [_,d,mo,y]=m;if(+d<=12&&+mo>12)[d,mo]=[mo,d];y=y.length===2?'20'+y:y;return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}const d=new Date(v);return isNaN(d)?null:_loc(d)}
+function imDate(v){if(!v)return '';v=String(v).trim().replace(/^(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})[ ,T]+\d.*$/,'$1');let m;if((m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))&&m[2]>0&&m[2]<13&&m[3]>0&&m[3]<32)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;if(m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/)){let [_,d,mo,y]=m;if(+d<=12&&+mo>12)[d,mo]=[mo,d];y=y.length===2?'20'+y:y;return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}const d=new Date(v);return isNaN(d)?null:_loc(d)}
 function imValidate(){if(TF[IM.type])return xValidate();const out=[];const cols=Object.entries(IM.map).filter(([,v])=>v);const ty=IM.type;
  IM.rows.forEach((r,ri)=>{const e=[],w=[];const {name,email}=imName(r);const a=findAth(name,email);if(!name&&!email)e.push('No athlete name');
   if(ty==='results'&&!a&&name)e.push('Athlete not found');let any=0;
@@ -9952,7 +9952,7 @@ function ovParse(text){const rows=ovCsv(text.replace(/^﻿/,''));if(rows.length<
  const lb=C.load>=0&&/lb/.test(H[C.load]),num=v=>{const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?null:x};
  const dt=v=>{const s=String(v||'').trim();if(!s)return today();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
   if(m){let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;const [mo,da]=a>12?[b,a]:[a,b];return `${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`}
-  const x=new Date(s);return isNaN(x)?today():x.toISOString().slice(0,10)};
+  const x=new Date(s);return isNaN(x)?today():_loc(x)};
  const aths=nutAthletes(),match=n=>{const s=String(n||'').trim().toLowerCase();if(!s)return '';const a=aths.find(x=>String(x.name).toLowerCase()===s)||aths.find(x=>String(x.name).toLowerCase().includes(s)||s.includes(String(x.name).toLowerCase()));return a?a.id:''};
  const G=new Map();let last=null;
  D.forEach(r=>{const mv=num(r[C.mv]);if(!(mv>0&&mv<6))return;const date=dt(C.date>=0?r[C.date]:''),name=C.ath>=0?String(r[C.ath]).trim():'',ex=C.ex>=0&&String(r[C.ex]).trim()?String(r[C.ex]).trim():'OVR exercise';
