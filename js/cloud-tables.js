@@ -246,7 +246,8 @@ function fromRows(T){
  const clean=o=>{for(const k of Object.keys(o))if(o[k]===null||o[k]==='')delete o[k];return o};
  // teams
  const teams=arr(T.teams).slice().sort(byTime);
- teams.forEach(r=>{ctx.team[appId(r)]=r.id;ctx.teamApp[r.id]=appId(r)});
+ ctx.teamBy={};   // v294 (79): who created a team; a coach with an open lock changes only their own
+ teams.forEach(r=>{ctx.team[appId(r)]=r.id;ctx.teamApp[r.id]=appId(r);if(r.created_by)ctx.teamBy[appId(r)]=r.created_by});
  const athletes=arr(T.athletes).filter(r=>!r.deleted_at).slice().sort(byTime);
  athletes.forEach(r=>{ctx.ath[appId(r)]=r.id;ctx.athApp[r.id]=appId(r)});
  const members={};arr(T.team_members).slice().sort((a,b)=>String(a.added_at||'').localeCompare(String(b.added_at||''))||String(ctx.athApp[a.athlete_id]).localeCompare(String(ctx.athApp[b.athlete_id])))
@@ -455,6 +456,22 @@ function myOver(data){if(!noSet())return;const o=myGet();if(!Object.keys(o).leng
 // a settings object that a page only filled with its starting values (the academy has none yet) is not a change by this person
 const startSet=(k,v)=>k==='anCfg'?Object.values(isObj(v)?v:{}).every(x=>x==='Auto'):k==='rc'?!Object.values(isObj(v)?v:{}).some(x=>Array.isArray(x)&&x.length):true;
 function mySkip(now,base){if(!noSet())return now;[...now.values()].forEach(r=>{if(r.t==='org_settings'&&!STAFF_SET.includes(r.c.key)&&!base.has(r.key)&&startSet(r.c.key,r.c.value))now.delete(r.key)});return now}
+/* v294: settings the Owner can open for one coach (79_coach_locks.sql, js/coach-locks.js). They go through save_coach_setting: the server
+   asks for the lock at every save and writes only that part of the settings, so a coach never sends the rest. What was dealt with here is
+   taken out of the normal save. If the server does not have the function, the change goes the normal way and is refused as before. */
+const LK_ROW={recruiting:['rc'],analytics:['anCfg'],load:['meta','load'],ready:['meta','ready']};
+const lkNorm=(a,v)=>{v=isObj(v)?v:{};return a==='recruiting'?Object.assign({on:true,media:[],crm:[],posts:[]},v):a==='analytics'?Object.assign({vbt:'Auto',gps:'Auto',fd:'Auto',well:'Auto',test:'Auto',grow:'Auto'},v):v};
+async function lockSave(now,base){const out={written:0,locked:[],failed:[]};if(!noSet()||typeof BMLock==='undefined'||!BMLock.server())return out;
+ for(const a of Object.keys(LK_ROW)){const [key,sub]=LK_ROW[a],k='org_settings|'+key,n=now.get(k),b=base.get(k);if(!n)continue;
+  const part=r=>{const v=r&&r.c.value;return sub?(isObj(v)?v[sub]:undefined):v},nv=part(n),bv=part(b);if(same(nv,bv))continue;
+  if(!same(lkNorm(a,nv),lkNorm(a,bv))){const {error}=await SB.rpc('save_coach_setting',{p_org:BMT.org,p_area:a,p_value:isObj(nv)?nv:{}});
+   if(error){const m=String(error.message||'')+' '+String(error.code||'');if(/PGRST202|Could not find the function|42883/i.test(m))return out;
+    if(denyErr(error))out.locked.push(BMLock.name(a));else if(/22023|P0001/.test(m))out.failed.push(BMLock.name(a)+': '+error.message);else throw error}
+   else out.written++}
+  // this part counts as saved (or refused): the normal save must not send it
+  const v=sub?omit(n.c.value,[sub]):bv;if(sub&&bv!==undefined)v[sub]=bv;
+  if(v===undefined)now.delete(k);else now.set(k,Object.assign({},n,{c:Object.assign({},n.c,{value:v})}))}
+ return out}
 // read the academy and build the app's db shape. Device-only keys come from this device.
 async function load(){
  // the version is asked first: if somebody saves while we read, the next check sees a newer version and reads again
@@ -631,7 +648,7 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    const snap=cClone(db);if(BMPEND.up)BMPEND.mine=cMine(CBASE.data,snap);
    // 3a) photos (49): upload the new pictures first, so the rows keep only the file ref
    let phr=null,phBefore=null;if(BMT.ctx&&BMT.ctx.photos){phBefore=phRefs(CBASE.data||{},true);phr=await phUpload(snap)}
-   const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const baseR=rowsOf(CBASE.data),res=await writeRows(SB,BMT.org,baseR,mySkip(nowT.rows,baseR),BMT.ctx);
+   const nowT=toRows(snap,BMT.ctx);if(!(await sameUser()))throw new Error('another account signed in in this browser');const baseR=rowsOf(CBASE.data),nowR=mySkip(nowT.rows,baseR),lk=await lockSave(nowR,baseR),res=await writeRows(SB,BMT.org,baseR,nowR,BMT.ctx);
    // 3b) people: one server call; the server checks the role and writes the audit lines (after the athletes above, so new athletes have their id)
    const pc=peopleChanges(CBASE.data,snap,BMT.ctx);let pres=[],perr=null;
    if(pc.changes.length){try{pres=await savePeople(pc.changes)}catch(e){perr=e}}
@@ -647,7 +664,12 @@ BMT.push=async function(force){if(!SB||!CME||CME.status!=='Active'||!BMT.org||BM
    if(phr&&phr.more)cloudPush._again=true;   // more old photos to move: next save in a moment
    const parts=[];
    if(phr&&phr.failed)parts.push(`${phr.failed} photo(s) not uploaded (${phr.why}); they are kept as before`);
-   if(res.denied.length)parts.push(`${res.denied.length} change(s) not allowed for your role – undone`);
+   // v294: a refused team or setting names the lock instead of "not allowed for your role"
+   if(typeof BMLock!=='undefined'&&BMLock.needs('teams')&&res.denied.some(x=>/^team(s|_members)\|/.test(x.key)))lk.locked.push(BMLock.name('teams'));
+   const den=res.denied.filter(x=>!(lk.locked.length&&/^team(s|_members)\|/.test(x.key)));
+   if(lk.locked.length){parts.push(`${lk.locked.join(', ')}: locked by the Owner – your change was undone`);BMLock.load()}
+   if(lk.failed.length)parts.push(lk.failed.join(' · '));
+   if(den.length)parts.push(`${den.length} change(s) not allowed for your role – undone`);
    if(res.failed.length)parts.push(`${res.failed.length} change(s) failed`);
    const kept=nowT.bad.filter(b=>!(b.ath&&BMT.gone.has(b.ath)));
    if(kept.length)parts.push(`${kept.length} record(s) kept on this device only (${kept[0].why})`);
