@@ -6566,7 +6566,7 @@ async function skBoot(){if(globalThis.BIOMOTOR_CONFIG&&!CLOUD_CFG.fromCode){docu
 const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const APP_URL='https://app.biomotorsports.com/';
 const cRedirect=()=>(typeof bmInApp==='function'&&bmInApp())||!/^https?:$/.test(location.protocol)||/^(localhost|127\.|\[::1\])/.test(location.hostname)?APP_URL:location.origin+location.pathname;
-function cloudLib(){return globalThis.supabase&&globalThis.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=SB_LIB;s.onload=ok;s.onerror=()=>no(new Error('Could not load the Supabase library — check the internet connection'));document.head.appendChild(s)})}
+function cloudLib(){return globalThis.supabase&&globalThis.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=window.BM_OLD?'js/old/supabase.js':SB_LIB;s.onload=ok;s.onerror=()=>no(new Error('Could not load the Supabase library — check the internet connection'));document.head.appendChild(s)})}
 /* ---------- offline mode: the platform keeps working without internet (signed-in device) ----------
    Last good profile is kept on the device (bm_cme_off). Without internet the app opens with it and the data saved on this
    device; changes stay on the device. When the internet is back: sign-in check, cloud data pulled, records created while
@@ -9320,7 +9320,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v287-2026-12-25';
+const BM_APP_VER='biomotor-v288-2026-12-25';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};

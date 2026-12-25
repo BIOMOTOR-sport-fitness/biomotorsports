@@ -34,6 +34,11 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - name: Add Google MediaPipe body tracking (self-hosted)
         run: node tools/fetch-mediapipe.js
+      - name: Copies of the code for older TV browsers (js/old)
+        continue-on-error: true
+        run: |
+          npm i --no-save --no-package-lock esbuild@0.28.2 core-js-bundle@3.52.0 @supabase/supabase-js@2.121.0
+          node tools/old-tv.js
       - name: Make the hosting file from firebase.shubham
         run: node tools/shubham-build.js firebase.shubham
       - name: Publish to Firebase Hosting

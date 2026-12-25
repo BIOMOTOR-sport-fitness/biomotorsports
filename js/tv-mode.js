@@ -10,7 +10,7 @@
 (function () {
 'use strict';
 const UA = navigator.userAgent || '';
-const TV_UA = /Android TV|GoogleTV|Google TV|\bAFT[A-Z]|SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|BRAVIA|HbbTV|CrKey|AppleTV|\bTV Safari|; ?TV\b/i.test(UA);
+const TV_UA = /Android TV|GoogleTV|Google TV|\bAFT[A-Z]|SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|BRAVIA|HbbTV|CrKey|AppleTV|\bTV Safari|; ?TV\b|VIDAA|Viera|PhilipsTV|NETTV|Roku|MiTV|MIBOX|SHIELD|Vewd|OMI\/|Opera TV|SRAF|TV Bro|Puffin\/[\d.]+T|SonyCEBrowser|SonyDTV|LG Browser|Maple|TSBNetTV|Sharp.?TV|AQUOS|TPM\d/i.test(UA);
 const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 if (/[?&]tv=1\b/.test(location.search)) LS.set('bm_tv_mode', '1');
 if (/[?&]tv=0\b/.test(location.search)) LS.set('bm_tv_mode', '0');
@@ -45,10 +45,13 @@ function mark() {
 let mT = null;
 new MutationObserver(() => { if (!TVM.on) return; clearTimeout(mT); mT = setTimeout(mark, 120); }).observe(document.documentElement, { childList: true, subtree: true });
 const BACK = new Set(['Escape', 'GoBack', 'BrowserBack', 'XF86Back']);
+// TV remotes that send only a key number, or the old key names
+const KEYN = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 29460: 'ArrowUp', 29461: 'ArrowDown', 4: 'ArrowLeft', 5: 'ArrowRight', 29443: 'Enter', 13: 'Enter', 27: 'Escape', 166: 'GoBack', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Select: 'Enter', Esc: 'Escape' };
+const keyName = e => !e.key || e.key === 'Unidentified' || e.key === 'Soft Left' ? KEYN[e.keyCode] || '' : KEYN[e.key] && isNaN(e.key) ? KEYN[e.key] : e.key;
 document.addEventListener('keydown', e => {
   if (!TVM.on || e.defaultPrevented) return;
   if ((location.hash || '').startsWith('#tv-')) return;            // leaderboard screens use their own keys
-  const k = e.key, a = document.activeElement, kc = e.keyCode;
+  const k = keyName(e), a = document.activeElement, kc = e.keyCode;
   const typing = a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|reset)$/.test(a.type)));
   if (BACK.has(k) || kc === 10009 || kc === 461) {                  // 10009 Samsung, 461 LG back button
     if (typing && k === 'Escape') { a.blur(); e.preventDefault(); return; }
@@ -57,7 +60,7 @@ document.addEventListener('keydown', e => {
     if (kc === 10009 || kc === 461 || k === 'GoBack' || k === 'BrowserBack') { history.back(); e.preventDefault(); }
     return;
   }
-  if ((k === 'Enter' || k === ' ') && a && a.hasAttribute('data-tvf')) { a.click(); e.preventDefault(); return; }
+  if ((k === 'Enter' || k === ' ') && a && a !== document.body && (a.hasAttribute('data-tvf') || (e.key !== 'Enter' && e.key !== ' ' && !typing))) { a.click(); e.preventDefault(); return; }
   const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[k];
   if (!d) return;
   if (typing && (d[0] !== 0 || (a.tagName === 'TEXTAREA') || a.tagName === 'SELECT')) return;  // left/right move the cursor in a text box
@@ -108,6 +111,7 @@ st.textContent += `
 .side #sideScroll button{flex:1;min-width:0;height:48px;border-radius:14px;border:2px solid var(--accent,#f26a1b);background:#fff;color:var(--accent,#f26a1b);font-size:20px;font-weight:800;line-height:1;cursor:pointer;box-shadow:0 6px 18px -4px rgba(0,0,0,.55)}
 .side #sideScroll button:hover{background:var(--accent,#f26a1b);color:#fff}
 .side #sideScroll button:disabled{background:#ead9dc;color:#a98a90;border-color:#a98a90;cursor:default}`;
+TVM.like = tvLike; TVM.move = move;   // used by the phone remote (tv-remote.js)
 function sideScroll() {
   const side = document.getElementById('side'); if (!side || document.getElementById('sideScroll')) return;
   const bar = document.createElement('div'); bar.id = 'sideScroll'; bar.setAttribute('aria-hidden', 'true');   // the arrow-key remote does not need it
@@ -153,6 +157,7 @@ function tvPlatformOpen() {
   let last = ''; try { last = localStorage.getItem('bm_tv_code') || ''; } catch (e) {}
   const u = E(tvUrl());
   modal(`<h3 style="margin-top:0">📺 BIOMOTOR on a TV</h3>
+  ${TVM.remoteCard && !(window.BMTVR && BMTVR.isTV()) ? TVM.remoteCard() : ''}
   <div class="card" style="margin:0 0 10px"><b>1. Run BIOMOTOR inside the TV</b> <span class="pill p-ok" style="font-size:11px">Whole platform</span>
    <div class="muted" style="font-size:13px;margin-top:4px">Android TV / Google TV, Fire TV, Samsung, LG or Sony smart TV – or a laptop / mini PC on HDMI. On the TV browser open <b>${u}</b> → <i>Open the full BIOMOTOR platform</i>. Sign in once with the TV keyboard; it stays signed in.<br>Remote: <b>arrow keys</b> move, <b>OK</b> opens, <b>Back</b> closes a window or goes back.</div>
    <div style="margin-top:8px"><button class="btn sm" onclick="BMTVM.set(!BMTVM.on);tvPlatformOpen()">${TVM.on ? '✓ TV mode is on here – turn off' : 'Turn on TV mode on this device'}</button></div></div>

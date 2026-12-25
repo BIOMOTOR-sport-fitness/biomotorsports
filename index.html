@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <script>if(/^(www\.)?biomotorsports\.com$/i.test(location.hostname)&&location.pathname==='/'&&!location.hash)location.replace('/site/');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* v288: older TV browsers (Samsung / LG 2020-22, older Android TV) get copies of the code they can read (js/old, made by tools/old-tv.js) */
+(function(){var w=window;w.BM_OLD=0;try{new Function('var a;a?.b??1')}catch(e){w.BM_OLD=2}if(!w.BM_OLD)try{new Function('var a;a??=1')}catch(e){w.BM_OLD=1}
+ w.bmOld=function(f){if(w.BM_OLD>1)document.write('<script src="js/old/'+f+'"><\/script>')};
+ if(w.BM_OLD){document.write('<script src="js/old/polyfill.js"><\/script>');var d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;row-gap:1px;position:absolute';d.innerHTML='<i></i><i></i>';document.documentElement.appendChild(d);if(d.scrollHeight!==1)document.documentElement.className+=' bm-nogap';d.parentNode.removeChild(d)}})()</script>
 <link rel="icon" href="assets/bm-fav.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#c8102e">
@@ -18,6 +22,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link rel="stylesheet" href="css/styles.css">
+<script>if(window.BM_OLD)document.write('<link rel="stylesheet" href="js/old/styles.css">')</script>
 </head>
 <body>
 <div class="app">
@@ -60,13 +65,17 @@
  if(!/^[0-9a-f-]{36}$/i.test(u))u='';sessionStorage.setItem('bm_rec',(bad?'bad':'ok')+'|'+Date.now()+'|'+u)}catch(e){}})()</script>
 <script>globalThis.BIOMOTOR_CONFIG='sk/config.sk'</script>
 <script src="js/cloud-tables.js"></script>
+<script>bmOld('cloud-tables.js')</script>
 <script src="js/bmcam.js"></script>
 <script src="js/app.js"></script>
+<script>bmOld('app.js')</script>
 <script src="js/portal-charts.js"></script>
 <script src="js/expx-autism.js"></script>
+<script>bmOld('expx-autism.js')</script>
 <script src="js/expx-autism-lib.js"></script>
 <script src="js/autism-tools.js"></script>
 <script src="js/expx-rtt.js"></script>
+<script>bmOld('expx-rtt.js')</script>
 <script src="js/expx-rtt-vis.js"></script>
 <script src="js/expx-rtt-inj.js"></script>
 <script src="js/coaching-data.js"></script>
@@ -77,10 +86,12 @@
 <script src="js/gpu-guard.js"></script>
 <script src="js/tv-cast.js"></script>
 <script src="js/tv-mode.js"></script>
+<script src="js/tv-remote.js"></script>
 <script src="js/rpe.js"></script>
 <script src="js/test-protocols-data.js"></script>
 <script src="js/test-protocols-viz.js"></script>
 <script src="js/test-protocols.js"></script>
+<script>bmOld('test-protocols.js')</script>
 <script src="games/native-voice.js"></script>
 <script src="js/live-bg.js"></script>
 <script src="js/live-training.js"></script>

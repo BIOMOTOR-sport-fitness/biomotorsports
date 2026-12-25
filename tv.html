@@ -16,7 +16,7 @@
 :root{--or:#f26a1b;--navy:#121650;--ink:#fff;--mut:#b9bcdc}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#0b0d2a;color:var(--ink);font:2.2vh/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
-#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.7vh;padding:2.5vh 6vw;text-align:center;background:var(--navy)}
+#wait{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.7vh;padding:2.5vh 6vw;text-align:center;background:var(--navy)}
 #wait img{height:11vh;width:auto;background:#fff;border-radius:1.2vh;padding:1vh 1.6vh}
 h1{margin:0;font-size:5vh;line-height:1.1;font-weight:800}
 .code{font:800 12vh/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:2.2vh;color:#fff;background:#1e2468;border:.4vh solid var(--or);border-radius:2vh;padding:1.4vh 3vh 1.4vh 5.2vh}
@@ -28,9 +28,10 @@ ol li span.n{display:inline-block;color:var(--or);font-weight:900;font-size:3.6v
 .btn{font:inherit;font-size:2.6vh;font-weight:800;color:#fff;background:transparent;border:.3vh solid #8f94c8;border-radius:1.2vh;padding:1.4vh 3vh;cursor:pointer}
 .btn:focus,.btn:hover{outline:.5vh solid var(--or);outline-offset:.4vh;border-color:var(--or)}
 .note{font-size:2vh;color:var(--mut);max-width:120vh}
+#qr{width:17vh;height:17vh;background:#fff;border-radius:1.6vh;margin-left:3vh;display:none}#qr svg{display:block;width:100%;height:100%}
 #st{font-size:2.6vh;font-weight:700;color:#ffb27a;min-height:3.4vh}
-video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
-#ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,10,34,.82);text-align:center;padding:5vh}
+video{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+#ov{position:fixed;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(8,10,34,.82);text-align:center;padding:5vh}
 #ov .box{background:#141a5a;border:.3vh solid #2c3380;border-radius:2.4vh;padding:4vh 6vh;max-width:120vh}
 #ov .big{font-size:16vh;font-weight:900;color:var(--or);line-height:1}
 #ov .stars{font-size:7vh;color:#f5b301;letter-spacing:1vh}
@@ -43,7 +44,7 @@ body.live{cursor:none}
  <img src="games/logo.png" alt="BIOMOTOR Sport and Fitness">
  <div class="slogan"><b>NOT DONE YET.</b>Har Mushkil Se Ladenge, Har Manzil Haasil Karenge</div>
  <h1>BIOMOTOR on this TV</h1>
- <div class="code" id="code" aria-live="polite">······</div>
+ <div style="display:flex;align-items:center;justify-content:center"><div class="code" id="code" aria-live="polite">······</div><div id="qr" aria-hidden="true"></div></div>
  <div id="st">Getting a code…</div>
  <ol>
   <li><span class="n">1</span><b>On your phone or computer</b>BIOMOTOR → Games → <i>Connect to TV</i>, or 📺 → <i>Share to TV</i></li>
@@ -51,7 +52,7 @@ body.live{cursor:none}
   <li><span class="n">3</span><b>Place the phone</b>At waist height below the TV, facing you. Step back 2–3 m.</li>
  </ol>
  <div style="display:flex;gap:2vw;flex-wrap:wrap;justify-content:center"><button class="btn" id="full" style="background:var(--or);border-color:var(--or)">Open the full BIOMOTOR platform on this TV</button><button class="btn" id="here">This TV has a camera – play games here</button></div>
- <div class="note">With a code, the phone or computer runs BIOMOTOR and this screen shows the picture. <b>Open the full platform</b> runs BIOMOTOR on the TV itself – sign in once; use the arrow keys, OK and Back on the remote. Children play games with an adult watching.</div>
+ <div class="note"><b>No mouse?</b> On your phone: BIOMOTOR → TV button → <b>Phone remote</b> → scan the picture or type this code. The phone then controls this TV. <b>Open the full platform</b> runs BIOMOTOR on the TV itself; sign in once. Children play games with an adult watching.</div>
 </section>
 <video id="v" autoplay muted playsinline></video>
 <div id="ov" role="status"><div class="box" id="ovb"></div></div>
@@ -72,25 +73,35 @@ $('here').onclick=()=>{location.href='games/?tv=1'};
 $('full').onclick=()=>{location.href='./?tv=1'};
 $('full').focus();
 /* remote: left / right between the two buttons; OK on the live picture turns the sound on (shared screens can have sound) */
-addEventListener('keydown',e=>{if(/^Arrow(Left|Right|Up|Down)$/.test(e.key)&&$('wait').style.display!=='none'){const b=[$('full'),$('here')];const i=b.indexOf(document.activeElement);b[(i+(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)+2)%2].focus();e.preventDefault()}
+const KN={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',13:'Enter',29460:'ArrowUp',29461:'ArrowDown',4:'ArrowLeft',5:'ArrowRight',29443:'Enter',Up:'ArrowUp',Down:'ArrowDown',Left:'ArrowLeft',Right:'ArrowRight',Select:'Enter'};   // remotes that send only numbers or old names
+addEventListener('keydown',ev=>{const e={key:!ev.key||ev.key==='Unidentified'?KN[ev.keyCode]:isNaN(ev.key)&&KN[ev.key]||ev.key,preventDefault:()=>ev.preventDefault()};
+ if(e.key==='Enter'&&ev.key!=='Enter'&&$('wait').style.display!=='none'&&document.activeElement.click){document.activeElement.click();return}
+ if(/^Arrow(Left|Right|Up|Down)$/.test(e.key)&&$('wait').style.display!=='none'){const b=[$('full'),$('here')];const i=b.indexOf(document.activeElement);b[(i+(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)+2)%2].focus();e.preventDefault()}
  if((e.key==='Enter'||e.key===' ')&&document.body.classList.contains('live')){const v=$('v');v.muted=false;v.play().catch(()=>{});$('tag').textContent='BIOMOTOR · '+S.code+' · sound on'}});
 
 function parseCfg(t){const o={};String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]==='#')return;const i=l.indexOf('=');if(i<0)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim().replace(/^['"]|['"]$/g,'');if(k==='url'||k==='key')o[k]=v});return o}
-function lib(){return window.supabase&&window.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=ok;s.onerror=()=>no(new Error('lib'));document.head.appendChild(s)})}
+let old=false;try{new Function('var a;a??=1')}catch(e){old=true}   // older TV browser
+const pre=()=>old&&!window.core?new Promise(ok=>{const s=document.createElement('script');s.src='js/old/polyfill.js';s.onload=s.onerror=ok;document.head.appendChild(s)}):Promise.resolve();
+function lib(){return window.supabase&&window.supabase.createClient?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=old?'js/old/supabase.js':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=ok;s.onerror=()=>no(new Error('lib'));document.head.appendChild(s)})}
 async function boot(){
  try{const r=await fetch('sk/config.sk',{cache:'no-store'});const c=parseCfg(r.ok?await r.text():'');if(!c.url||!c.key)throw new Error('cfg');
-  await lib();S.sb=window.supabase.createClient(c.url.replace(/\/+$/,''),c.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})}
+  await pre();await lib();S.sb=window.supabase.createClient(c.url.replace(/\/+$/,''),c.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})}
  catch(e){st('No internet connection to BIOMOTOR. Check the TV\'s Wi-Fi, then reload this page.');$('code').textContent='------';setTimeout(boot,15000);return}
  fresh()}
+/* the same code as a picture for the phone's camera (Phone remote) */
+function qr(c){const d=$('qr'),go=()=>{const q=window.qrcode(0,'M');q.addData('https://app.biomotorsports.com/?remote='+c);q.make();d.innerHTML=q.createSvgTag({cellSize:4,margin:12,scalable:true});d.style.display='block'};
+ if(window.qrcode)go();else{const s=document.createElement('script');s.src='js/vendor/qrcode.js';s.onload=go;document.head.appendChild(s)}}
 /* a new code: on start, after a game session ends, and every 10 minutes while nobody connects */
 function fresh(){
  closePeer();if(S.ch){try{S.ch.unsubscribe()}catch(e){}S.ch=null}
- S.code=newCode();S.ph='';$('code').textContent=S.code;st('Waiting for your phone…');showWait();
+ S.code=newCode();S.ph='';$('code').textContent=S.code;qr(S.code);st('Waiting for your phone…');showWait();
  const ch=S.ch=S.sb.channel('bmtv-'+S.code,{config:{broadcast:{self:false,ack:false}}});
  ch.on('broadcast',{event:'tv'},({payload:m})=>onMsg(m||{})).subscribe(x=>{if(x==='CHANNEL_ERROR'||x==='TIMED_OUT'){st('Lost the connection to BIOMOTOR – getting a new code…');setTimeout(fresh,5000)}});
  clearTimeout(S.codeT);S.codeT=setTimeout(()=>{if(!S.pc)fresh()},600000)}
 async function onMsg(m){
  if(!m||!m.ph||m.from==='tv')return;
+ /* v288: the phone wants to be the remote: keep its key and open the platform, which then listens to that phone */
+ if(m.t==='rc-join'&&/^[A-Za-z0-9]{32}$/.test(m.key||'')){if(S.pc&&S.pc.connectionState==='connected')return;try{localStorage.setItem('bm_tvr_key',m.key)}catch(e){return}send({t:'rc-ok',ph:m.ph});st('Phone remote connected – opening BIOMOTOR…');setTimeout(()=>{location.href='./?tv=1'},700);return}
  if(m.t==='join'){
   if(S.ph&&S.ph!==m.ph&&S.pc&&S.pc.connectionState==='connected'){const k=S.ph;S.ph=m.ph;send({t:'busy'});S.ph=k;return}
   if(S.ph!==m.ph){closePeer();S.ph=m.ph}

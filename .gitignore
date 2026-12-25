@@ -7,3 +7,4 @@ apps/*/node_modules/
 apps/mobile/android/
 apps/desktop/dist/
 assets/mediapipe/
+js/old/
