@@ -954,7 +954,7 @@ function loadSettings(){const L=LS();modal(`<h3 style="margin-top:0">Load Settin
  <div><label>Deload volume (% of normal)</label><input name="deloadVol" type="number" value="${L.deloadVol}"></div>
  <div><label>Deload intensity drop (% 1RM)</label><input name="deloadInt" type="number" step="0.5" value="${L.deloadInt}"></div>
  <div><label>Round loads to (kg)</label><input name="round" type="number" step="0.5" value="${L.round}"></div>
- <div class="full muted" style="font-size:13px">Used when generating microcycles and when converting % 1RM into kg on workout sheets.</div>
+ <div class="full muted" style="font-size:13px">Used when generating microcycles and when converting % 1RM into kg on workout sheets. They count for the whole academy.</div>
  <div class="full row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn pri">Save</button></div></form>`);
  document.getElementById('lf').onsubmit=e=>{e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=+v);db.meta.load=o;save();closeModal();render();toast('Load settings saved')}}
 function smartImport(){const ps=db.programs.filter(p=>p.status!=='Archived');
@@ -9327,7 +9327,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v294-2026-12-25';
+const BM_APP_VER='biomotor-v295-2026-12-26';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
