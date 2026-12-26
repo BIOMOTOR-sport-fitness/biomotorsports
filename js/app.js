@@ -153,7 +153,7 @@ function cell(c,key,r){
  const f=S[c].fields.find(x=>x.k===key);const v=r[key];
  if(f&&f.t==='ref')return esc(nameOf(byId(f.c,v))||'—');
  if(f&&f.t==='date')return esc(fmtDate(v));
- if(key==='status'){const m={Active:'ok',Approved:'ok',Completed:'ok',Paid:'ok',Pending:'warn',Invited:'warn',Scheduled:'blue',Draft:'blue',Due:'warn',Draft:'blue','Needs changes':'bad',Injured:'bad',Overdue:'bad',Cancelled:'bad'};return `<span class="pill p-${esc(m[v]||'blue')}">${esc(v||'—')}</span>`}
+ if(key==='status'){const m={Active:'ok',Approved:'ok',Completed:'ok',Paid:'ok',Pending:'warn',Invited:'warn',Scheduled:'blue',Draft:'blue',Due:'warn','Needs changes':'bad',Injured:'bad',Overdue:'bad',Cancelled:'bad'};return `<span class="pill p-${esc(m[v]||'blue')}">${esc(v||'—')}</span>`}
  return esc(v??'—');
 }
 function colLabel(c,key){return typeof key==='object'?key.l:(S[c].fields.find(x=>x.k===key)||{l:key}).l}
@@ -6113,7 +6113,7 @@ async function mcBill(key){const c=mcCfg(),M=mcMonth(),gstP=+c.gst||0;const isOr
   T('Period: '+new Date(+yy,+mm-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})+'   |   Bill no. MB-'+M.mk.replace('-','')+'-'+String(Math.abs([...key].reduce((a,ch)=>a*31+ch.charCodeAt(0)|0,7))%10000).padStart(4,'0')+'   |   Date '+fmtDate(today()),Mg,9,F,grey);y-=24;
   const cx=[Mg,Mg+70,Mg+200,Mg+265,Mg+330,Mg+400,Mg+455];const hdr=()=>{pg.drawRectangle({x:Mg,y:y-6,width:W-2*Mg,height:18,color:red});['Date','User / athlete','Item','Video min','Time min','Rate/h','Amount'].forEach((t,i)=>pg.drawText(t,{x:cx[i]+5,y,size:8.5,font:B,color:rgb(1,1,1)}));y-=20};hdr();
   const lines=[...U.map(u=>{const a=byId('athletes',u.aid);return [u.ts,fmtDate(u.date),(isOrg?u.uname+' / ':'')+(a?a.name:'-'),u.mode==='storage'?'Storage '+(+u.mb||0).toFixed(1)+' MB':u.mode==='device'?'Device':'Online '+u.mode.toUpperCase(),u.mode==='storage'?'-':(u.videoSec/60).toFixed(1),u.mode==='storage'?'-':(u.procSec/60).toFixed(1),['device','storage'].includes(u.mode)?'-':rs(u.rate),rs(u.amount)]}),
-   ...S.map(s=>[s.start,fmtDate(new Date(s.start).toISOString().slice(0,10)),(isOrg?s.by+' / ':'')+'-',(s.label||mcName(s.mode))+' ON','-',(((s.end||Date.now())-s.start)/60000).toFixed(1),rs(s.rate),rs(mcSessCost(s)*(1+(+c.markup||0)/100))])].sort((a,b)=>a[0]-b[0]);
+   ...S.map(s=>[s.start,fmtDate(_loc(new Date(s.start))),(isOrg?s.by+' / ':'')+'-',(s.label||mcName(s.mode))+' ON','-',(((s.end||Date.now())-s.start)/60000).toFixed(1),rs(s.rate),rs(mcSessCost(s)*(1+(+c.markup||0)/100))])].sort((a,b)=>a[0]-b[0]);
   lines.forEach((ln,i)=>{if(y<90){np();hdr()}if(i%2)pg.drawRectangle({x:Mg,y:y-5,width:W-2*Mg,height:15,color:soft});ln.slice(1).forEach((t,k)=>pg.drawText(fcTx(String(t)).slice(0,k===1?26:22),{x:cx[k]+5,y,size:8.3,font:F,color:blk}));y-=15});
   const sub=U.reduce((a,u)=>a+(+u.amount||0),0)+S.reduce((a,s)=>a+mcSessCost(s)*(1+(+c.markup||0)/100),0),g=sub*gstP/100;y-=10;if(y<140)np();
   [['Subtotal',rs(sub)],['GST '+gstP+'%',rs(g)],['TOTAL',rs(sub+g)]].forEach(([l,v],i)=>{T(l,Mg+330,i===2?11:9.5,i===2?B:F,i===2?red:blk);T(v,Mg+455,i===2?11:9.5,i===2?B:F,i===2?red:blk);y-=16});
@@ -9365,7 +9365,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v304-2026-12-26';
+const BM_APP_VER='biomotor-v305-2026-12-27';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};

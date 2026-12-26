@@ -61,5 +61,11 @@ console.log('6. One function, one name (js/app.js)');
   dup.length ? bad('js/app.js declares the same function twice: ' + dup.join(', ') + ' – rename one, or replace it with x = function… on purpose') : ok('no function declared twice');
 }
 
+// v305: every connection to the cloud passes its answers through the record cleaner (bmFetch → bmSafeIds)
+{
+  const s = rd('js/app.js'), all = (s.match(/supabase\.createClient\(/g) || []).length, clean = (s.match(/global:\{fetch:bmFetch\}/g) || []).length;
+  (all && all === clean && /function bmSafeIds\(/.test(s)) ? ok('cloud answers pass the record cleaner') : bad(`js/app.js: ${all - clean} cloud connection(s) without {fetch:bmFetch} – records would reach the pages uncleaned`);
+}
+
 console.log(fail.length ? `\nFAILED – ${fail.length} problem(s). Fix them before publishing.` : '\nAll checks passed.');
 process.exit(fail.length ? 1 : 0);

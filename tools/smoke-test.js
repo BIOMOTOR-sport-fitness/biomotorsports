@@ -61,7 +61,11 @@ function serve() {
     if (xss) await pg.evaluate(() => { const X = `X"'><img src=x onerror=__x()>');__x();//`; window.__xl = []; window.__x = () => __xl.push(location.hash);
       const K = /^(name|title|notes?|sport|position|school|city|tagline|cue|desc|comment|msg|text|label|n|venue|location|parent|medical|goal|focus|reason)$/i;
       const walk = (o, d) => { if (d > 6 || !o || typeof o !== 'object') return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string' && K.test(k)) o[k] = v + X; else if (typeof v === 'object') walk(v, d + 1); } };
-      ['athletes', 'teams', 'events', 'programs', 'pdPrograms', 'sessions', 'workouts', 'testlib', 'payments', 'messages'].forEach(c => walk(db[c], 0)); db.org.name += X; save(); });
+      ['athletes', 'teams', 'events', 'programs', 'pdPrograms', 'sessions', 'workouts', 'testlib', 'payments', 'messages'].forEach(c => walk(db[c], 0)); db.org.name += X;
+      // v305: every other text of a record too (dates, amounts, colours, links …), then the same cleaning that every record from the cloud gets
+      const R = /^(id|athlete|aid|test|team|session|program|status|kind|act|drill|role|type|slug|mode|cat|category|method|unit|better|theme)$/;
+      const all = (o, d) => { if (d > 8 || !o || typeof o !== 'object') return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { if (!R.test(k) && !v.endsWith(X)) o[k] = v + X; } else if (typeof v === 'object') all(v, d + 1); } };
+      Object.keys(db).forEach(c => { if (!['meta', '__sc'].includes(c)) all(db[c], 0); }); bmSafeIds(db); save(); });
     const all = await pg.evaluate(() => Object.keys(P));
     for (const role of ['Owner', 'Coach', 'Athlete']) {
       ctxName = role + ' login'; const nav = await login(role), pages = role === 'Owner' ? [...new Set([...nav, ...all])] : nav;
