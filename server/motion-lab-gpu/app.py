@@ -61,9 +61,15 @@ async def check_user(authorization: str):
         raise HTTPException(401, "login required")
     async with httpx.AsyncClient(timeout=10) as c:
         r = await c.get(f"{SUPABASE_URL}/auth/v1/user", headers={"apikey": SUPABASE_ANON_KEY, "Authorization": authorization})
-    if r.status_code != 200:
-        raise HTTPException(401, "invalid login")
-    return r.json()
+        if r.status_code != 200:
+            raise HTTPException(401, "invalid login")
+        user = r.json()
+        # signing up alone is not enough: the login must be an active member of an academy
+        m = await c.get(f"{SUPABASE_URL}/rest/v1/org_members", params={"select": "role", "user_id": f"eq.{user.get('id', '')}", "status": "eq.Active", "limit": "1"},
+                        headers={"apikey": SUPABASE_ANON_KEY, "Authorization": authorization})
+    if m.status_code != 200 or not m.json():
+        raise HTTPException(403, "this login is not an active member of an academy")
+    return user
 
 
 def landmarker(model: str):
@@ -135,8 +141,8 @@ def health():
 
 @app.post("/analyze")
 async def analyze(video: UploadFile = File(...), fps: float = Form(0), model: str = Form("heavy"), authorization: str = Header(default="")):
-    _touch()
     await check_user(authorization)
+    _touch()  # only after the login check, so nobody else can keep the machine running
     model = model if model in ("lite", "full", "heavy") else "heavy"
     with tempfile.NamedTemporaryFile(suffix=os.path.splitext(video.filename or "v.mp4")[1] or ".mp4", delete=False) as f:
         shutil.copyfileobj(video.file, f)
