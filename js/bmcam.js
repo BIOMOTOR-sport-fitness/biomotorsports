@@ -149,6 +149,10 @@
     throw last;
   }
 
+  let lastKey = ''; // the camera mode opened last, so a recording that turned out slower can correct it
+  /* v303: the file of a recording shows what the browser really kept. The next Auto start then uses that rate. Returns the new rate */
+  function learn(fps) { const o = mem(), m = o[lastKey], f = [240, 120, 90, 60, 30].find(q => q <= fps * 1.08); if (!m || !f || f >= m.f) return 0; m.f = f; m.at = Date.now(); m.learned = true; safe(() => localStorage.setItem(KEY, JSON.stringify(o))); return f; }
+
   // one camera opening at a time: a newer request stops an older one that is still testing
   let busy = null;
   async function open(o = {}) {
@@ -178,13 +182,22 @@
     const target = Math.min(o.fps || 60, maxF >= 59 ? 60 : Math.max(24, Math.round(maxF))), need = o.minFps || Math.round(target * 0.83);
     const ladder = LADDER.filter(([w, h]) => w <= cap && w <= maxL + 8 && h <= maxS + 8);
     const fpsFirst = (purpose === 'track' || purpose === 'record') && !o.fps;
-    const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, fpsFirst ? 'fps-first' : target].join('|');
-    let shut = null;
+    const key = [dev.kind, tr.label || 'camera', facing, purpose, cap, fpsFirst ? 'fps-first' + (o.floor || '') : target].join('|'); lastKey = key;
+    const floor = fpsFirst && o.floor && maxF >= o.floor * 0.95 ? o.floor : 0; // never slower than this when the camera can do it
+    let shut = null, hid = null;
+    // iPhone and iPad fix the speed when the camera opens: there every speed is tried with a fresh opening
+    const apply = async (W, H, F) => {
+      if (!(dev.ios && o.floor)) return setMode(tr, W, H, F, rn);
+      const s0 = tr.getSettings ? tr.getSettings() : {}; if (tr.readyState === 'live' && L(s0) >= W * 0.9 && L(s0) <= W * 1.1 && Math.abs((s0.frameRate || 0) - F) < F * 0.1) return;
+      st.getTracks().forEach(t => t.stop()); await sleep(150); let e1 = null;
+      try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: F, min: Math.floor(F * 0.9) } } }); } catch (e) { e1 = e; st = await first(facing); }
+      tr = guard(st.getVideoTracks()[0]); if (!e1) tr._bm = { W, H, F, strict: true }; await sharpen(tr); if (hid) { hid.srcObject = st; try { await hid.play(); } catch (e) {} } if (job.dead) { st.getTracks().forEach(t => t.stop()); throw gone(); } if (e1) throw e1;
+    };
     const finish = async (m, how) => {
       quit();
       // already in this mode (size and speed)? then leave it alone: asking again can drop some cameras back to 30 fps
       const s0 = tr.getSettings ? tr.getSettings() : {}, same = s0.width && L(s0) >= m.w * 0.9 && L(s0) <= m.w * 1.1 && (s0.frameRate || 0) >= m.f * 0.9;
-      if (!same) { try { await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) {} }
+      if (!same) { try { if (dev.ios && o.floor && !o.manual) await apply(m.w, m.h, m.f); else await setMode(tr, m.w, m.h, m.f, rn, true); } catch (e) { if (e && e.superseded) throw e; } }
       await sharpen(tr);
       const s = tr.getSettings ? tr.getSettings() : {}, got = { width: s.width || m.w, height: s.height || m.h }, fps = Math.round(s.frameRate || m.f || 30);
       if (o.shutter !== false && (fpsFirst || o.shutter)) {
@@ -231,20 +244,20 @@
     // remembered best mode for this device and camera
     const m0 = !o.retest && mem()[key];
     if (m0 && Date.now() - m0.at < 30 * 864e5) {
-      try { await setMode(tr, m0.w, m0.h, m0.f, rn); const s = tr.getSettings ? tr.getSettings() : {}; if (!s.width || L(s) >= m0.w * 0.9) return finish(m0, 'auto'); } catch (e) {}
+      try { await apply(m0.w, m0.h, m0.f); const s = tr.getSettings ? tr.getSettings() : {}; if ((!s.width || L(s) >= m0.w * 0.9) && (!floor || !s.frameRate || s.frameRate >= m0.f * 0.9)) return finish(m0, 'auto'); } catch (e) { if (e && e.superseded) throw e; }
     }
 
     // frame rate first: the highest frame rate the camera really delivers, at Full HD if possible, else 720p
     if (fpsFirst) {
       // 1) Full HD at the highest frame rate it really keeps; 2) only if Full HD cannot reach 60 fps, 720p at a higher rate
-      const F = [240, 120, 90, 60, 50, 30].filter(f => f <= maxF + 1); if (!F.length) F.push(Math.max(15, Math.round(maxF)));
-      const R = [[1920, 1080], [1280, 720]].filter(([w, h]) => w <= maxL + 8 && h <= maxS + 8); if (!R.length) R.push(ladder[ladder.length - 1]);
-      const v = hiddenVideo(st); try { await v.play(); } catch (e) {}
+      const F = [240, 120, 90, 60, 50, 30].filter(f => f <= maxF + 1 && f >= floor); if (!F.length) F.push(Math.max(15, Math.round(maxF)));
+      const R = [[1920, 1080], [1280, 720], ...(floor ? [[960, 540], [640, 480]] : [])].filter(([w, h]) => w <= maxL + 8 && h <= maxS + 8); if (!R.length) R.push(ladder[ladder.length - 1]);
+      const v = hid = hiddenVideo(st); try { await v.play(); } catch (e) {}
       let dark = null, k = 0; const n = F.length * R.length; const hz = await screenHz();
       const best = async ([W, H], above) => {
         for (const f of F) { if (f <= above) break; quit(); k++;
           say(`Finding the fastest camera mode for this ${dev.kind}… ${f} fps (${k}/${n})`);
-          try { await setMode(tr, W, H, f, rn); } catch (e) { continue; }
+          try { await apply(W, H, f); } catch (e) { if (e && e.superseded) throw e; continue; }
           const a = await quick(v, tr); quit(); if (o.debug) o.debug(W, f, a);
           if (L(a) < W * 0.9 || (a.set || f) < f * 0.83 || a.fps < Math.min(f, hz) * 0.83) continue; // this size cannot keep this frame rate
           if (a.luma < 28) { if (!dark) dark = { w: W, h: H, f }; continue; }                      // far too dark at this rate: try a slower one
@@ -253,13 +266,13 @@
       let pick = null;
       try {
         pick = await best(R[0], 0);
-        if (R.length > 1 && (!pick || pick.f < 60)) { const p2 = await best(R[1], pick ? pick.f : 0); if (p2 && p2.f >= 60) pick = p2; }
+        for (let i = 1; i < R.length && (!pick || pick.f < 60 || (floor && i === 1)); i++) { const p2 = await best(R[i], pick ? pick.f : 0); if (p2 && p2.f >= 60) pick = p2; }
         // is the fast picture soft? (some cameras combine pixels to reach 60+ fps) – badly soft: take the sharp 30 fps
         // picture of the same size instead; a little soft: keep the speed and say so
-        if (pick && pick.f >= 50) { say('Checking the picture sharpness…');
+        if (pick && pick.f >= 50 && !(dev.ios && o.floor)) { say('Checking the picture sharpness…');
           const a = await sharpOnly(v); quit(); await setMode(tr, pick.w, pick.h, 30, rn); const b = await sharpOnly(v); quit();
-          if (a && b) { pick.ratio = +(a / b).toFixed(2); if (a < b * 0.4) pick = { w: pick.w, h: pick.h, f: 30, ratio: 1, wasSoft: pick.f }; else pick.soft = a < b * 0.65; } }
-      } finally { try { v.pause(); v.srcObject = null; v.remove(); } catch (e) {} }
+          if (a && b) { pick.ratio = +(a / b).toFixed(2); if (a < b * 0.4 && !floor) pick = { w: pick.w, h: pick.h, f: 30, ratio: 1, wasSoft: pick.f }; else pick.soft = a < b * 0.65; } }
+      } finally { hid = null; try { v.pause(); v.srcObject = null; v.remove(); } catch (e) {} }
       return finish(pick || dark || { w: R[0][0], h: R[0][1], f: Math.min(60, F[F.length - 1]) }, 'auto');
     }
 
@@ -293,5 +306,5 @@
   }
   const forget = () => safe(() => localStorage.removeItem(KEY));
   const cancel = () => { if (busy) busy.dead = true; };
-  G.BMCam = { open, cancel, guard, device, bitrate, sharpen, forget, resName, tuneShutter, luma };
+  G.BMCam = { open, learn, cancel, guard, device, bitrate, sharpen, forget, resName, tuneShutter, luma };
 })(window);
