@@ -45,11 +45,13 @@ const cfg = fs.existsSync(path.join(ROOT, 'sk/config.sk')) ? rd('sk/config.sk') 
 
 console.log('5. Unsafe inline handlers');
 const FIELD = /(name|title|email|phone|notes?|label|desc|sport|position|team|text|msg)\b/;
+// v305: in quotes ('${esc(x)}') only an id is safe: the browser turns &#39; back into ' before the code runs
+const IDS = /^(?:[\w.]+\.)?(?:id|uid|aid|cid|user_id|u|r)$|^SEL$/;
 let nU = 0;
 for (const f of ['js/app.js', 'js/ppd.js', 'js/rpe.js', 'js/cloud-tables.js', 'js/coaching.js', 'js/coaching-sci.js', 'js/coaching-venue.js', 'js/sprint-lab.js', 'js/gpu-guard.js', 'js/tv-cast.js', 'js/tv-mode.js', 'js/tv-remote.js', 'js/expx-autism.js', 'js/expx-autism-lib.js', 'js/autism-tools.js', 'js/page-access.js', 'js/coach-locks.js', 'js/live-bg.js', 'js/live-training.js', 'js/attendance.js', 'js/attendance-photo.js', 'js/expx-rtt.js', 'js/expx-rtt-vis.js', 'js/expx-rtt-inj.js', 'js/test-protocols.js', 'js/test-protocols-viz.js', 'js/test-protocols-data.js'].filter(f => fs.existsSync(path.join(ROOT, f)))) {
   const s = rd(f), re = /\bon(?:click|change|input|submit)="([^"]{0,400})"/g; let m;
   while ((m = re.exec(s))) for (const v of m[1].matchAll(/\$\{\s*(?:esc|E)\(((?:[^()]|\([^()]*\))*)\)\s*\}/g))
-    if (FIELD.test(v[1]) && !/\.id\b|Id\b|\buid\b|slugify|encodeURI|stringify/.test(v[1])) { nU++; bad(`${f}:${s.slice(0, m.index).split('\n').length} user text inside onclick string: ${v[0]} – use \${jsq(...)} instead`); }
+    if ((FIELD.test(v[1]) || /'$/.test(m[1].slice(0, v.index)) && !IDS.test(v[1].trim())) && !/\.id\b|Id\b|\buid\b|slugify|encodeURI|stringify/.test(v[1])) { nU++; bad(`${f}:${s.slice(0, m.index).split('\n').length} user text inside onclick string: ${v[0]} – use \${jsq(...)} instead`); }
 }
 if (!nU) ok('no user text inside onclick strings');
 
