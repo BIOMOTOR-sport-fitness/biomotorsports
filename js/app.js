@@ -206,7 +206,8 @@ function todayItems(){
  db.athletes.filter(a=>a.status==='Injured').forEach(a=>it.push({u:1,txt:`Injured athlete: ${a.name} — check modifications`,go:'athletes',act:`<button class="btn sm" onclick="setStatus('${a.id}')">Mark fit</button> <button class="btn sm" onclick="openForm('athletes','${a.id}')">Open</button>`}));
  db.events.filter(e=>e.date===t).forEach(e=>it.push({u:3,txt:`Today: ${e.title} ${e.time||''}`,go:'calendar'}));
  db.sessions.filter(s=>s.date===t&&s.status!=='Cancelled').forEach(s=>it.push({u:3,txt:`Testing today: ${s.name}`,go:'testing',act:`<button class="btn sm pri" onclick="sessionView('${s.id}')">Enter results</button>`}));
- db.payments.filter(p=>p.status!=='Paid').forEach(p=>it.push({u:2,txt:`${p.status} payment — ${nameOf(byId('athletes',p.athlete))} ₹${p.amount}`,go:'payments',act:`<button class="btn sm pri" onclick="byId('payments','${p.id}').status='Paid';save();render();toast('Marked paid')">Mark paid</button>`}));
+ /* v296: asks for the method and the date paid, like the Payments page. Before, the receipt showed the day the payment was requested */
+ db.payments.filter(p=>!['Paid','Refunded'].includes(p.status)).forEach(p=>it.push({u:2,txt:`${p.status} payment — ${nameOf(byId('athletes',p.athlete))} ₹${p.amount}`,go:'payments',act:`<button class="btn sm pri" onclick="payMark('${p.id}')">Mark paid</button>`}));
  db.athletes.filter(a=>a.status==='Active'&&!db.weighins.some(w=>w.athlete===a.id&&w.date>=daysAgo(7))).forEach(a=>it.push({u:4,txt:`No weigh-in this week — ${a.name}`,go:'weighins',act:`<button class="btn sm" onclick="openForm('weighins',null,{athlete:'${a.id}'})">+ Weigh-in</button>`}));
  if(unreadMsgs())it.push({u:2,txt:`${unreadMsgs()} unread message(s)`,go:'communication'});
  try{const N=(db.meta||{}).notif;if(N&&N.flags===false)for(let k=it.length-1;k>=0;k--)if(/flag|Injured|RPE/i.test(it[k].txt))it.splice(k,1);it.push(...notifExtra())}catch(e){}
@@ -9327,7 +9328,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v295-2026-12-26';
+const BM_APP_VER='biomotor-v296-2026-12-26';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
