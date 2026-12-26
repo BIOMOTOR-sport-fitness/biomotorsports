@@ -23,7 +23,7 @@ const ALLJ = Object.keys(JN);
 /* ---------- movements ----------
    kind: s = slow strength / squat, j = jump or landing, r = running, f = fast strike / throw / swing / kick, h = hold / posture, c = cycle or free movement
    view: side | front | 45; keys: joints shown first; last field 1 = kinetics possible (feet on the ground), 0 = angles only */
-const KIND = { s: ['Strength', 4, 60], j: ['Jump / landing', 10, 120], r: ['Running', 10, 120], f: ['Fast action', 12, 240], h: ['Posture', 4, 30], c: ['Free movement', 8, 60] };
+const KIND = { s: ['Strength', 4, 60], j: ['Jump / landing', 10, 60], r: ['Running', 10, 60], f: ['Fast action', 12, 60], h: ['Posture', 4, 30], c: ['Free movement', 8, 60] };
 const BASE = 'Squat|s|45|knee hip ankle trunk|1;Countermovement jump|j|45|knee hip ankle|1;Drop jump / landing|j|45|knee hip ankle|1;Lunge|s|side|knee hip trunk|1;Hip hinge|s|side|hip trunk knee|1;Running|r|side|knee hip ankle|1;Single-leg squat|s|front|knee hip trunk|1;Posture / balance|h|front|trunk hip knee|1;Free movement|c|45|knee hip elbow shoulder|1';
 const SK = {
  archery: 'Stance & full draw|h|front|elbow shoulder trunk|1;Release & follow-through|f|front|elbow shoulder|1',
@@ -59,8 +59,8 @@ const VIEW = { side: 'Side view: camera at hip height, straight from the side', 
 /* ---------- state ---------- */
 const LB = window.BMBIO = { tab: 'live', sp: 'all', sk: 'Squat', aid: '', h: 170, m: 65, fpsMode: 'auto', fps: 120, size: '720', facing: 'environment', slow: 1, stream: null, info: null, pose: null, run: 0, buf: [], asp: 1, live: null,
   acc: 'auto', tune: null, now: null, rec: null, chunks: [], recT0: 0, res: null, cur: 0, el: null, busy: '', stop: false, demoT: 0, reps: 0, url: '', hz: { cam: 0, tr: 0 }, msg: '', series: 'knee', kser: 'grf' };
-try { const s = JSON.parse(localStorage.getItem('bm_bio') || '{}'); ['fpsMode', 'fps', 'size', 'sp', 'sk', 'acc'].forEach(k => { if (s[k] != null) LB[k] = s[k]; }); } catch (e) {}
-const keep = () => { try { localStorage.setItem('bm_bio', JSON.stringify({ fpsMode: LB.fpsMode, fps: LB.fps, size: LB.size, sp: LB.sp, sk: LB.sk, acc: LB.acc })); } catch (e) {} };
+try { const s = JSON.parse(localStorage.getItem('bm_bio') || '{}'); ['fpsMode', 'fps', 'size', 'sp', 'sk', 'acc', 'maxF'].forEach(k => { if (s[k] != null) LB[k] = s[k]; }); if (LB.fps < 60) { LB.fps = 60; LB.fpsMode = 'auto'; } } catch (e) {}
+const keep = () => { try { localStorage.setItem('bm_bio', JSON.stringify({ fpsMode: LB.fpsMode, fps: LB.fps, size: LB.size, sp: LB.sp, sk: LB.sk, acc: LB.acc, maxF: LB.maxF })); } catch (e) {} };
 const skill = () => { const L = skillsOf(LB.sp); return L.find(x => x.n === LB.sk) || L[0]; };
 const spName = id => id === 'all' ? 'General movements' : (CO_LIST.find(x => x[0] === id) || [])[1] || id;
 const store = () => { db.coach = db.coach || {}; const C = db.coach; C.bio = C.bio || []; C.bioT = C.bioT || {}; return C; };
@@ -262,12 +262,12 @@ function guide(n, w) {
 async function start() {
   if (LB.busy) return; stopAll(true); LB.busy = 'cam'; paint(); repReset(); LB.buf = []; LB.ang = null; LB.live = null; if (window.BMSprint) BMSprint.liveReset(true);
   try {
-    say('Opening the camera…'); const [W, H] = LB.size === '1080' ? [1920, 1080] : [1280, 720], o = { facing: LB.facing, purpose: 'record', onStatus: t => say(t) };
+    say('Opening the camera…'); const [W, H] = LB.size === '1080' ? [1920, 1080] : [1280, 720], o = { facing: LB.facing, purpose: 'record', floor: 60, onStatus: t => say(t) };
     if (LB.fpsMode === 'manual') Object.assign(o, { manual: { w: W, h: H, f: LB.fps }, checkSoft: false });
-    const r = await BMCam.open(o); LB.stream = r.stream; LB.info = r.info; const v = $('lbV'); v.srcObject = r.stream; await v.play().catch(() => {});
+    const r = await BMCam.open(o); LB.stream = r.stream; LB.info = r.info; LB.maxF = Math.max(r.info.maxFps || 0, r.info.fps); keep(); const v = $('lbV'); v.srcObject = r.stream; await v.play().catch(() => {});
     loading('Loading body tracking (the first time takes longer)…'); await engine(); const c = startCfg(); if (LB.pose && (LB.pose.cfg.cx !== c.cx || (c.dg && LB.pose.cfg.dg !== c.dg))) dropPose(); if (!LB.pose) LB.pose = await makePose(c, true); LB.va = null;
     if (!LB.stream) return; LB.busy = ''; LB.run++; paint();
-    const got = LB.info.fps; if (LB.fpsMode === 'manual' && got < LB.fps * .9) toast(`You chose ${LB.fps} fps. This camera gives ${got} fps in the browser.`);
+    const got = LB.info.fps; if (LB.fpsMode === 'manual' && got < LB.fps * .9) toast(`You chose ${LB.fps} fps. This camera gives ${got} fps in the browser.`); else if (got < 55) toast(`This camera gives only ${got} fps here. Film with the camera app at 60 fps or more and use “Choose video”.`);
     loop(LB.run);
   } catch (e) { stopAll(true); LB.busy = ''; paint(); if (e && e.superseded) return; say(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'The camera is not allowed here. Allow the camera for this page, or use “Choose video”.' : e && e.name === 'NotFoundError' ? 'No camera was found. Use “Choose video”.' : 'Could not start: ' + (e && e.message || e), true); }
 }
@@ -398,10 +398,22 @@ function even(got, ff, N, fs, out) {
     else if (a && a.w && Math.abs(a.t - t) <= .6 / ff) { w = a.w; n = a.n; } else if (b && b.w && Math.abs(b.t - t) <= .6 / ff) { w = b.w; n = b.n; }
     const sh = a && b && a.sh != null && b.sh != null ? a.sh + (b.sh - a.sh) * Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1))) : a && a.sh || 0; out.push({ t: i / fs, w, n, sh }); }
 }
+// v303: frame rate written in an MP4 or MOV file (the length of every frame), without playing it. 0 = not found
+async function boxFps(blob) {
+  try {
+    const rd = async (a, n) => new DataView(await blob.slice(a, a + n).arrayBuffer()), nm = (d, o) => String.fromCharCode(d.getUint8(o), d.getUint8(o + 1), d.getUint8(o + 2), d.getUint8(o + 3)); let at = 0, mv = null;
+    for (let k = 0; k < 60 && at + 8 <= blob.size; k++) { const h = await rd(at, 16); let n = h.getUint32(0); if (n === 1 && h.byteLength >= 16) n = h.getUint32(8) * 4294967296 + h.getUint32(12); if (nm(h, 4) === 'moov') { if (n > 4e7) return 0; mv = await rd(at, n || blob.size - at); break; } if (n < 8) break; at += n; } if (!mv) return 0;
+    const kids = (a, b) => { const L = []; while (a + 8 <= b) { const n = mv.getUint32(a); if (n < 8 || a + n > b) break; L.push([nm(mv, a + 4), a + 8, a + n]); a += n; } return L; }, get = (L, t) => L.find(x => x[0] === t);
+    for (const t of kids(8, mv.byteLength).filter(x => x[0] === 'trak')) { const md = get(kids(t[1], t[2]), 'mdia'); if (!md) continue; const K = kids(md[1], md[2]), h = get(K, 'hdlr'), m = get(K, 'mdhd'), mi = get(K, 'minf'); if (!h || !m || !mi || nm(mv, h[1] + 8) !== 'vide') continue;
+      const ts = mv.getUint32(m[1] + (mv.getUint8(m[1]) ? 20 : 12)), sb = get(kids(mi[1], mi[2]), 'stbl'), st = sb && get(kids(sb[1], sb[2]), 'stts'); if (!st || !ts) return 0; const n = mv.getUint32(st[1] + 4), D = []; let all = 0; for (let i = 0; i < n && st[1] + 16 + i * 8 <= st[2]; i++) { const c = mv.getUint32(st[1] + 8 + i * 8), d = mv.getUint32(st[1] + 12 + i * 8); if (d > 0) { D.push([d, c]); all += c; } }
+      if (all < 10) return 0; D.sort((a, b) => a[0] - b[0]); let q = 0; for (const [d, c] of D) { q += c; if (q >= all * .5) { const f = ts / d; return f > 10 && f < 1000 ? snap(f) : 0; } } }
+  } catch (e) { console.warn('frame rate', e); } return 0;
+}
+const snap = f => { const k = [24, 25, 30, 50, 60, 90, 100, 120, 240].sort((a, b) => Math.abs(a - f) - Math.abs(b - f))[0]; return Math.abs(k - f) / k < .07 ? k : Math.round(f); };
 // real frame rate of a video file, from the times of its frames while it plays slowly
 function fileFps(v) {
   if (!v.requestVideoFrameCallback) return Promise.resolve(0);
-  return new Promise(res => { const T = []; let d = 0; const fin = () => { if (d) return; d = 1; try { v.pause(); v.playbackRate = 1; } catch (e) {} const q = T.slice(1).map((t, i) => t - T[i]).filter(x => x > .0005).sort((a, b) => a - b); if (q.length < 5) return res(0); const f = 1 / q[Math.floor(q.length * .4)]; res([24, 25, 30, 50, 60, 90, 100, 120, 240].find(k => Math.abs(k - f) / k < .07) || Math.round(f)); };
+  return new Promise(res => { const T = []; let d = 0; const fin = () => { if (d) return; d = 1; try { v.pause(); v.playbackRate = 1; } catch (e) {} const q = T.slice(1).map((t, i) => t - T[i]).filter(x => x > .0005).sort((a, b) => a - b); if (q.length < 5) return res(0); const f = 1 / q[Math.floor(q.length * .4)]; res(snap(f)); };
     const cb = (n, m) => { T.push(m.mediaTime); if (T.length >= 40) return fin(); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); v.muted = true; try { v.playbackRate = .125; } catch (e) {} v.play().catch(fin); setTimeout(fin, 5000); });
 }
 // how far the background moved since the first picture (a coach who turns the phone with the athlete), in picture widths.
@@ -427,7 +439,7 @@ async function fromVideo(blob, o) {
     say('Opening the video…'); v.srcObject = null; v.muted = true; v.preload = 'auto';
     await new Promise((r, j) => { const T = setTimeout(() => j(new Error('This video could not be opened.')), 20000); v.onloadeddata = () => { clearTimeout(T); r(); }; v.onerror = () => { clearTimeout(T); j(new Error('This browser cannot read this video. Use MP4 (H.264).')); }; v.src = LB.url; v.load(); }); v.onerror = v.onloadeddata = null;
     let dur = v.duration; if (!isFinite(dur)) { await seek(v, 1e7); dur = isFinite(v.duration) ? v.duration : v.currentTime; await seek(v, 0); }
-    say('Measuring the frame rate…'); let ff = await fileFps(v); const guess = !ff; if (!ff) ff = Math.min(60, o.cam || 30); await seek(v, 0);
+    say('Measuring the frame rate…'); let ff = await boxFps(blob) || await fileFps(v); const guess = !ff; if (!ff) ff = Math.min(60, o.cam || 30); await seek(v, 0);
     const slow = o.slow || 1, fs = ff * slow, N = Math.min(RM() ? MAXFR * 2.5 : MAXFR, Math.floor(dur * ff), Math.floor(maxSec() * fs)); if (N < 15) throw new Error('The video is too short.');
     loading('Loading body tracking…'); await engine(); LB.asp = v.videoWidth / v.videoHeight; const dg = LB.tune ? LB.tune.dg : LB.dg || '', known = !!dg || DEV.ios, W = v.videoWidth, H = v.videoHeight;
     pose = await makePose({ cx: LB.acc === 'fast' ? 0 : LB.acc === 'best' ? 2 : 1, dg }, false); let use = pose.cfg;
@@ -470,6 +482,8 @@ async function fromVideo(blob, o) {
     const first = await run(p, N, 1, pk ? pk.q : null);
     if (p > 0) { await pose.send(BL, tsc += step); await run(p - 1, -1, -1, first || pk.q); } // then backwards from the chosen frame to the start
     got.sort((x, y) => x.t - y.t); even(got, ff, N, fs, fr); o.used = used; o.same = same / N;
+    // Auto learns: the recording holds fewer pictures than the camera promised → the next start uses the rate that is really kept
+    if (o.rec && LB.fpsMode === 'auto' && o.cam) { const real = Math.min(ff, got.length / Math.max(.5, dur)); if (real < o.cam * .85) { const f = BMCam.learn(Math.max(60, real)); if (f) toast(`This ${DEV.kind} keeps about ${Math.round(real)} fps while recording. Auto uses ${f} fps from now on.`); } }
     LB.busy = ''; finish({ fps: fs, aspect: LB.asp, frames: fr, source: 'video' }, { ff, slow, cam: o.cam, rec: !!o.rec, cut: N < Math.floor(dur * ff) - 1, guess, used: o.used, same: o.same, pics: got.length / N, lock: pk ? pk.how : 'auto' });
   } catch (e) { if (e.old || LB.job !== job) return; LB.busy = ''; LB.pick = null; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
   finally { if (pose && pose.close) pose.close(); }
@@ -506,13 +520,16 @@ const CSS = `<style>.lb{display:grid;gap:14px}.lb h3{margin:0 0 8px}.lb h3 .mute
 .lb-fsm .lb-fsw{grid-template-columns:minmax(0,2.4fr) minmax(280px,1fr)}@media(max-width:900px){.lb-fsm .lb-fsw{grid-template-columns:minmax(0,1fr)}}.lb-fsm .lb-fsc .lb-stage{height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:240px}</style>`;
 const opt = (L, c) => L.map(([v, l]) => `<option value="${E(v)}"${String(v) === String(c) ? ' selected' : ''}>${E(l)}</option>`).join('');
 const sel = (id, l, L, c, dis) => `<label>${l}<select id="${id}"${dis ? ' disabled' : ''}>${opt(L, c)}</select></label>`;
+// Auto = the fastest rate this device really keeps, measured at the first start. The list holds only what the camera offers, once that is known
+const fpsList = () => { const top = LB.maxF || 0, L = [60, 90, 120, 240].filter(f => f === 60 || !top || f <= top + 1 || (LB.fpsMode === 'manual' && f === LB.fps)); return [['auto', `Auto: best for this ${DEV.kind}${LB.fpsMode === 'auto' && LB.info ? ` (${LB.info.fps} fps)` : ''}`], ...L.map(f => [f, f + ' fps'])]; };
+const devLine = lock => { const i = LB.info; return `<p class="muted" style="margin:10px 0 0;font-size:14px"><b>This ${E(DEV.kind)}:</b> ${i ? `camera ${i.width}×${i.height} at ${i.fps} fps${LB.maxF ? `, up to ${LB.maxF} fps offered` : ''}${i.fps < 55 ? '. Below 60 fps: film with the camera app at 60 fps or more and use “Choose video”' : ''}` : 'the best frame rate is measured when the camera starts'}. ${lock || !i ? '' : '<button type="button" class="btn sm" data-a="retune">Measure again</button>'}</p>`; };
 function setup() {
   const sk = skill(), lock = !!(LB.busy || LB.rec), T = LB.test && window.BMSprint;
-  if (T) return `<div>${BMSprint.head(LB.test)}<div class="lb-form">${sel('lbFm', 'Frame rate', [['auto', 'Auto (highest)'], ['manual', 'Manual']], LB.fpsMode, lock)}${LB.fpsMode === 'manual' ? sel('lbFps', 'Manual frame rate', [30, 60, 90, 120, 240].map(f => [f, f + ' fps']), LB.fps, lock) : ''}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div></div>`;
+  if (T) return `<div>${BMSprint.head(LB.test)}<div class="lb-form">${sel('lbFm', 'Frame rate', fpsList(), LB.fpsMode === 'manual' ? LB.fps : 'auto', lock)}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div>${devLine(lock)}</div>`;
   return `<div class="card"><div class="lb-form">${sel('lbSp', 'Sport', [['all', 'General movements'], ...CO_LIST.map(x => [x[0], x[1]])], LB.sp, lock)}${sel('lbSk', 'Skill', skillsOf(LB.sp).map(x => [x.n, x.n]), sk.n, lock)}${sel('lbAt', 'Athlete', [['', 'No athlete chosen'], ...athletes().map(a => [a.id, a.name])], LB.aid, lock)}
    <label>Height (cm)<input id="lbH" type="number" min="90" max="230" value="${LB.h}"></label><label>Body mass (kg)<input id="lbM" type="number" min="15" max="250" value="${LB.m}"></label></div>
-   <div class="lb-form" style="margin-top:12px">${sel('lbFm', 'Frame rate', [['auto', 'Auto (highest)'], ['manual', 'Manual']], LB.fpsMode, lock)}${LB.fpsMode === 'manual' ? sel('lbFps', 'Manual frame rate', [30, 60, 90, 120, 240].map(f => [f, f + ' fps']), LB.fps, lock) + sel('lbSz', 'Picture size', [['720', 'HD 720p'], ['1080', 'Full HD 1080p']], LB.size, lock) : ''}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div>
-   <p class="muted" style="margin:10px 0 0;font-size:14px">${VIEW[sk.view]}. Suggested speed for this skill: ${KIND[sk.kind][2]} fps or more. ${LB.info && LB.info.maxFps ? `This camera offers up to ${LB.info.maxFps} fps in the browser.` : ''}</p><p class="muted" style="margin:6px 0 0;font-size:14px"><b>This device:</b> <span id="lbDev">${E(devText())}</span>${LB.tune && !lock ? ' <button class="btn sm" data-a="retune">Measure again</button>' : ''}</p></div>`;
+   <div class="lb-form" style="margin-top:12px">${sel('lbFm', 'Frame rate', fpsList(), LB.fpsMode === 'manual' ? LB.fps : 'auto', lock)}${LB.fpsMode === 'manual' ? sel('lbSz', 'Picture size', [['720', 'HD 720p'], ['1080', 'Full HD 1080p']], LB.size, lock) : ''}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div>
+   <p class="muted" style="margin:10px 0 0;font-size:14px">${VIEW[sk.view]}. Works from ${KIND[sk.kind][2]} fps; a higher rate gives finer times. ${LB.info && LB.info.maxFps ? `This camera offers up to ${LB.info.maxFps} fps in the browser.` : ''}</p><p class="muted" style="margin:6px 0 0;font-size:14px"><b>This device:</b> <span id="lbDev">${E(devText())}</span>${LB.tune && !lock ? ' <button class="btn sm" data-a="retune">Measure again</button>' : ''}</p></div>`;
 }
 function liveScreen() {
   const on = !!LB.stream || LB.demoOn, vid = LB.busy === 'video', P = LB.busy === 'pick' && LB.pick;
@@ -523,7 +540,7 @@ function liveScreen() {
 const pct = (l, r) => ok(l) && ok(r) ? Math.round(asym(l, r)) + ' %' : '–';
 function resScreen() {
   const R = LB.res; if (!R) return '<div class="card"><p class="muted" style="margin:0">No result yet. Record a trial, choose a video or open the sample on the Live tab.</p></div>';
-  const a = (db.athletes || []).find(x => x.id === R.aid), k = R.kin, ref = store().bio.find(x => x.ref && x.aid === R.aid && x.sp === R.sp && x.sk === R.sk.n), low = R.fs < KIND[R.sk.kind][2] && ['j', 'r', 'f'].includes(R.sk.kind), js = [...R.sk.keys, ...ALLJ.filter(j => !R.sk.keys.includes(j))];
+  const a = (db.athletes || []).find(x => x.id === R.aid), k = R.kin, ref = store().bio.find(x => x.ref && x.aid === R.aid && x.sp === R.sp && x.sk === R.sk.n), low = R.fs < KIND[R.sk.kind][2] * .95 && ['j', 'r', 'f'].includes(R.sk.kind), js = [...R.sk.keys, ...ALLJ.filter(j => !R.sk.keys.includes(j))];
   const why = []; if (low) why.push(`${R.fs} fps is low for this skill: peak speeds and contact times can be missed. Aim for ${KIND[R.sk.kind][2]} fps.`); if (R.tracked < .95) why.push(`The body was found in ${Math.round(R.tracked * 100)} % of the frames.`); if (R.src && R.src.cut) why.push(`Only the first ${(R.d.frames.length / R.fs).toFixed(1)} s were analysed.`); if (R.src && R.src.same > .25) why.push(`About ${Math.round(R.src.same * 100)} % of the frames were repeats: the camera delivered fewer pictures than ${R.src.ff} a second. More light often helps.`); if (R.src && R.src.guess) why.push('This browser could not measure the frame rate of the video; times and speeds can be wrong.'); if (R.src && R.src.cam && R.src.ff < R.src.cam * .85) why.push(`The camera was set to ${R.src.cam} fps but the recording holds ${R.src.ff} fps.`); if (R.wild) why.push('Forces are not shown: this video gives values that are not possible for a person. A closer, sharper picture helps.'); if (R.sp === 'weightlifting') why.push('The weight of the barbell is not included in the forces.');
   const kc = { grf: ['Ground reaction force', [{ v: k && k.tot, c: TCOL, n: 'Both feet' }, { v: R.A.K.grf_L, c: LCOL, n: 'Left' }, { v: R.A.K.grf_R, c: RCOL, n: 'Right' }], '× body weight'] }; ['knee', 'hip', 'ankle'].forEach(q => { kc[q] = [q[0].toUpperCase() + q.slice(1) + ' moment', [{ v: R.A.K[q + '_mom_L'], c: LCOL, n: 'Left' }, { v: R.A.K[q + '_mom_R'], c: RCOL, n: 'Right' }], 'Nm per kg']; });
   const j = LB.series, sv = j === 'trunk' ? [{ v: R.ser.trunk.L, c: TCOL, n: 'Trunk' }] : [{ v: R.ser[j].L, c: LCOL, n: 'Left' }, { v: R.ser[j].R, c: RCOL, n: 'Right' }];
@@ -625,7 +642,7 @@ function build() {
   e.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return; if (b.dataset.t) { if (LB.busy || LB.rec) return toast('Wait until the recording or analysis is finished'); stopPlay(); if (LB.tab === 'live' && b.dataset.t !== 'live') stopAll(true); LB.tab = b.dataset.t; return paint(); }
     const a = b.dataset.a, C = () => store().bio;
-    if (a === 'start') start(); else if (a === 'stop') { stopAll(); if (LB.busy === 'cam') { LB.busy = ''; paint(); } } else if (a === 'demo') demo(); else if (a === 'rec') record(); else if (a === 'file') $('lbFile').click(); else if (a === 'zero') { repReset(); drawLive(); } else if (a === 'retune') { const on = !!LB.stream; saveTune(null); LB.now = null; BMCam.forget(); if (on) start(); else { dropPose(); paint(); toast('This device is measured again at the next start'); } } else if (a === 'save') saveTrial(); else if (a === 'new') { stopPlay(); LB.tab = 'live'; LB.vid.removeAttribute('src'); say(''); paint(); } else if (a === 'targets') targets(); else if (a === 'torun') { LB.sk = (skillsOf(LB.sp).find(x => x.kind === 'r') || {}).n || 'Running'; repReset(); LB.buf = []; keep(); if (window.BMSprint) BMSprint.liveReset(true); paint(); }
+    if (a === 'start') start(); else if (a === 'stop') { stopAll(); if (LB.busy === 'cam') { LB.busy = ''; paint(); } } else if (a === 'demo') demo(); else if (a === 'rec') record(); else if (a === 'file') $('lbFile').click(); else if (a === 'zero') { repReset(); drawLive(); } else if (a === 'retune') { const on = !!LB.stream; saveTune(null); LB.now = null; BMCam.forget(); LB.info = null; LB.maxF = 0; if (on) start(); else { dropPose(); paint(); toast('This device is measured again at the next start'); } } else if (a === 'save') saveTrial(); else if (a === 'new') { stopPlay(); LB.tab = 'live'; LB.vid.removeAttribute('src'); say(''); paint(); } else if (a === 'targets') targets(); else if (a === 'torun') { LB.sk = (skillsOf(LB.sp).find(x => x.kind === 'r') || {}).n || 'Running'; repReset(); LB.buf = []; keep(); if (window.BMSprint) BMSprint.liveReset(true); paint(); }
     else if (a === 'prev' || a === 'next') { stopPlay(); const n = LB.res.d.frames.length; LB.cur = Math.max(0, Math.min(n - 1, LB.cur + (a === 'next' ? 1 : -1))); showFrame(); } else if (a === 'play') play();
     else if (a === 'pk' && LB.pick) { const x = LB.pick.L[+b.dataset.i]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'tap' }); } else if (a === 'pkBig' && LB.pick) { const x = LB.pick.L[0]; if (x) LB.pick.done({ i: LB.pick.i, q: x.q, how: 'largest' }); else say('Nobody found in this frame. Move the slider first.', true); }
     else if (a === 'fs') fullScreen();
@@ -641,7 +658,7 @@ function build() {
   e.addEventListener('change', ev => {
     const t = ev.target, x = t.value, live = !!LB.stream; let again = false;
     if (t.id === 'lbSp') { LB.sp = x; LB.sk = skillsOf(x)[0].n; repReset(); } else if (t.id === 'lbSk') { LB.sk = x; repReset(); } else if (t.id === 'lbAt') pickAthlete(x); else if (t.id === 'lbH') { LB.h = Math.max(90, Math.min(230, +x || 170)); } else if (t.id === 'lbM') { LB.m = Math.max(15, Math.min(250, +x || 65)); }
-    else if (t.id === 'lbFm') { LB.fpsMode = x; again = true; } else if (t.id === 'lbFps') { LB.fps = +x; again = true; } else if (t.id === 'lbSz') { LB.size = x; again = true; } else if (t.id === 'lbFc') { LB.facing = x; again = true; } else if (t.id === 'lbAc') { LB.acc = x; LB.now = null; again = true; } else if (t.id === 'lbSl') LB.slow = +x; else if (t.id === 'lbSer') LB.series = x; else if (t.id === 'lbKs') LB.kser = x;
+    else if (t.id === 'lbFm') { LB.fpsMode = x === 'auto' ? 'auto' : 'manual'; if (x !== 'auto') LB.fps = +x; again = true; } else if (t.id === 'lbSz') { LB.size = x; again = true; } else if (t.id === 'lbFc') { LB.facing = x; again = true; } else if (t.id === 'lbAc') { LB.acc = x; LB.now = null; again = true; } else if (t.id === 'lbSl') LB.slow = +x; else if (t.id === 'lbSer') LB.series = x; else if (t.id === 'lbKs') LB.kser = x;
     else if (t.id === 'lbFile') { const f = t.files[0]; t.value = ''; if (f) fromVideo(f, { slow: LB.slow }); return; } else return;
     keep(); if (again && live) return start(); if (LB.demoOn && (t.id === 'lbSp' || t.id === 'lbSk')) return demo(); paint();
   });
@@ -655,7 +672,7 @@ P[KEY] = () => {
 };
 TITLES[KEY] = NAMEP;
 LB._ui = { paint, showFrame, stopPlay, seek, attach, skill, chart, cropFeed, toN, toW, blank: BL };
-LB._test = { pbox, same1, cdist, sig, cropOf, uncrop, iou, angles, skillsOf, SK, KIND, resample, summarise, analyse, fromVideo, engine, repStep, fileFps, nextCfg, bestCfg, even, seekM, guide, euro, makePose };
+LB._test = { pbox, same1, cdist, sig, cropOf, uncrop, iou, angles, skillsOf, SK, KIND, resample, summarise, analyse, fromVideo, engine, repStep, fileFps, boxFps, nextCfg, bestCfg, even, seekM, guide, euro, makePose };
 /* ---------- sidebar and Coaching Home ---------- */
 try {
   const g = NAV.find(x => x[1].some(i => i[0] === 'coaching')); if (g && !g[1].some(i => i[0] === KEY)) g[1].splice(1, 0, [KEY, NAMEP]);
