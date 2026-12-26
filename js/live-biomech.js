@@ -68,7 +68,7 @@ const athletes = () => (db.athletes || []).filter(a => a.status !== 'Inactive' &
 const tKey = j => LB.sp + '|' + skill().n + '|' + j;
 const target = j => { const t = store().bioT[tKey(j)]; return Array.isArray(t) ? t : null; };
 const $ = id => LB.el && LB.el.querySelector('#' + id);
-const maxSec = () => RM() ? 15 : MAXSEC; // a runner needs time to walk to the cone and stand still
+const maxSec = () => RM() ? (LB.test && 'tl'.includes(LB.test.course || '-') ? 25 : 15) : MAXSEC; // a runner needs time to walk to the cone and stand still
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const canStaff = () => { try { return typeof xpStaff === 'function' ? xpStaff() : true; } catch (e) { return false; } };
 
@@ -91,7 +91,7 @@ const asym = (l, r) => { const m = Math.max(Math.abs(l), Math.abs(r)); return m 
 let engP = null;
 function engine() {
   if (window.BioEngine) return Promise.resolve(window.BioEngine); if (engP) return engP;
-  engP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = ENG; s.onload = () => window.BioEngine ? res(window.BioEngine) : rej(new Error('The biomechanics engine did not load')); s.onerror = () => { engP = null; rej(new Error('The biomechanics engine did not load. Check the internet connection.')); }; document.head.appendChild(s); });
+  engP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = ENG; s.onload = () => window.BioEngine ? res(window.BioEngine) : rej(new Error('The biomechanics engine did not load')); setTimeout(() => { if (!window.BioEngine) { engP = null; rej(new Error('The biomechanics engine did not load. Check the internet connection and try again.')); } }, 40000); s.onerror = () => { engP = null; rej(new Error('The biomechanics engine did not load. Check the internet connection.')); }; document.head.appendChild(s); });
   return engP;
 }
 function analyse(d, sk) {
@@ -121,7 +121,8 @@ function nextCfg(c, tried, both) {
 }
 function bestCfg(tried) { const L = Object.entries(tried).filter(([, m]) => m < 1e8).map(([k, ms]) => ({ cx: +k[0], dg: k.slice(1), ms })).sort((a, b) => a.ms - b.ms), f = L.filter(x => x.cx === 1 && x.ms <= SMOOTH)[0]; return f || L[0]; }
 const startCfg = () => LB.acc === 'fast' ? { cx: 0, dg: LB.tune ? LB.tune.dg : '' } : LB.acc === 'best' ? { cx: 1, dg: LB.tune ? LB.tune.dg : '' } : LB.tune ? { cx: LB.tune.cx, dg: LB.tune.dg } : { cx: DEV.tier === 'low' ? 0 : 1, dg: '' };
-async function makePose(c, live, np) { let p; try { p = await btCreate(c.cx, live, c.dg || undefined, np); } catch (e) { if (!c.dg) throw e; p = await btCreate(c.cx, live, undefined, np); } p.cfg = { cx: c.cx, dg: p.delegate === 'GPU' || p.delegate === 'CPU' ? p.delegate : c.dg || 'GPU' }; p.both = p.delegate === 'GPU' || p.delegate === 'CPU'; return p; }
+// v302: on iPhone and iPad a video is analysed on the processor. Safari's graphics path can stop without an error while a video is open, and the page then waited for ever
+async function makePose(c, live, np) { let p; if (!live && DEV.ios) c = { cx: c.cx, dg: 'CPU' }; try { p = await btCreate(c.cx, live, c.dg || undefined, np); } catch (e) { if (!c.dg) throw e; if (/downloaded/.test(e.message || '')) throw e; p = await btCreate(c.cx, live, other(c.dg), np); } p.cfg = { cx: c.cx, dg: p.delegate === 'GPU' || p.delegate === 'CPU' ? p.delegate : c.dg || 'GPU' }; p.both = p.delegate === 'GPU' || p.delegate === 'CPU'; return p; }
 const dropPose = () => { if (LB.pose && LB.pose.close) LB.pose.close(); LB.pose = null; };
 // on the processor a big picture costs a copy of every pixel: hand over a smaller one (the model itself looks at 256 × 256)
 const SM = document.createElement('canvas');
@@ -184,7 +185,9 @@ function summarise(d, A, sk) {
 }
 
 /* ---------- live ---------- */
-function say(t, bad) { LB.msg = t || ''; const e = $('lbMsg'); if (e) { e.textContent = LB.msg; e.style.color = bad ? 'var(--bad)' : ''; } }
+// what is being downloaded, in the message under the picture
+const loading = t => { say(t); let at = 0; if (typeof BT !== 'undefined') BT.onprog = (q, mb) => { const n = Date.now(); if (n - at < 200 && q < 1) return; at = n; if (!/^Loading|^Downloading/.test(LB.msg)) return; say(q > 0 && q < 1 ? `Downloading body tracking: ${Math.round(q * 100)} % of ${mb.toFixed(0)} MB (only the first time)` : t); const b = $('lbBar'); if (b && q > 0) b.style.width = q * 100 + '%'; }; };
+function say(t, bad) { LB.alive = Date.now(); LB.msg = t || ''; const e = $('lbMsg'); if (e) { e.textContent = LB.msg; e.style.color = bad ? 'var(--bad)' : ''; } }
 function resample(buf, sec, fps) {
   if (buf.length < 8) return null; const t1 = buf[buf.length - 1].ts, t0 = Math.max(buf[0].ts, t1 - sec * 1000), dt = 1000 / fps, fr = []; let j = 0;
   for (let t = t0; t <= t1 + .01; t += dt) { while (j < buf.length - 1 && Math.abs(buf[j + 1].ts - t) <= Math.abs(buf[j].ts - t)) j++; const f = buf[j], near = Math.abs(f.ts - t) <= 150; fr.push({ t: (t - t0) / 1000, w: near ? f.w : null, n: near ? f.n : null }); }
@@ -196,7 +199,7 @@ function repReset() { rc.hi = -1e9; rc.lo = 1e9; rc.dir = 0; LB.reps = 0; }
 function repStep(v) { if (!ok(v)) return; rc.hi = Math.max(rc.hi, v); rc.lo = Math.min(rc.lo, v); if (rc.dir >= 0 && v < rc.hi - 25) { if (rc.dir === 1) LB.reps++; rc.dir = -1; rc.lo = v; } else if (rc.dir <= 0 && v > rc.lo + 25) { rc.dir = 1; rc.hi = v; } }
 const RM = () => !!window.BMSprint && BMSprint.runMode(); // running: speed, steps and splits are drawn on the live picture
 function push(ts, w, n) {
-  LB.buf.push({ ts, w, n }); const cut = ts - (RM() ? 14000 : 6000); while (LB.buf.length && LB.buf[0].ts < cut) LB.buf.shift();
+  LB.buf.push({ ts, w, n }); const cut = ts - (RM() ? (LB.test && 'tl'.includes(LB.test.course || '-') ? 22000 : 14000) : 6000); while (LB.buf.length && LB.buf[0].ts < cut) LB.buf.shift();
   const a = angles(w, [0, -1, 0]); if (a) { // smoothing for the numbers on the screen only
     const F = LB.flt = LB.ang && LB.flt || { ts: ts - 33 }, dt = Math.max(.004, Math.min(.5, (ts - F.ts) / 1000)); F.ts = ts; ALLJ.forEach(j => ['L', 'R'].forEach(s => { a[s][j] = euro(F[s + j] = F[s + j] || {}, a[s][j], dt); })); LB.ang = a;
     const key = skill().keys[0]; repStep((a.L[key] + a.R[key]) / 2); }
@@ -262,7 +265,7 @@ async function start() {
     say('Opening the camera…'); const [W, H] = LB.size === '1080' ? [1920, 1080] : [1280, 720], o = { facing: LB.facing, purpose: 'record', onStatus: t => say(t) };
     if (LB.fpsMode === 'manual') Object.assign(o, { manual: { w: W, h: H, f: LB.fps }, checkSoft: false });
     const r = await BMCam.open(o); LB.stream = r.stream; LB.info = r.info; const v = $('lbV'); v.srcObject = r.stream; await v.play().catch(() => {});
-    say('Loading body tracking (the first time takes longer)…'); await engine(); const c = startCfg(); if (LB.pose && (LB.pose.cfg.cx !== c.cx || (c.dg && LB.pose.cfg.dg !== c.dg))) dropPose(); if (!LB.pose) LB.pose = await makePose(c, true); LB.va = null;
+    loading('Loading body tracking (the first time takes longer)…'); await engine(); const c = startCfg(); if (LB.pose && (LB.pose.cfg.cx !== c.cx || (c.dg && LB.pose.cfg.dg !== c.dg))) dropPose(); if (!LB.pose) LB.pose = await makePose(c, true); LB.va = null;
     if (!LB.stream) return; LB.busy = ''; LB.run++; paint();
     const got = LB.info.fps; if (LB.fpsMode === 'manual' && got < LB.fps * .9) toast(`You chose ${LB.fps} fps. This camera gives ${got} fps in the browser.`);
     loop(LB.run);
@@ -393,7 +396,7 @@ function even(got, ff, N, fs, out) {
   const t0 = got.length ? got[0].t : 0; for (let i = 0; i < N; i++) { const t = t0 + i / ff; while (k < got.length - 2 && got[k + 1].t <= t) k++; const a = got[k], b = got[k + 1]; let w = null, n = null;
     if (a && b && a.w && b.w && b.t - a.t < .1 && t <= b.t + .5 / ff) { const u = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1))); w = u < .02 ? a.w : u > .98 ? b.w : mix(a.w, b.w, u); n = u < .02 ? a.n : u > .98 ? b.n : mix(a.n, b.n, u); }
     else if (a && a.w && Math.abs(a.t - t) <= .6 / ff) { w = a.w; n = a.n; } else if (b && b.w && Math.abs(b.t - t) <= .6 / ff) { w = b.w; n = b.n; }
-    out.push({ t: i / fs, w, n }); }
+    const sh = a && b && a.sh != null && b.sh != null ? a.sh + (b.sh - a.sh) * Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1))) : a && a.sh || 0; out.push({ t: i / fs, w, n, sh }); }
 }
 // real frame rate of a video file, from the times of its frames while it plays slowly
 function fileFps(v) {
@@ -401,31 +404,47 @@ function fileFps(v) {
   return new Promise(res => { const T = []; let d = 0; const fin = () => { if (d) return; d = 1; try { v.pause(); v.playbackRate = 1; } catch (e) {} const q = T.slice(1).map((t, i) => t - T[i]).filter(x => x > .0005).sort((a, b) => a - b); if (q.length < 5) return res(0); const f = 1 / q[Math.floor(q.length * .4)]; res([24, 25, 30, 50, 60, 90, 100, 120, 240].find(k => Math.abs(k - f) / k < .07) || Math.round(f)); };
     const cb = (n, m) => { T.push(m.mediaTime); if (T.length >= 40) return fin(); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); v.muted = true; try { v.playbackRate = .125; } catch (e) {} v.play().catch(fin); setTimeout(fin, 5000); });
 }
+// how far the background moved since the first picture (a coach who turns the phone with the athlete), in picture widths.
+// The upper half of the picture is cut into 40 pieces; the movement most pieces agree on counts, so the athlete or a title in the video does not disturb it
+function panner() {
+  const W = 384, H = 50, NB = 5, BW = 40, S = 16, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true }); let key = null, base = 0, last = 0;
+  const prof = v => { g.drawImage(v, 0, v.videoHeight * .02, v.videoWidth, v.videoHeight * .53, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, P = []; for (let b = 0; b < NB; b++) { const a = new Float32Array(W), o = new Float32Array(W); for (let x = 0; x < W; x++) { let q = 0; for (let y = b * 10; y < b * 10 + 10; y++) { const i = (y * W + x) * 4; q += d[i] + d[i + 1] + d[i + 2]; } a[x] = q / 30; } for (let x = 0; x < W; x++) { let q = 0, n = 0; for (let k = -10; k <= 10; k++) if (x + k >= 0 && x + k < W) { q += a[x + k]; n++; } o[x] = a[x] - q / n; } P.push(o); } return P; };
+  return { reset: () => { key = null; base = last = 0; }, add: v => { let P; try { P = prof(v); } catch (e) { return last; } if (!key) { key = P; return 0; }
+    const c0 = Math.round((last - base) * W), V = []; for (let b = 0; b < NB; b++) for (let x0 = 0; x0 + BW <= W; x0 += BW) { const A = key[b], B = P[b]; let tx = 0; for (let x = x0; x < x0 + BW; x++) tx += Math.abs(B[x]); if (tx / BW < 2.5) continue; const C = []; for (let s = c0 - S; s <= c0 + S; s++) { let e = 0, n = 0; for (let x = x0; x < x0 + BW; x++) { const q = x - s; if (q < 0 || q >= W) continue; e += Math.abs(B[x] - A[q]); n++; } C.push(n > BW * .7 ? e / n : 1e9); }
+      let m = 0; C.forEach((q, i) => { if (q < C[m]) m = i; }); if (m === 0 || m === C.length - 1 || C[m] > tx / BW * .6) continue; const l = C[m - 1], r = C[m + 1], den = l + r - 2 * C[m], u = den > 1e-6 && l < 1e8 && r < 1e8 ? Math.max(-.5, Math.min(.5, .5 * (l - r) / den)) : 0; V.push([c0 - S + m + u, Math.min(30, tx / BW), x0]); }
+    if (!V.length) return last; const all = V.reduce((e, q) => e + q[1], 0), grp = c => { const q = V.filter(z => Math.abs(z[0] - c) < 1.2), w = q.reduce((e, z) => e + z[1], 0); return [w, w ? q.reduce((e, z) => e + z[0] * z[1], 0) / w : 0, Math.max(...q.map(z => z[2])) - Math.min(...q.map(z => z[2]))]; };
+    let best = [0, 0, 0], mv = [0, 0, 0]; for (const q of V) { const z = grp(q[0]); if (z[0] > best[0]) best = z; if (Math.abs(z[1]) > .8 && z[2] >= W * .4 && z[0] > mv[0]) mv = z; }
+    if (Math.abs(best[1]) <= .8 && mv[0] > all * .2) best = mv; /* a title or a logo stands still on a picture that moves */ if (best[0] < all * .2) return last; last = base + best[1] / W; if (Math.abs(best[1]) > 9) { key = P; base = last; } return last; } };
+}
 async function fromVideo(blob, o) {
   if (LB.busy) return; stopPlay(); LB.busy = 'video'; LB.stop = false; LB.tab = 'live'; LB.blob = blob; LB.vidO = { cam: o.cam, slow: o.slow }; paint(); let pose = null; dropPose(); // one model in memory at a time: phones close pages that use too much
   const v = $('lbV'); if (LB.url) URL.revokeObjectURL(LB.url); LB.url = URL.createObjectURL(blob);
-  const stopped = () => { if (LB.stop) throw Object.assign(new Error('Stopped'), { stopped: 1 }); };
+  const job = LB.job = (LB.job || 0) + 1; LB.alive = Date.now(); clearInterval(LB.dog);
+  // if nothing at all happens for 90 seconds, say so and free the page
+  LB.dog = setInterval(() => { if (LB.job !== job || (LB.busy !== 'video' && LB.busy !== 'pick')) return clearInterval(LB.dog); if (LB.busy === 'pick' || document.hidden) { LB.alive = Date.now(); return; } if (Date.now() - LB.alive < 90000) return; clearInterval(LB.dog); const at = LB.msg.replace(/…$/, ''); LB.job++; LB.busy = ''; LB.pick = null; paint(); say(`The analysis stopped at “${at}”. Close and open the app, then choose the video again. If it stops again, set Tracking to Fastest.`, true); }, 3000);
+  const stopped = () => { if (LB.job !== job) throw Object.assign(new Error('Stopped'), { stopped: 1, old: 1 }); if (LB.stop) throw Object.assign(new Error('Stopped'), { stopped: 1 }); };
   try {
     say('Opening the video…'); v.srcObject = null; v.muted = true; v.preload = 'auto';
     await new Promise((r, j) => { const T = setTimeout(() => j(new Error('This video could not be opened.')), 20000); v.onloadeddata = () => { clearTimeout(T); r(); }; v.onerror = () => { clearTimeout(T); j(new Error('This browser cannot read this video. Use MP4 (H.264).')); }; v.src = LB.url; v.load(); }); v.onerror = v.onloadeddata = null;
     let dur = v.duration; if (!isFinite(dur)) { await seek(v, 1e7); dur = isFinite(v.duration) ? v.duration : v.currentTime; await seek(v, 0); }
     say('Measuring the frame rate…'); let ff = await fileFps(v); const guess = !ff; if (!ff) ff = Math.min(60, o.cam || 30); await seek(v, 0);
-    const slow = o.slow || 1, fs = ff * slow, N = Math.min(RM() ? MAXFR * 1.5 : MAXFR, Math.floor(dur * ff), Math.floor(maxSec() * fs)); if (N < 15) throw new Error('The video is too short.');
-    say('Loading body tracking…'); await engine(); LB.asp = v.videoWidth / v.videoHeight; const dg = LB.tune ? LB.tune.dg : LB.dg || '', known = !!dg, W = v.videoWidth, H = v.videoHeight;
+    const slow = o.slow || 1, fs = ff * slow, N = Math.min(RM() ? MAXFR * 2.5 : MAXFR, Math.floor(dur * ff), Math.floor(maxSec() * fs)); if (N < 15) throw new Error('The video is too short.');
+    loading('Loading body tracking…'); await engine(); LB.asp = v.videoWidth / v.videoHeight; const dg = LB.tune ? LB.tune.dg : LB.dg || '', known = !!dg || DEV.ios, W = v.videoWidth, H = v.videoHeight;
     pose = await makePose({ cx: LB.acc === 'fast' ? 0 : LB.acc === 'best' ? 2 : 1, dg }, false); let use = pose.cfg;
     if (LB.acc === 'auto' || !known) { // time a few real frames, then choose the best model this device can finish in reasonable time
       const time = async () => { const T = []; for (let i = 0; i < 7; i++) { await seek(v, (i + .5) / ff); const q = performance.now(); await pose.send(feed(v, pose, 960), i * 1000 / ff + 1); if (i > 1) T.push(performance.now() - q); } return median(T); };
-      let m = await time(), c = pose.cfg, x = null;
+      let m = await time(); if ((pose.errs || 0) > 3 && pose.both) { const g = pose.cfg; pose.close(); pose = await makePose({ cx: g.cx, dg: other(g.dg) }, false); m = await time(); if (pose.errs > 3) throw new Error('Body tracking does not work in this browser: ' + (pose.err || '') + '. Update the browser and try again.'); LB.dg = pose.cfg.dg; }
+      let c = pose.cfg, x = null;
       if (!known && pose.both && m > SMOOTH) { const g = c; pose.close(); pose = await makePose({ cx: g.cx, dg: other(g.dg) }, false); const m2 = pose.cfg.dg !== g.dg ? await time() : 1e9; if (m2 < m) { m = m2; c = pose.cfg; } LB.dg = c.dg; }
-      if (LB.acc !== 'auto') x = { cx: c.cx, dg: c.dg }; else if (m * 3.5 * N < 45000 && DEV.tier !== 'low' && !slowNet()) x = { cx: 2, dg: c.dg }; else if (m * N > 150000) x = { cx: 0, dg: c.dg };
+      if (LB.acc !== 'auto') x = { cx: c.cx, dg: c.dg }; else if (m * 3.5 * N < 45000 && !DEV.mobile && DEV.tier !== 'low' && !slowNet()) x = { cx: 2, dg: c.dg }; else if (m * N > 150000) x = { cx: 0, dg: c.dg };
       use = x || c;
     }
     pose.close(); pose = null; stopped();
     // who is the athlete? With more than one person in the picture the coach taps the athlete
     say('Looking for the athlete…'); const pk = await chooseBody(v, ff, N, { cx: Math.min(1, use.cx), dg: use.dg }, !!o.force, o.hint); stopped();
-    LB.busy = 'video'; paint(); say('Loading body tracking…');
+    LB.busy = 'video'; paint(); loading('Loading body tracking…');
     pose = await makePose(use, false); // a fresh start: the model needs its frames in time order
-    const used = pose.cfg.cx, fr = [], got = [], seen = new Set(), t0 = performance.now(), p = pk ? pk.i : 0, step = Math.max(1, Math.round(1000 / ff));
+    const pan = RM() ? panner() : null, used = pose.cfg.cx, fr = [], got = [], seen = new Set(), t0 = performance.now(), p = pk ? pk.i : 0, step = Math.max(1, Math.round(1000 / ff));
     // a runner passes sky, trees and shadow, and the picture behind the legs mixes into the clothes colour: only a very different colour counts there
     const cmax = skill().kind === 'r' || (pk && pk.how === 'one') ? CMAX * 2.5 : CMAX;
     let lastP = 0, miss = 0, same = 0, done = 0, tsc = 1, ref = null; // ref = the athlete's clothes colour
@@ -433,17 +452,17 @@ async function fromVideo(blob, o) {
     const tile = (k, w0, h0, a) => { const sd = Math.min(w0, h0, Math.max(Math.min(w0, h0) * .5, a.s * 2)), nx = Math.max(1, Math.ceil((w0 - sd) / (sd * .5)) + 1); return [nx > 1 ? (w0 - sd) * (k % nx) / (nx - 1) : 0, Math.max(0, Math.min(h0 - sd, a.c[1] - sd / 2)), sd, sd]; };
     // follow the athlete from frame `from` in steps of dir; a = the athlete's last box
     const run = async (from, to, dir, a) => {
-      let lost = 0, bad = 0, first = null, at = null;
+      let lost = 0, bad = 0, first = null, at = null; if (pan) pan.reset();
       for (let i = from; dir > 0 ? i < to : i > to; i += dir) {
         stopped(); done++;
         // phones do not film at an exactly even speed: use the real time of the picture, and do not analyse the same picture twice
         const mt = miss > 5 ? (await seek(v, (i + .5) / ff), null) : await seekM(v, (i + .5) / ff); if (mt == null) miss++; else miss = 0;
         const key = mt != null ? Math.round(mt * 1e5) : null; if (key != null && seen.has(key)) { same++; continue; } if (key != null) seen.add(key);
         const tt = mt != null ? mt : i / ff, wide = RM() && !!a && lost > 1 && (lost > 12 || (at != null && Math.abs(tt - at) > .35)), cr = wide ? tile(lost, W, H, a) : cropOf(a, W, H, lost), img = cropFeed(v, cr, 720), r = await pose.send(img, tsc += step), w = toW(r), n0 = toN(r);
-        const n = w && n0 ? uncrop(n0, cr, W, H) : null, q = n && pbox(n, W, H); let mine = !!q && (!a || same1(a, q, lost + 1) || (wide && Math.max(n[27][2], n[28][2]) > .3 && Math.abs(q.c[1] - a.c[1]) < a.s * .8 && Math.abs(Math.log(q.s / a.s)) < .5));
+        const sh = pan ? pan.add(v) : 0, n = w && n0 ? uncrop(n0, cr, W, H) : null, q = n && pbox(n, W, H); let mine = !!q && (!a || same1(a, q, lost + 1) || (wide && Math.max(n[27][2], n[28][2]) > .3 && Math.abs(q.c[1] - a.c[1]) < a.s * .8 && Math.abs(Math.log(q.s / a.s)) < .5));
         if (mine) { const c = sig(img, n0); if (c && ref && cdist(ref, c) > (wide && pk && pk.how !== 'one' ? CMAX : cmax)) mine = false; else if (c) ref = ref ? ref.map((x, k) => x + (c[k] - x) * .1) : c; }
-        if (mine) { a = q; at = tt; lost = 0; bad = 0; if (!first) first = q; got.push({ t: tt, w, n }); }
-        else { got.push({ t: tt, w: null, n: null }); lost++; if (q && ++bad >= 3) { bad = 0; await pose.send(BL, tsc += step); } } // following someone else: make it look again
+        if (mine) { a = q; at = tt; lost = 0; bad = 0; if (!first) first = q; got.push({ t: tt, w, n, sh }); }
+        else { got.push({ t: tt, w: null, n: null, sh }); lost++; if (q && ++bad >= 3) { bad = 0; await pose.send(BL, tsc += step); } } // following someone else: make it look again
         const now = performance.now(); if (now - lastP > 150) { lastP = now; const left = (now - t0) / done * (N - done) / 1000; say(`Analysing every frame: ${done} of ${N} at ${fs} fps · ${MNAME[used]} model · ${pk && pk.how === 'tap' ? 'chosen athlete only' : 'one athlete only'} · about ${Math.ceil(left)} s left`); const b = $('lbBar'); if (b) b.style.width = done / N * 100 + '%'; drawPose($('lbC'), mine ? n : null, LB.asp, null, null); await wait(0); }
       }
       return first;
@@ -452,7 +471,7 @@ async function fromVideo(blob, o) {
     if (p > 0) { await pose.send(BL, tsc += step); await run(p - 1, -1, -1, first || pk.q); } // then backwards from the chosen frame to the start
     got.sort((x, y) => x.t - y.t); even(got, ff, N, fs, fr); o.used = used; o.same = same / N;
     LB.busy = ''; finish({ fps: fs, aspect: LB.asp, frames: fr, source: 'video' }, { ff, slow, cam: o.cam, rec: !!o.rec, cut: N < Math.floor(dur * ff) - 1, guess, used: o.used, same: o.same, pics: got.length / N, lock: pk ? pk.how : 'auto' });
-  } catch (e) { LB.busy = ''; LB.pick = null; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
+  } catch (e) { if (e.old || LB.job !== job) return; LB.busy = ''; LB.pick = null; v.removeAttribute('src'); v.load(); paint(); say(e.stopped ? '' : e.message || String(e), !e.stopped); }
   finally { if (pose && pose.close) pose.close(); }
 }
 // the skeleton on the result video: steady, with no delay (filtered forwards and backwards), single stray points removed.
@@ -465,7 +484,7 @@ function smoothView(frames, fs, kind) {
 }
 function finish(d, src) {
   const got = d.frames.filter(f => f.w).length; if (got < d.frames.length * .5) { paint(); if (src && src.pics < .6) return say(`This device recorded only ${Math.round(src.pics * 100)} % of the pictures, so the run cannot be measured. Close other apps and record again, or film with the phone camera and use “Choose video”.`, true); return say(`The body was found in only ${Math.round(got / d.frames.length * 100)} % of the frames. Film one athlete, whole body in view, in good light.`, true); }
-  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; if (LB.test && src) { LB.res.test = Object.assign({}, LB.test); LB.res.aid = LB.test.aid; } LB.res.m = LB.m; LB.res.h = LB.h; LB.res.runs = sk.kind === 'r' || travels(d); if (src) LB.res.sprint = { cal: src.rec && window.BMSprint ? BMSprint.liveCal(d.aspect) : null, tap: '', r: null }; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
+  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; { const q = d.frames.map(f => f.sh || 0), r = Math.max(...q) - Math.min(...q); if (src && r > .025) LB.res.pan = window.BioEngine.lp(q, Math.min(5, d.fps * .2), d.fps); } LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; if (LB.test && src) { LB.res.test = Object.assign({}, LB.test); LB.res.aid = LB.test.aid; } LB.res.m = LB.m; LB.res.h = LB.h; LB.res.runs = sk.kind === 'r' || travels(d); if (src) LB.res.sprint = { cal: src.rec && window.BMSprint ? BMSprint.liveCal(d.aspect) : null, tap: '', r: null }; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
   LB.cur = 0; LB.series = LB.res.sk.keys[0]; LB.kser = 'grf'; LB.tab = 'res'; paint();
   if (window.BMSprint && BMSprint.run2(LB.res)) { const R = LB.res; setTimeout(() => { if (LB.res === R && LB.tab === 'res' && !playV && !playT && !LB.cur && !BMSprint.S(R).tap && LB.el.isConnected) play(); }, 600); } // the replay starts by itself
 }
@@ -497,9 +516,9 @@ function setup() {
 }
 function liveScreen() {
   const on = !!LB.stream || LB.demoOn, vid = LB.busy === 'video', P = LB.busy === 'pick' && LB.pick;
-  return setup() + `<div class="lb-main lb-fsw"><div class="card lb-fsc"><div id="lbStage"></div>${P ? `<input type="range" id="lbPk" min="0" max="${P.N - 1}" value="${P.i}" aria-label="Frame to choose the athlete in" style="width:100%;margin-top:10px;padding:0">` : ''}<p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
+  return setup() + `<div class="lb-main lb-fsw"${LB.test && !LB.stream && !LB.demoOn ? ' style="grid-template-columns:minmax(0,1fr)"' : ''}><div class="card lb-fsc"><div id="lbStage"></div>${P ? `<input type="range" id="lbPk" min="0" max="${P.N - 1}" value="${P.i}" aria-label="Frame to choose the athlete in" style="width:100%;margin-top:10px;padding:0">` : ''}<p id="lbMsg" class="muted" style="margin:10px 0 0;min-height:22px" role="status"></p>${vid ? '<div class="lb-bar"><i id="lbBar"></i></div>' : ''}
    ${P ? '<div class="lb-act" id="lbPkB"></div>' : ''}<div class="lb-act">${LB.busy ? (P ? '<button class="btn" data-a="pkBig">Use the largest person</button>' : '') + '<button class="btn" data-a="stop">Cancel</button>' : on ? `<button class="btn pri" id="lbRec" data-a="rec">${LB.demoOn ? 'Analyse this sample' : LB.rec ? 'Stop' : 'Record trial'}</button><button class="btn" data-a="stop">${LB.demoOn ? 'Stop sample' : 'Camera off'}</button><button class="btn" data-a="zero">Reset repetitions</button>` : `<button class="btn pri" data-a="start">Start camera</button><button class="btn" data-a="file">Choose video</button><button class="btn" data-a="demo">Show sample</button>`}${fsBtn()}<input type="file" id="lbFile" accept="video/*" hidden></div>
-   ${on || LB.busy ? '' : `<div class="lb-form" style="margin-top:12px">${sel('lbSl', 'Chosen video was filmed in', [[1, 'Normal speed'], [2, 'Slow motion, slowed 2×'], [4, 'Slow motion, slowed 4×'], [8, 'Slow motion, slowed 8×']], LB.slow)}</div>`}${LB.busy ? '' : RM() ? BMSprint.liveBar() : window.BMSprint && !LB.demoOn ? '<div class="lb-note" style="margin-top:12px">Speed, step length, foot contacts and split times are shown for running. <button class="btn sm" data-a="torun">Switch to running</button></div>' : ''}</div><div class="card" id="lbNums"></div></div>`;
+   ${on || LB.busy ? '' : `<div class="lb-form" style="margin-top:12px">${sel('lbSl', 'Chosen video was filmed in', [[1, 'Normal speed'], [2, 'Slow motion, slowed 2×'], [4, 'Slow motion, slowed 4×'], [8, 'Slow motion, slowed 8×']], LB.slow)}</div>`}${LB.busy ? '' : RM() ? BMSprint.liveBar() : window.BMSprint && !LB.demoOn ? '<div class="lb-note" style="margin-top:12px">Speed, step length, foot contacts and split times are shown for running. <button class="btn sm" data-a="torun">Switch to running</button></div>' : ''}</div>${LB.test && !LB.stream && !LB.demoOn ? '' : '<div class="card" id="lbNums"></div>'}</div>`;
 }
 const pct = (l, r) => ok(l) && ok(r) ? Math.round(asym(l, r)) + ' %' : '–';
 function resScreen() {
