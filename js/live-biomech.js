@@ -458,7 +458,7 @@ function smoothView(frames, fs, kind) {
 }
 function finish(d, src) {
   const got = d.frames.filter(f => f.w).length; if (got < d.frames.length * .5) { paint(); return say(`The body was found in only ${Math.round(got / d.frames.length * 100)} % of the frames. Film one athlete, whole body in view, in good light.`, true); }
-  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
+  try { const sk = skill(); LB.res = summarise(d, analyse(d, sk), sk); LB.res.src = src; LB.res.view = smoothView(d.frames, LB.res.fs, sk.kind); LB.res.demo = !src; LB.res.aid = LB.aid; if (LB.test && src) { LB.res.test = Object.assign({}, LB.test); LB.res.aid = LB.test.aid; LB.res.sprint = { cal: null, tap: 'a', r: null }; } LB.res.m = LB.m; LB.res.h = LB.h; } catch (e) { console.warn(e); paint(); return say('The movement could not be analysed: ' + (e.message || e), true); }
   LB.cur = 0; LB.series = LB.res.sk.keys[0]; LB.kser = 'grf'; LB.tab = 'res'; paint();
 }
 
@@ -475,7 +475,8 @@ const CSS = `<style>.lb{display:grid;gap:14px}.lb h3{margin:0 0 8px}.lb h3 .mute
 const opt = (L, c) => L.map(([v, l]) => `<option value="${E(v)}"${String(v) === String(c) ? ' selected' : ''}>${E(l)}</option>`).join('');
 const sel = (id, l, L, c, dis) => `<label>${l}<select id="${id}"${dis ? ' disabled' : ''}>${opt(L, c)}</select></label>`;
 function setup() {
-  const sk = skill(), lock = !!(LB.busy || LB.rec);
+  const sk = skill(), lock = !!(LB.busy || LB.rec), T = LB.test && window.BMSprint;
+  if (T) return `<div>${BMSprint.head(LB.test)}<div class="lb-form">${sel('lbFm', 'Frame rate', [['auto', 'Auto (highest)'], ['manual', 'Manual']], LB.fpsMode, lock)}${LB.fpsMode === 'manual' ? sel('lbFps', 'Manual frame rate', [30, 60, 90, 120, 240].map(f => [f, f + ' fps']), LB.fps, lock) : ''}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div></div>`;
   return `<div class="card"><div class="lb-form">${sel('lbSp', 'Sport', [['all', 'General movements'], ...CO_LIST.map(x => [x[0], x[1]])], LB.sp, lock)}${sel('lbSk', 'Skill', skillsOf(LB.sp).map(x => [x.n, x.n]), sk.n, lock)}${sel('lbAt', 'Athlete', [['', 'No athlete chosen'], ...athletes().map(a => [a.id, a.name])], LB.aid, lock)}
    <label>Height (cm)<input id="lbH" type="number" min="90" max="230" value="${LB.h}"></label><label>Body mass (kg)<input id="lbM" type="number" min="15" max="250" value="${LB.m}"></label></div>
    <div class="lb-form" style="margin-top:12px">${sel('lbFm', 'Frame rate', [['auto', 'Auto (highest)'], ['manual', 'Manual']], LB.fpsMode, lock)}${LB.fpsMode === 'manual' ? sel('lbFps', 'Manual frame rate', [30, 60, 90, 120, 240].map(f => [f, f + ' fps']), LB.fps, lock) + sel('lbSz', 'Picture size', [['720', 'HD 720p'], ['1080', 'Full HD 1080p']], LB.size, lock) : ''}${sel('lbFc', 'Camera', [['environment', 'Back camera'], ['user', 'Front camera']], LB.facing, lock)}${sel('lbAc', 'Tracking', [['auto', 'Auto (this device)'], ['fast', 'Fastest'], ['best', 'Most accurate']], LB.acc, lock)}</div>
@@ -495,10 +496,12 @@ function resScreen() {
   const kc = { grf: ['Ground reaction force', [{ v: k && k.tot, c: TCOL, n: 'Both feet' }, { v: R.A.K.grf_L, c: LCOL, n: 'Left' }, { v: R.A.K.grf_R, c: RCOL, n: 'Right' }], '× body weight'] }; ['knee', 'hip', 'ankle'].forEach(q => { kc[q] = [q[0].toUpperCase() + q.slice(1) + ' moment', [{ v: R.A.K[q + '_mom_L'], c: LCOL, n: 'Left' }, { v: R.A.K[q + '_mom_R'], c: RCOL, n: 'Right' }], 'Nm per kg']; });
   const j = LB.series, sv = j === 'trunk' ? [{ v: R.ser.trunk.L, c: TCOL, n: 'Trunk' }] : [{ v: R.ser[j].L, c: LCOL, n: 'Left' }, { v: R.ser[j].R, c: RCOL, n: 'Right' }];
   const t1 = Math.max(...R.seq.map(s => s.t || 0));
+  const vc = `<div class="card lb-fsc"><div class="lb-stage" id="lbRS"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button>${fsBtn()}<span id="lbT" class="muted"></span></div>${window.BMSprint ? BMSprint.player(R) : ''}</div>`;
+  if (R.test && window.BMSprint) return `<div class="lb-fsw">${vc}</div>` + BMSprint.card(R) + (R.src && LB.blob ? '<div class="lb-act"><button class="btn" data-a="rebody">Choose another athlete in the video</button></div>' : '');
   return `<div class="card"><h3>${E(R.sk.n)} · ${E(spName(R.sp))}</h3><p class="muted" style="margin:0 0 10px">${R.demo ? 'Sample movement, not a real athlete' : E(a ? a.name : 'No athlete chosen')} · ${R.d.frames.length} frames at ${R.fs} fps · tracking quality ${E(R.A.qualityLabel)} (${R.A.quality}/100)${R.src && R.src.used != null ? ' · ' + MNAME[R.src.used] + ' model' : ''}${R.src && R.src.lock ? ' · ' + ({ tap: 'locked on the athlete you chose', largest: 'locked on the largest person', one: 'locked on the only person in view', auto: 'locked on one person' })[R.src.lock] : ''}</p>
    <div class="lb-kpi">${R.sk.keys.slice(0, 2).map(q => { const x = R.joints[q]; return x.L ? `<div><b>${Math.round(Math.max(x.L.max, x.R.max))}°</b><span>peak ${JN[q].toLowerCase()}</span></div>` : ''; }).join('')}${k ? `<div><b>${k.grf.toFixed(2)}</b><span>× BW peak force (${Math.round(k.grf * R.m * 9.81)} N)</span></div>` : ''}${R.jumps.length ? `<div><b>${Math.max(...R.jumps.map(q => q.heightFT)).toFixed(1)}</b><span>cm jump height (flight time)</span></div>` : ''}${R.sk.kind === 'f' ? `<div><b>${f1(R.seq[R.seq.length - 1].v, 1)}</b><span>m/s ${E(R.seq[R.seq.length - 1].n.toLowerCase())} peak speed</span></div>` : ''}</div>
    ${why.length ? `<p class="lb-note">${why.map(E).join(' ')}</p>` : ''}<div class="lb-act"><button class="btn pri" data-a="save">${R.saved ? 'Saved' : 'Save numbers'}</button><button class="btn" data-a="new">New trial</button><button class="btn" data-a="targets">Set target angles</button>${R.src && LB.blob ? '<button class="btn" data-a="rebody">Choose another athlete</button>' : ''}</div></div>${R.sk.kind === 'r' && window.BMSprint ? BMSprint.card(R) : ''}
-  <div class="lb-main lb-fsw"><div class="card lb-fsc"><div class="lb-stage" id="lbRS"><canvas id="lbRC"></canvas></div><input type="range" id="lbCur" min="0" max="${R.d.frames.length - 1}" value="${LB.cur}" aria-label="Frame" style="width:100%;margin-top:10px;padding:0"><div class="lb-act" style="align-items:center"><button class="btn" data-a="prev">− 1 frame</button><button class="btn" data-a="play">Play / pause</button><button class="btn" data-a="next">+ 1 frame</button>${fsBtn()}<span id="lbT" class="muted"></span></div></div>
+  <div class="lb-main lb-fsw">${vc}
    <div class="card"><div class="lb-form"><label>Kinematics graph<select id="lbSer">${opt(ALLJ.map(q => [q, JN[q]]), j)}</select></label></div>${chart(sv, R.fs, 'degrees', 'a')}${k ? `<div class="lb-form" style="margin-top:14px"><label>Kinetics graph<select id="lbKs">${opt(Object.entries(kc).map(([q, x]) => [q, x[0]]), LB.kser)}</select></label></div>${chart(kc[LB.kser][1], R.fs, kc[LB.kser][2], 'k')}` : ''}</div></div>
   <div class="card"><h3>Kinematics <span class="muted">largest angle, range and speed</span></h3><div class="lb-tb five"><div class="lb-h"><span>Joint</span><span>Max L / R</span><span>Range L / R</span><span>Speed L / R (°/s)</span><span>Side diff.</span></div>${js.map(q => { const x = R.joints[q], t = store().bioT[R.sp + '|' + R.sk.n + '|' + q], one = q === 'trunk'; if (!x.L || !x.R) return ''; const m = one ? x.L.max : (x.L.max + x.R.max) / 2, c = t ? (m >= t[0] && m <= t[1] ? ' in' : ' out') : '', o = ref && ref.j && ref.j[q]; const two = f => one ? f1(x.L[f]) : f1(x.L[f]) + ' / ' + f1(x.R[f]); return `<div class="${R.sk.keys.includes(q) ? 'key' : ''}${c}"><span>${JN[q]}${t ? `<small>Target ${t[0]}–${t[1]}°</small>` : ''}${o ? `<small>Reference ${o[0]}${one ? '' : ' / ' + o[1]}°</small>` : ''}</span><b>${two('max')}</b><b>${two('rom')}</b><b>${two('vel')}</b><span>${one ? '' : pct(x.L.rom, x.R.rom)}</span></div>`; }).join('')}</div></div>
   <div class="lb-main"><div class="card"><h3>Kinetics <span class="muted">estimate from video</span></h3>${k ? `<div class="lb-tb"><div class="lb-h"><span>Peak</span><span>Left</span><span>Right</span><span>Side diff.</span></div>${[['Vertical force (× BW)', k.grfL, k.grfR, 2], ['Vertical force (N)', k.grfL * R.m * 9.81, k.grfR * R.m * 9.81, 0], ['Knee moment (Nm/kg)', ...k.knee, 2], ['Hip moment (Nm/kg)', ...k.hip, 2], ['Ankle moment (Nm/kg)', ...k.ankle, 2]].map(([n, l, r, dg]) => `<div><span>${n}</span><b style="color:${LCOL}">${f1(l, dg)}</b><b style="color:${RCOL}">${f1(r, dg)}</b><span>${pct(l, r)}</span></div>`).join('')}</div>${R.jumps.length ? `<div class="lb-tb" style="margin-top:12px"><div class="lb-h"><span>Jump</span><span>Height</span><span>Flight</span><span>Landing</span></div>${R.jumps.map((q, i) => `<div><span>Jump ${i + 1}</span><b>${q.heightFT} cm</b><b>${Math.round(q.flight * 1000)} ms</b><span>${q.landingGRF == null ? '–' : q.landingGRF + ' BW'}</span></div>`).join('')}</div>` : ''}<p class="muted" style="margin:10px 0 0;font-size:14px">Calculated from how the body mass accelerates. Not a force-plate reading. Use it to follow the same athlete with the same camera position, not for diagnosis or injury prediction.</p>` : R.wild ? '<p class="muted" style="margin:0">Not shown: the values from this video are not possible for a person.</p>' : '<p class="muted" style="margin:0">Not calculated for this skill: the feet on the floor do not carry the whole body here, so video alone cannot give the force. A force sensor is needed.</p>'}</div>
@@ -510,11 +513,12 @@ function histScreen() {
 }
 function paint() {
   const e = LB.el; if (!e) return; const v = LB.vid;
-  e.innerHTML = CSS + `<div class="lb"><div class="lb-tabs" role="tablist">${[['live', 'Live'], ['res', 'Result'], ['hist', 'Saved trials']].map(([k, l]) => `<button role="tab" aria-selected="${LB.tab === k}" class="${LB.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>${LB.tab === 'live' ? liveScreen() : LB.tab === 'res' ? resScreen() : histScreen()}</div>`;
+  e.innerHTML = CSS + `<div class="lb"><div class="lb-tabs" role="tablist">${(LB.test ? [['live', 'Film'], ['res', 'Result']] : [['live', 'Live'], ['res', 'Result'], ['hist', 'Saved trials']]).map(([k, l]) => `<button role="tab" aria-selected="${LB.tab === k}" class="${LB.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>${LB.tab === 'live' ? liveScreen() : LB.tab === 'res' ? resScreen() : histScreen()}</div>`;
   const s = $('lbStage'); if (s) { s.className = 'lb-stage'; const c = document.createElement('canvas'); c.id = 'lbC'; const h = document.createElement('div'); h.className = 'lb-chips'; h.id = 'lbChips'; s.append(v, c, h); v.style.display = LB.stream || LB.busy ? '' : 'none';
     if (LB.busy === 'pick') { c.style.cursor = 'pointer'; c.setAttribute('aria-label', 'Tap the athlete'); }
     if (!LB.stream && !LB.busy && !LB.demoOn) { const q = document.createElement('div'); q.className = 'lb-empty'; q.innerHTML = '<b>Camera is off</b><span>Phone on a tripod, one athlete, whole body and both feet in the picture.</span>'; s.append(q); } else if (LB.stream) v.play().catch(() => {}); drawLive(); if (LB.stream || LB.demoOn) { /* chips are filled by drawLive */ } else h.innerHTML = ''; const m = $('lbMsg'); if (m) m.textContent = LB.msg; }
-  const rs = $('lbRS'); if (rs) { rs.prepend(v); v.style.display = LB.res && LB.res.src && v.getAttribute('src') ? '' : 'none'; } // the video itself under the skeleton
+  const rs = $('lbRS'); if (rs) { rs.prepend(v); v.style.display = LB.res && LB.res.src && v.getAttribute('src') ? '' : 'none'; }
+  v.style.opacity = rs && window.BMSprint && BMSprint.run2(LB.res) ? '0' : ''; // running: the video is drawn on the canvas, with the zoom and the chosen drawings // the video itself under the skeleton
   if (LB.busy === 'pick') drawPick(); else if ($('lbRC')) showFrame();
   if (window.BMSprint) BMSprint.wire();
 }
@@ -539,8 +543,8 @@ function frameUI(i) {
   LB.el.querySelectorAll('svg[data-g]').forEach(g => { const x = +g.dataset.l + i / (R.d.frames.length - 1) * g.dataset.w, l = g.querySelector('.lb-cur'); l.setAttribute('x1', x); l.setAttribute('x2', x); });
 }
 function drawFrame(i) {
-  const R = LB.res, c = $('lbRC'); if (!R || !c) return; const f = R.d.frames[i], A = { L: {}, R: {} }; ALLJ.forEach(j => ['L', 'R'].forEach(s => { A[s][j] = R.ser[j][s][i]; }));
-  drawPose(c, R.view ? R.view[i] : f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), R.d.aspect, null, A); if (window.BMSprint) BMSprint.over(c, R, i);
+  const R = LB.res, c = $('lbRC'); if (!R || !c) return; if (window.BMSprint && BMSprint.screen(c, R, i)) return; const f = R.d.frames[i], A = { L: {}, R: {} }; ALLJ.forEach(j => ['L', 'R'].forEach(s => { A[s][j] = R.ser[j][s][i]; }));
+  drawPose(c, R.view ? R.view[i] : f.n && f.n.map(p => [p[0], p[1], p[2] == null ? 1 : p[2]]), R.d.aspect, null, A); 
 }
 function showFrame() {
   const R = LB.res; if (!R || !$('lbRC')) return; const i = LB.cur, v = LB.vid; frameUI(i);
@@ -554,15 +558,17 @@ function play() {
   if (playT || playV) return stopPlay(); const R = LB.res, v = LB.vid; if (!R) return; const N = R.d.frames.length, gone = () => !$('lbRC') || LB.res !== R || !LB.el.isConnected;
   if (R.src && v.getAttribute('src') && v.requestVideoFrameCallback) {
     const ff = R.src.ff, last = (N - .5) / ff, id = playV = ++playN;
-    playW = setInterval(() => { if (playV === id && gone()) stopPlay(); }, 1000);
+    // v300: a video that ends before its last picture is reported used to stay stuck there: start again from the beginning
+    let back = 0; const again = () => { if (back) return; back = 1; v.pause(); seek(v, .5 / ff).then(() => { back = 0; if (playV !== id) return; LB.cur = 0; frameUI(0); drawFrame(0); v.requestVideoFrameCallback(tick); v.play().catch(stopPlay); }); };
+    playW = setInterval(() => { if (playV !== id) return; if (gone()) stopPlay(); else if (v.ended) again(); }, 300);
     const tick = (now, m) => {
       if (playV !== id) return; if (gone()) return stopPlay();
       const mt = m && m.mediaTime != null ? m.mediaTime : v.currentTime, i = Math.max(0, Math.min(N - 1, Math.floor(mt * ff))); LB.cur = i; frameUI(i); drawFrame(i);
       if (mt < last && !v.ended) return v.requestVideoFrameCallback(tick);
-      v.pause(); seek(v, .5 / ff).then(() => { if (playV !== id) return; LB.cur = 0; frameUI(0); drawFrame(0); v.requestVideoFrameCallback(tick); v.play().catch(stopPlay); }); // back to the start, and on
+      again(); // back to the start, and on
     };
     if (LB.cur >= N - 1) LB.cur = 0; seekQ = -1;
-    (async () => { while (seeking) await wait(30); if (playV !== id) return; await seek(v, (LB.cur + .5) / ff); if (playV !== id) return; v.muted = true; try { v.playbackRate = ff > 60 ? .5 : 1; } catch (e) {} v.requestVideoFrameCallback(tick); v.play().catch(() => { stopPlay(); toast('This browser would not play the video. Use the frame buttons or the slider.'); }); })();
+    (async () => { while (seeking) await wait(30); if (playV !== id) return; await seek(v, (LB.cur + .5) / ff); if (playV !== id) return; v.muted = true; try { v.playbackRate = window.BMSprint && BMSprint.run2(R) ? Math.max(.0625, Math.min(16, BMSprint.O.rate * (R.src.slow || 1))) : ff > 60 ? .5 : 1; } catch (e) {} v.requestVideoFrameCallback(tick); v.play().catch(() => { stopPlay(); toast('This browser would not play the video. Use the frame buttons or the slider.'); }); })();
     return;
   }
   // the sample (no video) or an old browser: step through the frames, never asking for a new jump before the last one is done
@@ -609,13 +615,14 @@ function build() {
   });
   paint();
 }
+function attach(h) { if (!LB.el) build(); if (LB.fs) fullScreen(false); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }
 P[KEY] = () => {
   if (!canStaff()) return '<p class="muted">Available to coaches and staff.</p>';
-  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (!LB.el) build(); if (LB.fs) fullScreen(false); if (LB.el.parentNode !== h) h.appendChild(LB.el); if (!LB.busy && !LB.stream && !LB.demoOn) paint(); else if (LB.stream) LB.vid.play().catch(() => {}); }, 0);
+  setTimeout(() => { const h = document.getElementById('lbHost'); if (!h) return; if (window.BMSprint) BMSprint.leave(); attach(h); }, 0);
   return `<div class="muted"><span style="color:var(--accent)">Sport coaching</span> / Coaching Home</div><h2 style="font-size:30px;margin:6px 0">${NAMEP}</h2><p class="muted" style="margin-top:0">Joint angles, speeds and estimated forces for every sport. The video stays on this device.</p><div id="lbHost"></div>`;
 };
 TITLES[KEY] = NAMEP;
-LB._ui = { paint, showFrame, stopPlay, seek };
+LB._ui = { paint, showFrame, stopPlay, seek, attach };
 LB._test = { pbox, same1, cdist, sig, cropOf, uncrop, iou, angles, skillsOf, SK, KIND, resample, summarise, analyse, fromVideo, engine, repStep, fileFps, nextCfg, bestCfg, even, seekM, guide, euro, makePose };
 /* ---------- sidebar and Coaching Home ---------- */
 try {
