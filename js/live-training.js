@@ -892,7 +892,7 @@ function drawHud() {
   if (sh.show && r) {
     const tg = repTarget(r), n = r.log[r.set - 1] || 0, sec = (SECS.find(s => s[0] === r.sec) || [])[1] || '';
     x += `<div class="lt-box"><small>${E(sec)}${r.done ? ' · ✅ done' : ''}</small><div class="lt-ex">${E(r.name || 'Exercise')}</div>
-      ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${r.sets}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : r.reps ? ' <span style="font-size:.55em">(' + E(r.reps) + ')</span>' : ''}</div>
+      ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${E(r.sets)}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : r.reps ? ' <span style="font-size:.55em">(' + E(r.reps) + ')</span>' : ''}</div>
       ${r.load ? `<div class="lt-dots">${E(r.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
     const nx = nextRow(sh, r); if (nx) x += `<div class="lt-box lt-next"><small>Next</small>${E(nx.name || 'Exercise')}</div>`;
   }
