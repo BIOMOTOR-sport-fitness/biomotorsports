@@ -4,6 +4,7 @@
 //    camera + microphone type while a BIOMOTOR Live Session runs, so the call goes on in the background)
 //  - SpeechPlugin (the phone's voice and speech recognition for the Autism speech pages)
 //  - the Android permissions and the service entry in AndroidManifest.xml
+//  - the bells while the app is closed: icon, color and the three sounds (js/bell-tones.js), and the Firebase file when there is one
 //  - CAMERA (+ microphone) permission: without it Android blocks getUserMedia inside the app
 //    (Live VBT Track, 3D Motion Lab, Video Jump Test)
 // Usage (from the repo root): node tools/android-native.js apps/mobile/android
@@ -23,6 +24,14 @@ perms.forEach(p => { if (!x.includes('"' + p + '"')) x = x.replace(/(\s*)<applic
 if (!x.includes('KeepAliveService')) x = x.replace(/<\/application>/, '    <service android:name="com.biomotor.sportsfitness.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|camera|microphone" />\n    </application>');
 // voice and listener of the phone (SpeechPlugin): Android 11+ shows them to an app only when it asks for them here
 if (!x.includes('android.intent.action.TTS_SERVICE')) x = x.replace(/<\/manifest>/, '    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n        <intent><action android:name="android.speech.RecognitionService" /></intent>\n    </queries>\n</manifest>');
+// bells while the app is closed (Firebase messages, js/bells.js)
+const meta = { 'com.google.firebase.messaging.default_notification_icon': '@drawable/ic_stat_bell', 'com.google.firebase.messaging.default_notification_color': '@color/bm_bell' };
+Object.keys(meta).forEach(k => { if (!x.includes(k)) x = x.replace(/<\/application>/, `    <meta-data android:name="${k}" android:resource="${meta[k]}" />\n    </application>`); });
 fs.writeFileSync(mf, x);
-const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && x.includes('TTS_SERVICE') && fs.existsSync(path.join(pkgDir, 'SpeechPlugin.java')) && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
+const res = path.join(android, 'app/src/main/res'), gs = 'google-services.' + 'js' + 'on', made = path.join(root, 'apps/mobile', gs);
+fs.cpSync(path.join(root, 'apps/mobile/android-res'), res, { recursive: true });
+require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/bell-sounds.js'), path.join(res, 'raw')], { stdio: 'inherit' });
+if (fs.existsSync(made)) fs.copyFileSync(made, path.join(android, 'app', gs));
+console.log('Bells while the app is closed: ' + (fs.existsSync(made) ? 'ON' : 'OFF (no Firebase file)'));
+const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && x.includes('TTS_SERVICE') && x.includes('ic_stat_bell') && ['athlete', 'coach', 'backup'].every(k => fs.existsSync(path.join(res, 'raw/bell_' + k + '.wav'))) && fs.existsSync(path.join(pkgDir, 'SpeechPlugin.java')) && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
 console.log(ok ? 'BIOMOTOR native parts added (screenshot block + background devices + camera)' : 'Something is missing'); if (!ok) process.exit(1);

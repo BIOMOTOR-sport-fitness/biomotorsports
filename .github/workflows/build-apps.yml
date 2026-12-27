@@ -15,6 +15,9 @@ jobs:
   android:
     name: Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # Google sign-in without a key file, only to read the Firebase file of the app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +26,22 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - name: Make the package file from package.shubham
         run: node tools/shubham-build.js apps/mobile/package.shubham
+      # Bells while the app is closed (js/bells.js). If this part fails, the APK is built as before, without them.
+      - name: Sign in to Google Cloud (Workload Identity — no key file)
+        id: google
+        if: ${{ vars.GCP_WIF_PROVIDER != '' }}
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+      - name: Get the Firebase file for the closed-app bells
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: node tools/android-push.js com.biomotor.sportsfitness
       - name: Install Capacitor
         working-directory: apps/mobile
         run: npm install
