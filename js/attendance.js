@@ -12,7 +12,7 @@
    WITHOUT INTERNET: marks wait on this device (bm_att_q) and go up by themselves. The server then notes that they came later.
    The 4-digit live code and an athlete's own check-in need the internet.
 
-   CAMERA PHOTOS, their approval and the bell are in js/attendance-photo.js. It fills BMATT.x; without it (or before
+   CAMERA PHOTOS and their approval are in js/attendance-photo.js, the bells in js/bells.js. It fills BMATT.x; without it (or before
    supabase/stage3/75_attendance_photo.sql was run) this page works as before. */
 (function () {
 'use strict';
@@ -165,7 +165,7 @@ function paintBody() { const e = $('atBody'); if (!e) return; const f = document
 const LKD = () => !!(window.BMLock && BMLock.shut && BMLock.shut('attendance')), REP = ['month', 'months'], lkBar = x => window.BMLock && BMLock.needs && BMLock.needs('attendance') ? BMLock.bar('attendance', x) : '';
 A.fresh = () => { A.ep++; A.data = {}; A.multi = {}; A.busy = {}; const c = ls(C_KEY, null); if (c && c.D) { delete c.D; c.m = ''; lsSet(C_KEY, c); } };   // the Owner opened or locked it: read again
 const repLk = () => REP.includes(A.tab) && LKD(), oldLk = d => LKD() && d < addD(ist(), -7);
-const TABS = u => [['mark', 'Mark']].concat(adm(u) && HK('ready') ? [['photo', 'Photos']] : [], [['month', 'Month report'], ['months', 'Month by month']], adm(u) ? [['check', 'Real or fake'], ['clean', 'Clean up']] : wide(u) ? [['check', 'Confirm coaches']] : []);
+const TABS = u => [['mark', 'Mark']].concat(adm(u) && HK('ready') ? [['photo', 'Photos']] : [], adm(u) && HK('bells') ? [['bell', 'Bells']] : [], [['month', 'Month report'], ['months', 'Month by month']], adm(u) ? [['check', 'Real or fake'], ['clean', 'Clean up']] : wide(u) ? [['check', 'Confirm coaches']] : []);
 A.go = (k, v) => { A[k] = v; if (k === 'tab' || k === 'seg') A.q = ''; if (k === 'day') { A.day = v > ist() ? ist() : v || ist(); if (!slots(A.day).some(s => s[0] === A.slot)) A.slot = ''; } if (k === 'month') A.month = v > ist().slice(0, 7) ? ist().slice(0, 7) : v; if (k === 'q') { paintBody(); return; } render(); };
 P[PG] = () => { const u = me(), refocus = document.activeElement && document.activeElement.id === 'atQ'; if (refocus) setTimeout(() => { const q = $('atQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 0);
   if (!A.day) A.day = ist(); if (!A.month) A.month = ist().slice(0, 7); if (!TABS(u).some(t => t[0] === A.tab)) A.tab = 'mark';
@@ -182,12 +182,12 @@ const segH = () => `<div class="at-seg" role="group" aria-label="Who">${[['a', '
 const searchH = () => `<div><label for="atQ">Search</label><input id="atQ" type="search" autocomplete="off" placeholder="${A.seg === 's' ? 'Search coach…' : 'Search athlete…'}" value="${E(A.q)}" oninput="BMATT.go('q',this.value)"></div>`;
 const teamH = () => A.seg === 'a' ? `<div><label for="atT">Squad</label><select id="atT" onchange="BMATT.go('team',this.value)"><option value="">All squads</option>${(db.teams || []).filter(t => !t.archived).map(t => `<option value="${E(t.id)}" ${A.team === t.id ? 'selected' : ''}>${E(t.name)}</option>`).join('')}</select></div>` : '';
 const monthH = () => `<div><label for="atM">Month</label><div class="at-date"><button class="btn" aria-label="Month before" onclick="BMATT.go('month','${mAdd(A.month, -1)}')">‹</button><input id="atM" type="month" max="${ist().slice(0, 7)}" value="${E(A.month)}" onchange="if(this.value)BMATT.go('month',this.value)"><button class="btn" aria-label="Month after" ${A.month >= ist().slice(0, 7) ? 'disabled' : ''} onclick="BMATT.go('month','${mAdd(A.month, 1)}')">›</button></div></div>`;
-function tools(u) { if (A.tab === 'clean' || A.tab === 'photo') return ''; if (A.tab === 'check') return `<div class="card"><div class="at-tools">${monthH()}</div></div>`;
+function tools(u) { if (A.tab === 'clean' || A.tab === 'photo' || A.tab === 'bell') return ''; if (A.tab === 'check') return `<div class="card"><div class="at-tools">${monthH()}</div></div>`;
   let b = ''; if (A.tab === 'mark') { b = `<div><label for="atD">Day</label><div class="at-date"><button class="btn" aria-label="Day before" onclick="BMATT.go('day','${addD(A.day, -1)}')">‹</button><input id="atD" type="date" max="${ist()}" value="${E(A.day)}" onchange="BMATT.go('day',this.value)"><button class="btn" aria-label="Day after" ${A.day >= ist() ? 'disabled' : ''} onclick="BMATT.go('day','${addD(A.day, 1)}')">›</button></div></div>` +
       (A.seg === 'a' ? `<div><label for="atS">Session</label><select id="atS" onchange="BMATT.go('slot',this.value)">${slots(A.day).map(([k, l]) => `<option value="${E(k)}" ${A.slot === k ? 'selected' : ''}>${E(l)}</option>`).join('')}</select></div>` : ''); }
   else if (A.tab === 'month') b = monthH(); else b = `<div><label for="atN">Months</label><select id="atN" onchange="BMATT.go('span',+this.value)">${[3, 6, 12].map(n => `<option value="${n}" ${A.span === n ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select></div>`;
   return `<div class="card">${repLk() ? '' : `<div style="margin-bottom:12px">${segH()}</div>`}<div class="at-tools">${b}${teamH()}${repLk() ? '' : searchH()}</div></div>`; }
-function body() { try { return (REP.includes(A.tab) ? lkBar(repLk() ? 'Below you see your own attendance.' : '') : '') + { mark: bMark, month: bMonth, months: bMonths, check: bCheck, clean: bClean, photo: () => HK('page') }[A.tab](); } catch (e) { console.error(e); return `<div class="card">This page could not be drawn: ${E(say(e))}</div>`; } }
+function body() { try { return (REP.includes(A.tab) ? lkBar(repLk() ? 'Below you see your own attendance.' : '') : '') + { mark: bMark, month: bMonth, months: bMonths, check: bCheck, clean: bClean, photo: () => HK('page'), bell: () => HK('bellPage') }[A.tab](); } catch (e) { console.error(e); return `<div class="card">This page could not be drawn: ${E(say(e))}</div>`; } }
 const wait = () => `<div class="card"><p class="muted" style="margin:0">${A.err === 'net' || !online() ? 'No internet. This month was not opened on this device before.' : A.err ? E(A.err) : 'Loading…'}</p></div>`;
 
 /* ---------- 1) mark ---------- */
