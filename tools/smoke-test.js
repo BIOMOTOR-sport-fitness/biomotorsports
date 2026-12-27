@@ -3,7 +3,7 @@
    with the demo case loaded and with "hacker" text (<img onerror>, quotes) inside names. It fails when
      • any page throws a JavaScript error,
      • any page shows "undefined" / "NaN" / "[object Object]",
-     • any injected name runs as code (XSS),
+     • any injected name runs as code (XSS) or breaks a button,
      • the cloud-merge rules lose a change made on another device.
    Run:  npm i --no-save playwright && npx playwright install chromium && node tools/smoke-test.js
    (GitHub runs it before every deploy – a failure stops the deploy.) No internet or Supabase needed: cloud is switched off
@@ -31,9 +31,11 @@ function serve() {
   const srv = await serve(), base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {});
   const problems = []; let ctxName = 'boot';
-  const add = (kind, msg) => problems.push(`[${ctxName}] ${kind}: ${String(msg).slice(0, 300)}`);
+  let wide = false; // v305: third round = broken dates and amounts too, so there only running code and broken buttons count, not error text
+  const add = (kind, msg) => (wide && !/^XSS|setup/.test(kind)) || problems.push(`[${ctxName}] ${kind}: ${String(msg).slice(0, 300)}`);
 
-  async function session(xss) {
+  async function session(xss) { // 0 = normal data, 1 = "hacker" text in names, 2 = in every text of every record
+    wide = xss === 2;
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.route('**/*', r => { const u = r.request().url();
       if (u.startsWith(base)) return u.endsWith('sk/config.sk') ? r.fulfill({ status: 200, body: 'url =\nkey =\n', contentType: 'text/plain' }) : r.continue();
@@ -58,25 +60,32 @@ function serve() {
     await pg.evaluate(() => ppdDemo()); await pg.waitForTimeout(600);
     for (let i = 0; i < 3; i++) { await pg.evaluate(() => { const b = document.querySelector('#modalBody button.pri'); if (b && b.offsetParent) b.click(); }); await pg.waitForTimeout(500); }
     if (!(await pg.evaluate(() => db.athletes.length))) add('setup', 'demo case did not load');
-    if (xss) await pg.evaluate(() => { const X = `X"'><img src=x onerror=__x()>');__x();//`; window.__xl = []; window.__x = () => __xl.push(location.hash);
+    if (xss) await pg.evaluate(mode => { const X = `X"'><img src=x onerror=__x()>');__x();//`; window.__xl = []; window.__x = () => __xl.push(location.hash);
       const K = /^(name|title|notes?|sport|position|school|city|tagline|cue|desc|comment|msg|text|label|n|venue|location|parent|medical|goal|focus|reason)$/i;
       const walk = (o, d) => { if (d > 6 || !o || typeof o !== 'object') return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string' && K.test(k)) o[k] = v + X; else if (typeof v === 'object') walk(v, d + 1); } };
-      ['athletes', 'teams', 'events', 'programs', 'pdPrograms', 'sessions', 'workouts', 'testlib', 'payments', 'messages'].forEach(c => walk(db[c], 0)); db.org.name += X; save(); });
+      ['athletes', 'teams', 'events', 'programs', 'pdPrograms', 'sessions', 'workouts', 'testlib', 'payments', 'messages'].forEach(c => walk(db[c], 0)); db.org.name += X;
+      if (mode < 2) return save();
+      // v305: every other text of a record too (dates, amounts, colours, links …), then the same cleaning that every record from the cloud gets
+      const R = /^(id|athlete|aid|test|team|session|program|status|kind|act|drill|role|type|slug|mode|cat|category|method|unit|better|theme)$/;
+      const all = (o, d) => { if (d > 8 || !o || typeof o !== 'object') return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { if (!R.test(k) && !v.endsWith(X)) o[k] = v + X; } else if (typeof v === 'object') all(v, d + 1); } };
+      Object.keys(db).forEach(c => { if (!['meta', '__sc'].includes(c)) all(db[c], 0); }); bmSafeIds(db); save(); }, xss);
     const all = await pg.evaluate(() => Object.keys(P));
     for (const role of ['Owner', 'Coach', 'Athlete']) {
       ctxName = role + ' login'; const nav = await login(role), pages = role === 'Owner' ? [...new Set([...nav, ...all])] : nav;
       for (const k of pages) {
-        ctxName = `${xss ? 'XSS ' : ''}${role} › ${k}`; await ensure(role);
+        ctxName = `${xss ? 'XSS ' + xss + ' ' : ''}${role} › ${k}`; await ensure(role);
         await pg.evaluate(k => { try { closeModal(); } catch (e) {} location.hash = k; render(); }, k); await pg.waitForTimeout(350);
         const bad = await pg.evaluate(() => { const t = document.getElementById('view').innerText, m = t.match(/.{0,50}\b(undefined|NaN|\[object Object\])\b.{0,30}/); return m ? m[0] : ''; });
         if (bad && !xss) add('bad text on page', bad);
-        if (xss) { const x = await pg.evaluate(() => (window.__xl || []).splice(0)); if (x.length) add('XSS – injected name ran as code', k); }
+        if (xss) { const x = await pg.evaluate(() => (window.__xl || []).splice(0)); if (x.length) add('XSS – injected name ran as code', k);
+          const h = await pg.evaluate(() => { const C = window.__hc = window.__hc || {}; for (const e of document.querySelectorAll('*')) for (const a of e.attributes) if (/^on/.test(a.name) && !(a.value in C)) { try { new Function('event', a.value); C[a.value] = 1; } catch (x) { C[a.value] = 1; return a.name + '=' + a.value.slice(0, 160); } } return ''; });
+          if (h) add('XSS – a quote in a name breaks this button (use jsq)', h); }
         if (!CLICKS) continue;
         const n = await pg.evaluate(() => { const L = [...document.querySelectorAll('#view button,#view [onclick]')].filter(b => b.offsetParent); L.forEach((b, i) => b.dataset.fz = i); return L.length; });
         for (let i = 0, done = 0; i < n && done < CLICKS; i++) {
           const el = await pg.$(`#view [data-fz="${i}"]`); if (!el) continue;
           const lab = ((await el.innerText().catch(() => '')) || '') + ' ' + ((await el.getAttribute('onclick')) || '') + ' ' + ((await el.getAttribute('title')) || '');
-          if (SKIP_CLICK.test(lab)) continue; done++; ctxName = `${xss ? 'XSS ' : ''}${role} › ${k} › click “${lab.trim().slice(0, 30)}”`;
+          if (SKIP_CLICK.test(lab)) continue; done++; ctxName = `${xss ? 'XSS ' + xss + ' ' : ''}${role} › ${k} › click “${lab.trim().slice(0, 30)}”`;
           await el.click({ timeout: 800, noWaitAfter: true }).catch(() => {}); await pg.waitForTimeout(120); await ensure(role);
           if (xss) { const x = await pg.evaluate(() => (window.__xl || []).splice(0)); if (x.length) add('XSS – injected name ran as code', 'after click'); }
           await pg.evaluate(k => { try { closeModal(); } catch (e) {} if (location.hash !== '#' + k) location.hash = k; render();
@@ -96,7 +105,7 @@ function serve() {
     }
     await ctx.close();
   }
-  await session(false); await session(true);
+  await session(0); await session(1); await session(2);
   await browser.close(); srv.close();
   const uniq = [...new Set(problems)];
   if (uniq.length) { console.log(`\nSMOKE TEST FAILED – ${uniq.length} problem(s):`); uniq.forEach(p => console.log(' ✗ ' + p)); process.exit(1); }

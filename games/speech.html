@@ -84,7 +84,7 @@ function vn(){const v=voice(),n=$('vNote');n.hidden=!!S&&(!VO.length||!!v&&!(C.l
 async function speak(t){const v=voice();if(!v&&VO.length)return;if(await BMVoice.say(t,{lang:C.l+'-IN',voice:v,rate:.85})==='fail'){const n=$('vNote');n.hidden=false;n.textContent=BMVoice.ok?'The device did not speak. Turn the volume up and switch silent mode off, then tap again.':BMNative.tip}else vn()}
 /* board */
 const face=w=>w[2]&&w[2].img?`<img src="${esc(w[2].img)}" alt="">`:`<b aria-hidden="true">${esc(w[2])}</b>`;
-const pic=(w,off)=>`<button class="pic k-${w[1]} ${off?'off':''}" data-w="${esc(w[0])}">${face(w)}${esc(word(w))}</button>`;
+const pic=(w,off)=>`<button class="pic k-${esc(w[1])} ${off?'off':''}" data-w="${esc(w[0])}">${face(w)}${esc(word(w))}</button>`;
 function board(){$('urg').innerHTML=U.map(w=>pic(w)).join('');$('fold').innerHTML=Object.entries(FN).filter(([k])=>k!=='mine'||MY.length).map(([k,t])=>`<button data-f="${k}" class="${F===k?'on':''}">${t}</button>`).join('');
  const L=F==='mine'?mine():B[F];$('pics').innerHTML=L.map(w=>pic(w,F==='core'&&w[6]>C.size)).join('');strip()}
 function strip(){$('line').innerHTML=line.length?line.map(id=>{const w=find(id);return w?`<span>${w[2].img?'<b>📷</b>':`<b aria-hidden="true">${esc(w[2])}</b>`}${esc(word(w))}</span>`:''}).join(''):'<i style="opacity:.75;font-style:normal">Tap a picture. It speaks.</i>'}

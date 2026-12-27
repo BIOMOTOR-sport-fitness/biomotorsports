@@ -269,6 +269,8 @@ function fromRows(T){
   add(collOf(r.kind),x,r)});
  const prof={};
  arr(T.athlete_records).filter(live).forEach(r=>{let x=r.data;const aid=ctx.athApp[r.athlete_id];
+  // v305: the athlete of a record is the one the server stored it under, never what the text inside the record says
+  if(isObj(x))['athlete','aid'].forEach(k=>{if(x[k]!=null&&String(x[k])!==String(aid))x=Object.assign({},x,{[k]:aid})});
   if(r.kind==='recruiting'&&String(r.legacy_id||'').startsWith('prof:')){prof[String(r.legacy_id).slice(5)]=x;return}
   if(isObj(x)&&x.legacy_key!==undefined){const c=collOf(r.kind);(keyed[c]=keyed[c]||{})[x.legacy_key]=omit(x,['legacy_key']);return}
   if(isObj(x)&&x.id==null)x=Object.assign({id:appId(r)},x);else if(!isObj(x))ctx.scalar[r.kind+'|'+JSON.stringify(x)]=appId(r);
@@ -409,6 +411,8 @@ async function readAll(sb,org){
  const pPrivate=page('athlete_private','athlete_id,medical,notes','athlete_id').catch(e=>/does not exist|schema cache|42P01|PGRST20/i.test(String(e&&(e.message||e.code)))?null:Promise.reject(e));
  // Dec 12 part 2 (18_share_reports_programs.sql): shared reports and own programs for an athlete / parent (view-only copies)
  const pPortal=Promise.resolve(sb.rpc('portal_records',{})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20|PGRST202/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)});
+ // v305 (83_security_hardening.sql): signed medical certificates for staff who may see the clearance, but not the doctor's notes; empty if that file was not run yet
+ const pMed=org?Promise.resolve(sb.rpc('med_cert_summaries',{p_org:org})).then(({data,error})=>{if(error){if(/does not exist|schema cache|42883|PGRST20/i.test(String(error.message||'')+' '+String(error.code||'')))return [];throw error}return arr(data)}):Promise.resolve([]);
  const pMembers=page('org_members','user_id,role,status,display_name,joined_at','user_id');
  const pProfiles=pMembers.then(async L=>{const ids=L.map(m=>m.user_id),out=[];for(let i=0;i<ids.length;i+=100){const {data,error}=await sb.from('profiles').select('id,name,email,phone,last_login').in('id',ids.slice(i,i+100));if(error)throw error;out.push(...arr(data))}return out});
  const pMain=Promise.all([
@@ -416,8 +420,9 @@ async function readAll(sb,org){
   page('test_results','*','id',live),page('payments','*','id',live),page('athlete_records','*','id',live),page('org_records','*','id',live),
   page('org_settings','key,value,members_can_read','key'),pMembers,
   page('invites','*','id'),page('coach_assignments','*','id'),page('athlete_links','*','id')]);
- const [[athlete_permissions,ranking_prefs,record_shares],share_ready,photos_ready,member_details,member_contacts,athlete_private,portal,[teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links],profiles]=
-  await Promise.all([pPerms,pShare,pPhotos,pDetails,pContacts,pPrivate,pPortal,pMain,pProfiles]);
+ const [[athlete_permissions,ranking_prefs,record_shares],share_ready,photos_ready,member_details,member_contacts,athlete_private,portal,medc,[teams,athletes,team_members,test_results,payments,athlete_records,org_records,org_settings,org_members,invites,coach_assignments,athlete_links],profiles]=
+  await Promise.all([pPerms,pShare,pPhotos,pDetails,pContacts,pPrivate,pPortal,pMed,pMain,pProfiles]);
+ {const have=new Set(athlete_records.map(r=>r.id));medc.forEach(r=>{if(r&&!have.has(r.id))athlete_records.push(Object.assign({deleted_at:null},r))})}
  const seen=new Set(org_records.map(r=>r.id));
  portal.forEach(r=>{if(r&&!seen.has(r.id)&&(!org||r.org_id===org)){seen.add(r.id);org_records.push({id:r.id,org_id:r.org_id,kind:r.kind,name:r.name||'',record_date:r.record_date,
   legacy_id:r.legacy_id,data:r.data,visibility:'staff',team_id:null,deleted_at:null,portal:r.source||'shared'})}});

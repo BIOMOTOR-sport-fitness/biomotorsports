@@ -1,11 +1,10 @@
 # =====================================================================
 #  BIOMOTOR Sport and Fitness — cloud settings (sk/config.sk)
-#  Owner: Shubham kale · founder.shubhamkale@gmail.com · 9321766523
 #
 #  Paste your Supabase Project URL and anon public key after the "=" sign
 #  (Supabase → Project Settings → API). Leave both empty to run the
 #  platform on one device only. The anon key is safe to publish:
-#  the security rules in supabase/setup.sql protect the data.
+#  the security rules in supabase/go-live and supabase/stage3 protect the data.
 #  Never paste the service_role key here.
 # =====================================================================
 

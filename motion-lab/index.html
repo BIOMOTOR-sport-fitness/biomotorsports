@@ -425,7 +425,7 @@ function load(d){
   if(d!==D){setExtraVideos([])}D=d;A=E.analyse(d,opts());K=A.K;cur=0;V3.snap=true;$('tl').max=d.frames.length-1;$('tl').value=0;$('vinfo').textContent=d.source;
   buildCharts('charts',KIN);buildCharts('charts2',KINE);summary();trials();camThumbs();draw()}
 function buildCharts(id,list){
-  $(id).innerHTML=list.map(m=>`<div class="cc"><h3>${m.t}</h3><p>${m.d}</p><div class="fig"><canvas id="c_${m.k}"></canvas></div></div>`).join('');
+  $(id).innerHTML=list.map(m=>`<div class="cc"><h3>${m.t}</h3><p>${m.d}</p><div class="fig"><canvas id="c_${esc(m.k)}"></canvas></div></div>`).join('');
   for(const m of list){new ResizeObserver(()=>chart(m)).observe($('c_'+m.k).parentElement)}
 }
 function chart(m){
