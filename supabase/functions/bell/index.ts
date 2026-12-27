@@ -97,6 +97,7 @@ async function newPass(v: Vapid): Promise<string | null> {
     requested_token_type: 'urn:ietf:params:oauth:token-type:access_token', subject_token_type: 'urn:ietf:params:oauth:token-type:jwt', subject_token: note }).toString());
   const o = a && await ask(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${SENDER}:generateAccessToken`, 'application/json', JSON.stringify({ scope: ['https://www.googleapis.com/auth/firebase.messaging'], lifetime: '3600s' }), a.access_token);
   const t: string | null = o?.accessToken || null, till = t ? Date.parse(o.expireTime) || Date.now() + 1800e3 : 0;
+  if (t) console.info('bell google ok');
   linked = !!t; pass = { t, till: t ? till - 300e3 : Date.now() + 60e3, now: null }; return t;                         // refused: ask again after a minute
 }
 // the pass, or null when Google says no. Trouble on the way (Google busy, no network) throws and is tried again later.
@@ -132,7 +133,9 @@ async function send(j: Job, v: Vapid): Promise<'ok' | 'gone' | 'bad'> {
 async function work(key: string) {
   const end = Date.now() + 60000;
   for (let n = 0; n < 12 && Date.now() < end; n++) {
-    const told = linked; let q = await db('bell_take', { p_key: key, p_fcm: told }); if (!q) return;                                        // wrong key
+    // the database is also told if the Android app can be reached. If it cannot write that down, the bells still ring.
+    let told = linked, stuck = false, q = await db('bell_take', { p_key: key, p_fcm: told }).catch((e) => { console.warn('bell', String(e?.message || e).slice(0, 80)); stuck = true; told = !told; return db('bell_take', { p_key: key, p_fcm: told }); });
+    if (!q) return;                                                                                                        // wrong key
     if (!q.vapid) { const v = await newVapid(); if (!await db('bell_vapid', { p_key: key, p_pub: v.pub, p_priv: v.priv })) return; q = await db('bell_take', { p_key: key, p_fcm: told }); }
     const g = google(q.vapid).catch(() => null);                                                                           // the browsers do not wait for Google
     const J: Job[] = q.jobs || [], ok: string[] = [], gone: string[] = [], bad: string[] = [];
@@ -140,7 +143,7 @@ async function work(key: string) {
     // finished: everything that reached at least one device or can never be delivered. The rest is tried again by the database's clock.
     if (J.length) { const again = new Set(J.filter((j) => bad.includes(j.d)).flatMap((j) => j.ids)); for (const j of J) if (ok.includes(j.d)) j.ids.forEach((x) => again.delete(x));
       await db('bell_done', { p_key: key, p_done: [...new Set(J.flatMap((j) => j.ids))].filter((x) => !again.has(x)), p_ok: ok, p_gone: gone, p_bad: bad }); }
-    await g; if (q.next == null) { if (!J.length && told === linked) return; continue; }                          // look once more: somebody may have checked in meanwhile
+    await g; if (q.next == null) { if (!J.length && (stuck || told === linked)) return; continue; }               // look once more: somebody may have checked in meanwhile
     await wait(Math.max(1, Math.min(20, +q.next)) * 1000 + 200);
   }
 }
