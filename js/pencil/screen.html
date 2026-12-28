@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pencil motor screen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17090c);--ink:light-dark(#1b1214,#fbeef0);--mut:light-dark(#6a5a5e,#c9adb3);--line:light-dark(#e6dadd,#4a2a31);--red:#c8102e;--soft:light-dark(#fbeef0,#2b1319)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,34px);line-height:1.05;font-weight:800}h2{font-size:28px;line-height:1.1;font-weight:800}
+button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 14px}
+button{font-weight:600;cursor:pointer}button.p{background:var(--red);border-color:var(--red);color:#fff}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.scroll{overflow-x:auto}small,.m{color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--red);color:#fff;padding-block:16px}header .row{justify-content:space-between}header p{font-size:14px}#shut{background:#fff;color:#1b1214;border-color:#fff}
+.who{padding-block:12px;border-bottom:1px solid var(--line)}.who label{font-size:14px;color:var(--mut);display:grid;gap:2px}.who input,.who select{width:130px;color:var(--ink);font-size:16px}
+#tabs{display:flex;gap:8px;padding-block:12px}#tabs button{flex:none;font-size:14px;padding:6px 12px}#tabs [aria-current=true]{background:var(--ink);color:var(--bg)}#tabs b{color:var(--red)}#tabs [aria-current=true] b{color:inherit}
+</style>
+<header><div class="w row"><div><h1>Pencil motor screen</h1><p>BIOMOTOR Sport &amp; Fitness</p></div><div class="row"><p id="who"></p><button id="shut" hidden>Close</button></div></div></header>
+<div class="w who row">
+<label>Examiner<input id="exam" autocomplete="off"></label>
+<label><span id="codeL">Child code</span><input id="code" autocomplete="off" placeholder="e.g. A-01"></label>
+<label>Age (years)<input id="age" type="number" min="3" max="21" step="0.1"></label>
+<label>Hand used<select id="hand"><option value="">Choose</option><option>Right</option><option>Left</option></select></label>
+<label>Draw with<select id="tool"><option value="any">Pencil or finger</option><option value="pen">Pencil only</option></select></label>
+</div>
+<div class="w"><nav id="tabs" class="scroll" aria-label="Tasks"></nav></div>
+<style>
+#say{font-size:clamp(19px,2.6vw,25px);font-weight:700;line-height:1.25;padding-bottom:10px}
+#board{display:block;width:100%;aspect-ratio:1000/600;max-height:74vh;background:#fff;border:2px solid var(--ink);border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+.ctl{padding-block:12px}#out{background:var(--soft);border-radius:14px;padding:18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 24px;align-items:center;margin-bottom:28px}
+#out strong{font-size:52px;line-height:1;font-weight:800;color:light-dark(#c8102e,#ff8095)}#out ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 20px}
+#out .f{grid-column:1/-1}
+@media(max-width:560px){#out{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="w">
+<style>
+#stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}#stage figure{margin:0;display:flex;flex-direction:column}#stage figcaption,.pic figcaption{font-size:14px;color:var(--mut);padding-top:6px}
+#v3{flex:1;min-height:clamp(320px,54vw,500px);height:0;border-radius:14px;overflow:hidden;background:#f6dcc6;touch-action:pan-y;cursor:grab;color:#1b1214}#v3 canvas{display:block}#v3 p{padding:20px}
+#side{display:flex;flex-direction:column;gap:12px}#go{flex:1;background:var(--soft);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;justify-content:center}#go h2{font-size:22px}#go .p{min-height:56px;font-size:18px}
+#v2{width:100%;aspect-ratio:1000/600;background:#fff;border:2px solid var(--ink);border-radius:14px}
+#cap{font-size:clamp(18px,2.4vw,22px);font-weight:700;min-height:2.6em;line-height:1.3;padding-top:12px}#seek{flex:1 1 160px;padding:0;accent-color:var(--red)}
+#how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding-bottom:24px}#how ol,#how ul{margin:0;padding-left:22px}#how li{padding-block:3px}#how li.on{font-weight:700}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding-bottom:28px}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(46%,170px),1fr));gap:14px;padding-block:10px 24px}#cards button{padding:0;overflow:hidden;text-align:start;font-weight:400;font-size:15px;line-height:1.35;border-width:2px;display:flex;flex-direction:column}#cards svg{width:100%;aspect-ratio:1000/600;display:block;background:#fff;border-bottom:1px solid var(--line)}#cards span{padding:10px 12px}#cards b{color:light-dark(#c8102e,#ff8095)}#cards .on{border-color:var(--red)}.pic{margin:0}.pic svg{width:100%;display:block;background:#fff;border:1px solid var(--line);border-radius:10px}.pic b{color:var(--ink)}
+#sit{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;padding-bottom:28px}#sit div{position:relative}#sit img{width:100%;display:block;border-radius:14px}#sit i{position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:#c8102e;color:#fff;font:700 15px/28px Inter,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}#sit ol{margin:0;padding-left:22px}#sit li{padding-block:3px}
+@media(max-width:699px){#stage,#how,#sit{grid-template-columns:minmax(0,1fr)}.pics{grid-template-columns:repeat(2,minmax(0,1fr))}#v3{min-height:300px}}
+</style>
+<section id="demo" aria-label="Demo">
+<div id="stage"><figure><div id="v3" role="img" aria-label="3D model of a child sitting at a table and doing this task on a tablet"></div><figcaption>3D model. Drag to turn it.</figcaption></figure>
+<div id="side"><figure><svg id="v2" viewBox="0 0 1000 600" role="img" aria-label="2D animation of the pencil on the screen"></svg><figcaption>2D view from above</figcaption></figure><div id="go"><h2 id="goH"></h2><p id="goP"></p><button class="p" id="mT"></button><span class="m" id="goS"></span></div></div></div>
+<p id="cap"></p>
+<div class="row ctl"><button class="p" id="play">Pause</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Demo position"><button id="slow" aria-pressed="false">Slow</button>
+<select id="view" aria-label="3D camera"><option value="front">Front view</option><option value="side">Side view</option><option value="over">Over the shoulder</option><option value="hand">Hand close-up</option></select></div>
+<h3 id="cH">Step by step</h3><div id="cards"></div><div id="how"></div><div class="pics" id="pics"></div>
+<div id="sitW"><h3>How the child should sit</h3>
+<div id="sit"><div><img src="setup.jpg" alt="3D model of a child sitting correctly at a table with a tablet"><i style="left:54%;top:20%">1</i><i style="left:61%;top:30%">2</i><i style="left:47.5%;top:33%">3</i><i style="left:30%;top:42%">4</i><i style="left:66%;top:91%">5</i>
+</div><ol><li>Eyes look down at the screen, head straight.</li><li>Holding the pencil near its tip, with the hand resting on the tablet.</li><li>Other hand holds the tablet still.</li><li>Back near the chair, table at elbow height.</li><li>Both feet flat on the floor or on a box.</li></ol></div></div>
+</section>
+<div id="test">
+<p id="say"></p>
+<svg id="board" viewBox="0 0 1000 600" role="img" aria-label="Drawing board"></svg>
+<div class="row ctl"><button class="p" id="done">Finish and score</button><button id="again">New trial</button><button id="next">Next</button><button id="mD">Watch demo</button><span class="m" id="hint" role="status"></span></div>
+<section id="out" aria-live="polite"></section>
+</div>
+</main>
+<style>
+#rep{border-top:6px solid var(--red);padding-block:28px 40px}#rep h2{margin-bottom:4px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-block:18px}.big div{border-top:2px solid var(--ink);padding-top:8px}.big b{display:block;font-size:clamp(30px,6vw,48px);line-height:1.05}
+.nt{display:grid;font-size:14px;color:var(--mut);margin-top:18px}textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}.ck{display:flex;gap:10px;align-items:center;margin-top:12px}.ck input{min-height:0;width:22px;height:22px;flex:none;accent-color:var(--red)}#cmp{padding-block:12px}#cmp p{padding-block:3px}
+table{border-collapse:collapse;width:100%;margin-block:10px}th,td{text-align:start;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--mut)}td{font-variant-numeric:tabular-nums}#bell{width:100%;display:block}
+.it{display:grid;grid-template-columns:120px minmax(0,1fr) 128px;gap:4px 16px;align-items:center;padding-block:12px;border-bottom:1px solid var(--line)}.it svg{width:120px;background:#fff;border:1px solid var(--line);border-radius:8px;display:block}
+.bar{height:12px;background:var(--soft);border-radius:6px;overflow:hidden;margin-block:4px}.bar i{display:block;height:100%;background:var(--red)}.it input{width:100%}.it label{font-size:13px;color:var(--mut)}
+@media(max-width:560px){.it{grid-template-columns:84px minmax(0,1fr)}.it svg{width:84px}.it label{grid-column:2}.it input{width:100px}}
+.off{background:var(--soft);padding-block:28px}.off label{display:grid;font-size:14px;color:var(--mut)}.off input{width:180px;font-size:16px;color:var(--ink)}.off .row{margin-block:12px}
+.end{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;padding-block:32px}.end p,.end li{max-width:68ch}.end ul{padding-left:20px;margin:8px 0}h3{font-size:19px;margin-bottom:6px}
+</style>
+<section id="rep" class="w"><h2>Report</h2><p class="m" id="meta"></p><div class="big" id="big"></div><p id="find"></p>
+<div id="cmp"></div><div id="items"></div>
+<label class="nt">Examiner notes<textarea id="notes" rows="3" placeholder="Behaviour, attention, help given"></textarea></label>
+<label class="ck" id="refL"><input type="checkbox" id="refc"> Use this child for the age norms: typical development, parent has agreed</label>
+<div class="row" style="margin-top:18px"><button class="p" id="save">Save session</button><button id="pdf">Download PDF</button><button id="fresh">Start a new child</button><span class="m" id="msg" role="status"></span></div>
+<div id="hist" style="margin-top:18px"></div></section>
+<section class="w" style="padding-block:8px 32px"><h2>Age norms</h2><p>Norms are built from your own children: tick the box in the report and save. Percentiles appear when an age group has 30 children.</p>
+<div class="scroll"><table><thead><tr><th>Age</th><th>Children</th><th>Line control</th><th>Copying</th><th>Taps</th></tr></thead><tbody id="nt"></tbody></table></div>
+<details><summary style="cursor:pointer;min-height:44px;padding-block:10px;font-weight:600">Enter norms from a study</summary><p class="m">Only for a study that used these same tasks on a tablet.</p><div class="row who"><label>Age group<select id="nb"></select></label><label>Measure<select id="nk"><option value="p">Line control</option><option value="c">Copying</option><option value="t">Taps</option></select></label><label>Children<input id="nn" type="number" min="1"></label><label>Mean<input id="nm" type="number" step="0.1"></label><label>SD<input id="nd" type="number" step="0.1" min="0"></label><label>Source<input id="ns" placeholder="Author, year"></label><button id="nadd">Save norm</button><button id="ndel">Remove</button></div><p id="nmsg" class="m" role="status"></p></details></section>
+<section class="off"><div class="w"><h2>Official BOT-2 result</h2><p>Give the real BOT-2 with the Pearson kit. Change raw points to these scores with the tables in its manual or Q-global, then enter them here. The chart and the PDF fill in by themselves.</p>
+<div class="row"><label>Fine motor precision, scale score<input id="sfp" type="number" min="1" max="35"></label><label>Fine motor integration, scale score<input id="sfi" type="number" min="1" max="35"></label><label>Fine manual control, standard score<input id="ss" type="number" min="20" max="80"></label><label>Percentile from the manual<input id="pr" type="number" min="0" max="100"></label></div>
+<svg id="bell" role="img" aria-label="Normal curve with the BOT-2 score bands"></svg><p id="bot" role="status"></p></div></section>
+<section class="w end"><div><h3>How the score is made</h3><ul>
+<li>Roads: share of the pencil line inside the road × share of the road completed.</li>
+<li>Dots: dots reached in order, then reduced when lines between dots are not straight.</li>
+<li>Colouring: area filled minus colour outside the edge.</li>
+<li>Copying: how closely the drawing matches the model after size is evened out. The better of two trials counts. Tilt counts as an error.</li>
+<li>Tapping: correct left-right taps in 15 seconds, reported as a count.</li></ul></div>
+<div><h3>What this score is not</h3><p>These are BIOMOTOR’s own drawing tasks, not BOT-2 items, and 0–100 is accuracy, not a BOT-2 score. Until an age group has 30 children, the report gives no percentile. Then compare a child only with their own earlier sessions on the same tablet.</p></div>
+<div><h3>Needs real objects or space</h3><p>Folding, cutting, pegs, coins, cards, beads, ball skills, balance, running and strength cannot be tested on a screen.</p></div></section>
+<script src="jspdf.umd.min.js"></script>
+<script src="three-r128.min.js"></script>
+<script id="core">
+/* scoring core: pure functions, board units 1000 x 600 */
+const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function segD(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y,t=l?cl(((p[0]-a[0])*x+(p[1]-a[1])*y)/l):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y)}
+function res(l,s=4){if(!l.length)return[];const o=[l[0]];for(let i=1;i<l.length;i++){const n=Math.ceil(D(l[i-1],l[i])/s);for(let k=1;k<=n;k++)o.push([l[i-1][0]+(l[i][0]-l[i-1][0])*k/n,l[i-1][1]+(l[i][1]-l[i-1][1])*k/n])}return o}
+const len=l=>l.slice(1).reduce((s,p,i)=>s+D(p,l[i]),0),near=(p,L)=>{let m=1e9;for(let i=1;i<L.length;i++)m=Math.min(m,segD(p,L[i-1],L[i]));return m};
+function inPoly(p,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>p[1])!==(P[j][1]>p[1])&&p[0]<(P[j][0]-P[i][0])*(p[1]-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c;return c}
+const fn=(f,n=80)=>Array.from({length:n+1},(_,i)=>f(i/n)),arc=(cx,cy,r,a=0,b=1)=>fn(t=>{const q=2*Math.PI*(a+(b-a)*t)-Math.PI/2;return[cx+r*Math.cos(q),cy+r*Math.sin(q)]});
+function sRoad(S,t){const R=res(t.path,8),P=S.flatMap(s=>res(s));let out=0,ex=0,dev=[];for(const s of S){let was=true;for(const p of res(s)){const d=near(p,t.path);dev.push(d);const i=d<=t.w;if(!i){out++;if(was)ex++}was=i}}
+ const cov=R.filter(r=>P.some(p=>D(r,p)<=t.w)).length/R.length,ins=1-out/P.length,over=S.reduce((s,l)=>s+len(l),0)/len(t.path);
+ return{score:100*cov*ins,facts:[['Inside the road',Math.round(ins*100)+'%'],['Road completed',Math.round(cov*100)+'%'],['Times out of the road',ex]],flag:over>1.6?'Line is much longer than the road. Check for scribbling.':''}}
+function sDots(S,t){let k=0,dev=[],cur=[];for(const p of S.flatMap(s=>res(s))){if(k>=t.dots.length)break;if(k)cur.push(segD(p,t.dots[k-1],t.dots[k]));if(D(p,t.dots[k])<=t.r){dev.push(...cur);cur=[];k++}}
+ const ord=k/t.dots.length,m=mean(dev),st=cl(1-m/30);return{score:k<2?0:100*ord*(.5+.5*st),facts:[['Dots reached in order',k+' of '+t.dots.length],['Average drift from straight',m.toFixed(1)+' units']],flag:''}}
+function sFill(S,t){const g=6,hit=new Set;for(const s of S)for(const p of res(s))for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)hit.add((Math.round(p[0]/g)+x)+','+(Math.round(p[1]/g)+y));
+ let a=0,f=0,o=0;for(let x=0;x<=1000/g;x++)for(let y=0;y<=600/g;y++){const i=inPoly([x*g,y*g],t.poly),h=hit.has(x+','+y);if(i){a++;if(h)f++}else if(h&&near([x*g,y*g],t.poly)>8)o++}
+ return{score:100*cl(f/a-o/a),facts:[['Filled',Math.round(100*f/a)+'%'],['Colour outside',Math.round(100*o/a)+'% of the shape']],flag:''}}
+function box(P){const x=P.map(p=>p[0]),y=P.map(p=>p[1]),a=Math.min(...x),b=Math.max(...x),c=Math.min(...y),d=Math.max(...y);return{cx:(a+b)/2,cy:(c+d)/2,s:Math.max(b-a,d-c,1)}}
+function sCopy(S,t){const A=t.model.flatMap(l=>res(l,5)),B=S.flatMap(l=>res(l,5)),a=box(A),b=box(B);if(b.s<40)return{score:0,facts:[['Drawing','too small to score']],flag:'Check by eye.'};
+ const N=(P,q)=>P.map(p=>[(p[0]-q.cx)/q.s,(p[1]-q.cy)/q.s]),X=N(A,a),Y=N(B,b),nd=(P,Q)=>mean(P.map(p=>{let m=9;for(const q of Q){const d=D(p,q);if(d<m)m=d}return m})),e=Math.max(nd(X,Y),nd(Y,X));
+ const F=[['Shape error',(e*100).toFixed(1)+'% of its size'],['Size against model',Math.round(100*b.s/a.s)+'%']];if(t.closed&&S.length===1)F.push(['Gap where line should close',Math.round(100*D(S[0][0],S[0].at(-1))/b.s)+'% of its size']);
+ return{score:100*cl((.15-e)/.138)**1.5,facts:F,flag:''}}
+function sTap(T){let c=0,last=-1,miss=0;for(const h of T){if(h<0)miss++;else if(h!==last){c++;last=h}else miss++}return{score:null,count:c,facts:[['Correct taps in 15 s',c],['Missed or repeated',miss]],flag:''}}
+const sc=(P,x,y,k)=>P.map(p=>[x+p[0]*k,y+p[1]*k]);
+const TASKS=[
+{id:'dots',n:'Connect dots',g:'p',say:'Start at 1. Draw straight lines to every dot, in order.',k:'dots',r:24,dots:[[110,470],[230,170],[370,400],[500,110],[610,440],[730,200],[830,480],[910,130]]},
+{id:'road1',n:'Straight road',g:'p',say:'Drive the car to the flag. Stay inside the road.',k:'road',w:24,path:[[90,300],[910,300]]},
+{id:'road2',n:'Curvy road',g:'p',say:'Drive the car to the flag. Stay inside the road.',k:'road',w:24,path:fn(t=>[90+820*t,300+165*Math.sin(t*4*Math.PI)],120)},
+{id:'road3',n:'Corner road',g:'p',say:'Drive to the flag. Slow down at the corners.',k:'road',w:22,path:[[90,480],[250,480],[250,140],[470,140],[470,420],[690,420],[690,200],[910,200]]},
+{id:'fill',n:'Colour the fish',g:'p',say:'Colour the whole fish. Do not go over the edge.',k:'fill',poly:fn(t=>[430+170*Math.cos(.42+t*5.443),300+115*Math.sin(.42+t*5.443)],50).concat([[700,205],[675,300],[700,395]])},
+{id:'c1',n:'Copy circle',g:'c',say:'Draw the same shape in the empty box.',k:'copy',closed:1,model:[arc(250,300,120)]},
+{id:'c2',n:'Copy cross',g:'c',say:'Draw the same shape in the empty box.',k:'copy',model:[[[250,180],[250,420]],[[130,300],[370,300]]]},
+{id:'c3',n:'Copy triangle',g:'c',say:'Draw the same shape in the empty box.',k:'copy',closed:1,model:[[[250,185],[380,410],[120,410],[250,185]]]},
+{id:'c4',n:'Copy boat',g:'c',say:'Draw the same picture in the empty box.',k:'copy',model:[[[120,350],[380,350],[330,420],[170,420],[120,350]],[[250,350],[250,180],[355,310],[250,310]]]},
+{id:'tap',n:'Fast taps',g:'s',say:'Tap left, right, left, right, as fast as you can.',k:'tap',t:[[220,300],[780,300]],r:85}];
+const ncdf=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.39894228*Math.exp(-z*z/2),p=d*t*(.31938153+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));return z>0?1-p:p};
+const BANDS=[[4,5],[6,7],[8,9],[10,12],[13,17],[18,21]],bandOf=a=>BANDS.findIndex(b=>a>=b[0]&&a<b[1]+1),bn=i=>BANDS[i][0]+'–'+BANDS[i][1]+' years';
+/* reference children: latest saved session of each child code */
+function refVals(H,b,k,not){const m={};for(const h of H)if(h.ref&&h.code!==not&&bandOf(h.age)===b&&h[k]!=null)m[h.code]=h[k];return Object.values(m)}
+const sdev=a=>{const m=mean(a);return a.length>1?Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)):0};
+function compare(v,k,age,H,NM,code){const b=bandOf(age);if(v==null)return null;if(b<0)return{need:'age'};const s=NM[b+k];if(s&&s.sd>0)return{pct:100*ncdf((v-s.mean)/s.sd),mean:s.mean,sd:s.sd,n:s.n,src:s.src,b};const a=refVals(H,b,k,code);if(a.length<30)return{need:'n',n:a.length,b};return{pct:100*(a.filter(x=>x<v).length+.5*a.filter(x=>x===v).length)/a.length,mean:mean(a),sd:sdev(a),n:a.length,src:'BIOMOTOR reference children',b}}
+const catZ=z=>z>=2?'well above average':z>=1?'above average':z>-1?'average':z>-2?'below average':'well below average';
+const score=(t,S)=>({dots:sDots,road:sRoad,fill:sFill,copy:sCopy,tap:sTap})[t.k](S,t);
+</script>
+<script>
+{const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),KEY='bm_pencil_v1',B=$('board');
+const SETUP={id:'setup',n:'Get ready',k:'setup',say:''},now=()=>cur<0?SETUP:TASKS[cur],FL=['exam','code','age','hand','ss','pr','sfp','sfi','notes'];
+let EMB=null,dirty=false,DATE=0,P1={},redo=false,NM={},R={},cur=-1,S=[],T=[],times=[0,0],act=null,pen=false,press=[],tm=null,tapEnd=0,H=[],trials={},ready=false;
+try{H=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+try{NM=JSON.parse(localStorage.getItem(KEY+'_norms')||'{}')}catch(e){}
+const d=P=>'M'+P.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L'),pl=(P,a)=>`<path d="${d(P)}" fill="none" stroke-linejoin="round" stroke-linecap="round" ${a}/>`;
+const car=(p)=>`<g transform="translate(${p[0]-24} ${p[1]-17})"><path d="M2 22V14L11 12 17 3H33L40 12 47 15V22Z" fill="#c8102e"/><path d="M15 12 19 6H25V12ZM28 12V6H32L36 12Z" fill="#fff"/><circle cx="12" cy="24" r="6" fill="#1b1214"/><circle cx="37" cy="24" r="6" fill="#1b1214"/></g>`,flag=p=>`<path d="M${p[0]} ${p[1]+16}V${p[1]-40}" stroke="#1b1214" stroke-width="5"/><path d="M${p[0]} ${p[1]-42}l38 13-38 13Z" fill="#f26a1b"/>`;
+function art(t){if(t.k==='setup')return'';if(t.k==='road')return pl(t.path,`stroke="#1b1214" stroke-width="${t.w*2+8}"`)+pl(t.path,`stroke="#ffe9c9" stroke-width="${t.w*2}"`)+car(t.path[0])+flag(t.path.at(-1));
+if(t.k==='dots')return t.dots.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="13" fill="${i?'#1b1214':'#c8102e'}"/><text x="${p[0]}" y="${p[1]+(p[1]>300?52:-26)}" text-anchor="middle" font-size="30" font-weight="700" fill="#1b1214">${i+1}</text>`).join('');
+if(t.k==='fill')return`<path d="${d(t.poly)}Z" fill="#fff4e4" stroke="#1b1214" stroke-width="6" stroke-linejoin="round"/><circle cx="335" cy="272" r="10" fill="#1b1214"/>`;
+if(t.k==='copy')return`<rect x="520" y="40" width="440" height="520" rx="14" fill="none" stroke="#8a7a7e" stroke-width="3" stroke-dasharray="12 10"/>`+t.model.map(m=>pl(m,'stroke="#1b1214" stroke-width="7"')).join('');
+return t.t.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${t.r}" fill="${i?'#f26a1b':'#c8102e'}"/><text x="${p[0]}" y="${p[1]+12}" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${i?'Right':'Left'}</text>`).join('')}
+const ink=(t,L)=>t.k==='tap'?'':L.map(s=>s.length>1?pl(s,`stroke="#1746d1" stroke-width="${t.k==='fill'?14:6}" ${t.k==='fill'?'stroke-opacity=".7"':''}`):'').join('');
+const fill=()=>{const t=now();$('ink').innerHTML=ink(t,S)};
+function show(){const t=now();if(!redo&&!R[t.id]&&P1[t.id])R[t.id]=P1[t.id];redo=false;const r=R[t.id];clearTimeout(tm);tm=null;act=null;S=r&&r.S||[];T=[];tapEnd=0;press=[];$('say').textContent=t.say;B.innerHTML=art(t)+'<g id="ink" pointer-events="none"></g>';B.setAttribute('aria-label','Drawing board: '+t.n);fill();$('hint').textContent=r?'Scored.':'';tabs();out();ctl();load()}
+function ctl(){const t=now(),r=R[t.id];$('done').hidden=t.k==='tap';$('done').disabled=!!r||!S.length;$('again').disabled=(trials[t.id]||0)>=2;$('next').textContent=cur===9?'Open report':'Next: '+(cur+2)+'. '+TASKS[cur+1].n}
+function tabs(){$('tabs').innerHTML=`<button data-i="-1" aria-current="${cur<0}">Get ready</button>`+TASKS.map((t,i)=>{const r=R[t.id];return`<button data-i="${i}" aria-current="${i===cur}">${i+1}. ${t.n}${r?` <b>${r.count??fin(r)}</b>`:''}</button>`}).join('')+'<button data-i="10">Report</button>'}
+const fin=r=>r.ed??Math.round(r.score),fx=r=>r.facts.map(f=>`<li>${esc(f[0])}: <b>${esc(f[1])}</b></li>`).join('');
+function out(){const t=now(),r=R[t.id];$('out').innerHTML=r?`<strong>${r.count??fin(r)}</strong><div><b>${r.score==null?'taps in 15 seconds':'out of 100'}</b><ul>${fx(r)}<li>Time: <b>${r.time.toFixed(1)} s</b></li>${r.lifts!=null?`<li>Pencil lifts: <b>${r.lifts}</b></li>`:''}<li>Trials: <b>${r.tries.join(', ')}</b></li><li>Demo watched: <b>${r.demo?'yes':'no'}</b></li></ul></div>${r.flag?`<p class="f"><b>${esc(r.flag)}</b></p>`:''}`:'<p class="f">The score appears here as soon as the task is finished.</p>'}
+function finish(){const t=now();if(R[t.id])return;const dat=t.k==='tap'?T:S.filter(s=>s.length>1);if(!dat.length){$('hint').textContent='Draw on the board first.';return}
+const r=score(t,dat);r.time=t.k==='tap'?15:(times[1]-times[0])/1000;r.lifts=t.k==='tap'?null:dat.length-1;r.trial=trials[t.id]=(trials[t.id]||0)+1;r.pen=pen;r.press=press.length&&pen?mean(press):null;r.S=t.k==='tap'?[]:S.map(s=>s.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]));r.demo=!!seen[t.id];const old=P1[t.id],vl=q=>q.count??fin(q);r.tries=(old?old.tries:[]).concat(vl(r));let H1='Scored.'+(r.trial<2?' One more trial is allowed.':'');if(old&&vl(old)>vl(r)){old.tries=r.tries;R[t.id]=old;S=old.S;fill();H1='The first trial was better, so it is kept.'}else R[t.id]=r;P1[t.id]=R[t.id];dirty=true;$('hint').textContent=H1;act=null;tabs();out();ctl();rep()}
+const pt=e=>{const m=B.getScreenCTM().inverse();return[e.clientX*m.a+m.e,e.clientY*m.d+m.f]};
+B.addEventListener('pointerdown',e=>{e.preventDefault();const t=now();if(e.pointerType==='pen')pen=true;if(e.pointerType==='touch'&&(pen||$('tool').value==='pen')){if(!pen)$('hint').textContent='Pencil only is on. Use the pencil.';return}
+if(R[t.id]||e.button>0)return;const p=pt(e);
+if(t.k==='tap'){const n=performance.now();if(!tapEnd){tapEnd=n+15000;const tick=()=>{const l=tapEnd-performance.now();if(l<=0){finish();return}$('hint').textContent=Math.ceil(l/1000)+' s left';tm=setTimeout(tick,100)};tick()}if(n<tapEnd){T.push(t.t.findIndex(q=>D(p,q)<=t.r));B.lastChild.insertAdjacentHTML('beforeend',`<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="#fff" stroke="#1b1214" stroke-width="2"/>`)}return}
+if(act!=null)return;act=e.pointerId;try{B.setPointerCapture(act)}catch(x){}if(!S.length)times[0]=e.timeStamp;times[1]=e.timeStamp;S.push([p]);ctl()});
+B.addEventListener('pointermove',e=>{if(e.pointerId!==act)return;const L=e.getCoalescedEvents?e.getCoalescedEvents():[],s=S.at(-1);for(const q of L.length?L:[e]){const p=pt(q);if(D(p,s.at(-1))>1.2)s.push(p);if(q.pressure)press.push(q.pressure)}times[1]=e.timeStamp;fill()});
+const up=e=>{if(e.pointerId===act){act=null;fill()}};B.addEventListener('pointerup',up);B.addEventListener('pointercancel',up);B.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+$('done').onclick=finish;const toRep=()=>{$('rep').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+$('again').onclick=()=>{redo=true;delete R[now().id];show();rep()};const fwd=()=>{if(cur===9){toRep();return}cur++;setMode('demo');show();setPlay(true);$('tabs').scrollIntoView({block:'nearest'});$('tabs').scrollLeft=$('tabs').children[cur+1].offsetLeft-60};$('next').onclick=fwd;
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i==='10'){toRep();return}cur=+b.dataset.i;setMode('demo');show()};
+const grp=(X,g)=>{const L=TASKS.filter(t=>t.g===g&&X[t.id]);return L.length?Math.round(mean(L.map(t=>fin(X[t.id])))):null},cnt=g=>TASKS.filter(t=>t.g===g&&R[t.id]).length+' of '+TASKS.filter(t=>t.g===g).length+' tasks';
+const sum=()=>({p:grp(R,'p'),c:grp(R,'c'),t:R.tap?R.tap.count:null});
+const kid=()=>EMB&&EMB.mode==='case'?EMB.id:$('code').value.trim(),post=(m,t)=>parent.postMessage(m,location.origin,t||[]);
+const day=x=>new Date(x).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+function botRows(){const v=i=>{const x=parseFloat($(i).value);return isFinite(x)?x:null},o=[],ad=(n,x,m,s,lo,hi,kind)=>{if(x!=null&&x>=lo&&x<=hi){const z=(x-m)/s;o.push({n,x,z,kind,cat:catZ(z>-1&&z<-.99?-1:z),pct:100*ncdf(z)})}};ad('Fine motor precision',v('sfp'),15,5,1,35,'scale score');ad('Fine motor integration',v('sfi'),15,5,1,35,'scale score');ad('Fine manual control',v('ss'),50,10,20,80,'standard score');return o}
+const pf=p=>p<1?'below 1':p>99?'above 99':'about '+Math.round(p);
+function botTxt(){const p=parseFloat($('pr').value);return botRows().map(o=>`${o.n}: ${o.kind} ${o.x}, ${o.cat}, percentile ${pf(o.pct)}`).concat(p>=0&&p<=100?['Percentile from the manual: '+p]:[]).join('. ')}
+const BZ=[[-3,-2,'Well below','#c8102e'],[-2,-1,'Below','#f0a36b'],[-1,1,'Average','#f6dcc6'],[1,2,'Above','#f0a36b'],[2,3,'Well above','#c8102e']],gz=z=>Math.exp(-z*z/2);
+function bell(){const s=$('bell'),w=Math.max(300,s.clientWidth),hh=250,X=z=>14+(z+3)/6*(w-28),Y=z=>170-120*gz(z),fs=w<520?12:14;s.setAttribute('viewBox',`0 0 ${w} ${hh}`);s.style.height=hh+'px';
+s.innerHTML=BZ.map(b=>{let q=`M${X(b[0])} 170`;for(let i=0;i<=20;i++){const z=b[0]+(b[1]-b[0])*i/20;q+=`L${X(z)} ${Y(z)}`}return`<path d="${q}L${X(b[1])} 170Z" fill="${b[3]}" stroke="var(--bg)"/><text x="${X((b[0]+b[1])/2)}" y="188" text-anchor="middle" font-size="${fs}" fill="currentColor">${w<520?b[2].replace('Well ','V. '):b[2]}</text>`}).join('')+[-2,-1,0,1,2].map(z=>`<text x="${X(z)}" y="212" text-anchor="middle" font-size="${fs}" fill="currentColor">${50+10*z} / ${15+5*z}</text><text x="${X(z)}" y="234" text-anchor="middle" font-size="${fs}" fill="currentColor">${[2,16,50,84,98][z+2]}%</text>`).join('')+botRows().map((o,i)=>{const x=X(cl(o.z,-3,3)),y=14+i*17,r=x>w*.62;return`<path d="M${x} ${y+3}V170" stroke="currentColor" stroke-width="2.5"/><circle cx="${x}" cy="170" r="5" fill="currentColor"/><text x="${x+(r?-8:8)}" y="${y+8}" text-anchor="${r?'end':'start'}" font-size="13" font-weight="700" fill="currentColor" paint-order="stroke" stroke="var(--soft)" stroke-width="4">${o.n} ${o.x}</text>`}).join('')}
+const ageV=()=>parseFloat($('age').value),KN={p:'Line control',c:'Copying',t:'Taps'};
+function cmpTxt(k){const q=compare(sum()[k],k,ageV(),H,NM,kid());return!q?'':q.need==='age'?`${KN[k]}: enter an age from 4 to 21 to compare.`:q.need?`${KN[k]}: no age norm yet, ${q.n} of 30 children aged ${bn(q.b)}.`:`${KN[k]}: percentile ${pf(q.pct)} for age ${bn(q.b)} (mean ${q.mean.toFixed(1)}, SD ${q.sd.toFixed(1)}, ${q.n} children, ${q.src}).`}
+function norms(){$('cmp').innerHTML=['p','c','t'].map(cmpTxt).filter(Boolean).map(s=>`<p>${esc(s)}</p>`).join('');$('nt').innerHTML=BANDS.map((b,i)=>{const c=k=>{const s=NM[i+k];if(s)return`${s.mean} (SD ${s.sd}, n ${s.n})<br><small>${esc(s.src)}</small>`;const a=refVals(H,i,k);return a.length<2?'–':`${mean(a).toFixed(1)} (SD ${sdev(a).toFixed(1)})`},n=Math.max(...['p','c','t'].map(k=>refVals(H,i,k).length));return`<tr><td>${b[0]}–${b[1]}</td><td>${n} of 30</td><td>${c('p')}</td><td>${c('c')}</td><td>${c('t')}</td></tr>`}).join('');$('bot').textContent=botTxt();bell()}
+$('nb').innerHTML=BANDS.map((b,i)=>`<option value="${i}">${bn(i)}</option>`).join('');
+const keepN=m=>{if(EMB){post({type:'bm-pencil-norms',NM});$('nmsg').textContent=m;norms();return}try{localStorage.setItem(KEY+'_norms',JSON.stringify(NM));$('nmsg').textContent=m}catch(e){$('nmsg').textContent='This device did not allow saving.'}norms()};
+$('nadd').onclick=()=>{const n=+$('nn').value,m=parseFloat($('nm').value),s=+$('nd').value,src=$('ns').value.trim();if(!(n>0&&isFinite(m)&&s>0&&src)){$('nmsg').textContent='Fill in children, mean, SD and source.';return}NM[$('nb').value+$('nk').value]={n,mean:m,sd:s,src};keepN('Norm saved.')};$('ndel').onclick=()=>{delete NM[$('nb').value+$('nk').value];keepN('Norm removed.')};
+function find(){const L=TASKS.filter(t=>R[t.id]&&t.g!=='s');if(L.length<2)return'';const s=[...L].sort((a,b)=>fin(R[b.id])-fin(R[a.id])),a=s[0],b=s.at(-1);return fin(R[a.id])===fin(R[b.id])?'All tasks scored the same.':`Strongest: ${a.n} (${fin(R[a.id])}). Most room to improve: ${b.n} (${fin(R[b.id])}).`}
+function meta(){return[$('code').value||'Child code not entered',$('age').value?$('age').value+' years':'age not entered',$('hand').value?$('hand').value+' hand':'hand not entered',...($('exam').value?['examiner '+$('exam').value]:[]),pen?'pencil':'finger or mouse',day(DATE||Date.now())].join(' · ')}
+function rep(){const s=sum(),v=x=>x==null?'–':x;$('meta').textContent=meta();$('big').innerHTML=`<div><b>${v(s.p)}</b>Line control<br><small>${cnt('p')}, out of 100</small></div><div><b>${v(s.c)}</b>Copying shapes<br><small>${cnt('c')}, out of 100</small></div><div><b>${v(s.t)}</b>Fast taps<br><small>in 15 seconds</small></div>`;$('find').textContent=find();
+$('items').innerHTML=TASKS.map(t=>{const r=R[t.id];return`<div class="it"><svg viewBox="0 0 1000 600" aria-hidden="true">${art(t)}${r?ink(t,r.S):''}</svg><div><b>${t.n}</b>${r?`${r.score==null?`: ${r.count} taps`:`: ${fin(r)}${r.ed!=null?` <small>(changed by examiner, automatic ${Math.round(r.score)})</small>`:''}<div class="bar"><i style="width:${fin(r)}%"></i></div>`}<div class="m">${r.facts.map(f=>esc(f[0]+' '+f[1])).join(', ')}, ${r.time.toFixed(1)} s</div>`:'<div class="m">Not done</div>'}</div>${r&&r.score!=null?`<label>Examiner score<input id="ed-${t.id}" type="number" min="0" max="100" placeholder="${Math.round(r.score)}" value="${r.ed??''}"></label>`:''}</div>`}).join('');norms();hist()}
+function hist(){const c=kid(),L=H.filter(h=>h.code===c&&c);$('hist').innerHTML=L.length?`<h3>Earlier sessions</h3>`+L.slice(-8).map(h=>`<p>${day(h.at)}: line control <b>${h.p??'–'}</b>, copying <b>${h.c??'–'}</b>, taps <b>${h.t??'–'}</b></p>`).join(''):''}
+$('items').addEventListener('change',e=>{const i=e.target.id.slice(3),v=e.target.value;if(!R[i])return;if(v==='')delete R[i].ed;else R[i].ed=Math.round(cl(+v||0,0,100));dirty=true;tabs();out();rep()});
+for(const i of FL)$(i).addEventListener('input',()=>{dirty=true;$('meta').textContent=meta();norms();hist()});const bo=new ResizeObserver(()=>bell());bo.observe($('bell'));
+$('save').onclick=()=>{if(EMB){send();return}const c=$('code').value.trim();if(!c||!Object.keys(R).length){$('msg').textContent=c?'Finish at least one task first.':'Enter a child code first.';return}if($('refc').checked&&bandOf(ageV())<0){$('msg').textContent='Enter an age from 4 to 21 to use this child for the norms.';return}H.push({code:c,at:Date.now(),age:ageV()||null,ref:$('refc').checked,...sum()});try{localStorage.setItem(KEY,JSON.stringify(H));$('msg').textContent='Saved on this device.'}catch(e){$('msg').textContent='This device did not allow saving. Download the PDF.'}norms();hist()};
+let sure=0;$('fresh').onclick=()=>{if(Object.keys(R).length&&Date.now()-sure>5000){sure=Date.now();$('msg').textContent='This clears the drawings. Press again to confirm.';return}R={};P1={};trials={};seen={};for(const i of FL)if(i!=='exam')$(i).value='';$('refc').checked=false;dirty=false;DATE=0;if(EMB){EMB.rec='';$('exam').value=EMB.by}cur=-1;setMode('demo');pen=false;$('msg').textContent='';show();rep();scrollTo(0,0)};
+function makePdf(){const P=new jspdf.jsPDF({unit:'mm',format:'a4'}),a=s=>String(s).replace(/–/g,'-').replace(/’/g,"'").replace(/·/g,'|').replace(/[^\x20-\xff]/g,'?'),tx=(s,x,y,z=10,b=0,w)=>{P.setFont('helvetica',b?'bold':'normal');P.setFontSize(z);P.text(w?P.splitTextToSize(a(s),w):a(s),x,y)};
+P.setFillColor(200,16,46);P.rect(0,0,210,20,'F');P.setTextColor(255);tx('Pencil motor screen',15,13,16,1);tx('BIOMOTOR Sport & Fitness',145,13,10,1);P.setTextColor(27,18,20);tx(meta(),15,28,10);const s=sum();[['Line control',s.p,'/ 100'],['Copying shapes',s.c,'/ 100'],['Fast taps',s.t,'in 15 s']].forEach((q,i)=>{tx(q[1]==null?'-':q[1]+' '+q[2],15+i*62,41,18,1);tx(q[0],15+i*62,47,10)});tx(find(),15,55,10,0,180);let y=61;for(const k of['p','c','t']){const s=cmpTxt(k);if(s){P.setFont('helvetica','normal');P.setFontSize(9);const L=P.splitTextToSize(a(s),180);P.text(L,15,y);y+=L.length*4.4}}y+=2;const need=n=>{if(y+n>285){P.addPage();y=16}};
+const line=(L,ox,oy,k,c,w)=>{P.setDrawColor(...c);P.setLineWidth(w);for(const l of L)for(let i=1;i<l.length;i++)P.line(ox+l[i-1][0]*k,oy+l[i-1][1]*k,ox+l[i][0]*k,oy+l[i][1]*k)};
+for(const t of TASKS){const r=R[t.id];if(!r)continue;if(y>255){P.addPage();y=16}const k=.036;P.setDrawColor(200);P.setLineWidth(.2);P.rect(15,y,36,21.6);const ref=t.k==='road'?[t.path]:t.k==='dots'?[]:t.k==='fill'?[t.poly.concat([t.poly[0]])]:t.k==='copy'?t.model:[];line(ref,15,y,k,t.k==='road'?[240,205,150]:[60,50,52],t.k==='road'?t.w*2*k:.35);if(t.dots){P.setFillColor(27,18,20);t.dots.forEach(p=>P.circle(15+p[0]*k,y+p[1]*k,.7,'F'))}if(t.t){P.setFillColor(200,16,46);t.t.forEach(p=>P.circle(15+p[0]*k,y+p[1]*k,t.r*k,'F'))}line(r.S,15,y,k,[23,70,209],.3);
+tx(t.n+': '+(r.count!=null?r.count+' taps':fin(r)+' / 100'),56,y+6,11,1);tx(r.facts.map(f=>f[0]+' '+f[1]).join(', ')+', time '+r.time.toFixed(1)+' s, trials '+r.tries.join(', ')+', demo '+(r.demo?'watched':'not watched')+(r.ed!=null?'. Changed by examiner, automatic '+Math.round(r.score):'')+(r.flag?'. '+r.flag:''),56,y+12,9,0,138);y+=26}
+const br=botRows();if(br.length){need(78);tx('Official BOT-2 result (entered from the official kit)',15,y+5,12,1);y+=10;const X=z=>25+(z+3)/6*160,by=y+36;for(const b of BZ){const c=parseInt(b[3].slice(1),16);P.setFillColor(c>>16,c>>8&255,c&255);for(let i=0;i<40;i++){const z=b[0]+(b[1]-b[0])*i/40,hh=30*gz(z+(b[1]-b[0])/80);P.rect(X(z),by-hh,160/6*(b[1]-b[0])/40+.08,hh,'F')}P.setFontSize(8);P.text(b[2],X((b[0]+b[1])/2),by+4,{align:'center'})}[-2,-1,0,1,2].forEach(z=>P.text(`${50+10*z} / ${15+5*z}`,X(z),by+9,{align:'center'}));P.text('standard score / scale score',105,by+13,{align:'center'});P.setDrawColor(27,18,20);P.setLineWidth(.6);br.forEach((o,i)=>{const x=X(cl(o.z,-3,3));P.line(x,y+1+i*4,x,by);P.setFont('helvetica','bold');P.text(o.n+' '+o.x,x+(x>130?-2:2),y+2+i*4,{align:x>130?'right':'left'})});y=by+19;for(const s of botTxt().split('. ')){tx(s,15,y,10);y+=5}y+=3}
+const nt=$('notes').value.trim();if(nt){P.setFontSize(10);const L=P.splitTextToSize(a(nt),180);need(14+L.length*5);tx('Examiner notes',15,y+4,11,1);tx(nt,15,y+10,10,0,180);y+=12+L.length*5}need(24);
+tx('The 0-100 values are drawing accuracy on BIOMOTOR tasks. They are not BOT-2 scores. A percentile is shown only when an age norm with at least 30 children, or a named study, is available. Compare sessions on the same tablet. This report does not diagnose any condition.',15,y+6,9,0,180);return P}
+window.makePdf=makePdf;
+$('pdf').onclick=async()=>{const m=$('msg');if(!Object.keys(R).length){m.textContent='Finish at least one task first.';return}if(EMB){try{const b=makePdf().output('arraybuffer');post({type:'bm-pencil-pdf',name:'Pencil_motor_screen_'+($('code').value.replace(/[^\w-]+/g,'_')||'child'),buf:b},[b]);m.textContent='PDF ready.'}catch(e){m.textContent='The PDF was not made. Try again.'}return}
+try{const dl=window.claude&&await claude.use('downloads');if(!dl){m.textContent='Download is not available here. Open the page in Claude.';return}const n='Pencil_motor_screen_'+($('code').value.replace(/[^\w-]/g,'')||'child')+'.pdf';await dl.save({filename:n,data:makePdf().output('blob')});m.textContent='PDF ready.'}catch(e){m.textContent='The PDF was not saved. Try again.'}};
+/* ---- inside the BIOMOTOR platform: js/pencil-screen.js opens this page, gives it the patient and stores the result ---- */
+/* fewer points for storage: keeps the line within 1.5 board units (the score is already made from all points) */
+function thin(l){if(l.length<3)return l.map(p=>[Math.round(p[0]),Math.round(p[1])]);const k=new Uint8Array(l.length);k[0]=k[l.length-1]=1;const st=[[0,l.length-1]];while(st.length){const[a,b]=st.pop();let m=1.5,j=0;for(let i=a+1;i<b;i++){const q=segD(l[i],l[a],l[b]);if(q>m){m=q;j=i}}if(j){k[j]=1;st.push([a,j],[j,b])}}return l.filter((_,i)=>k[i]).map(p=>[Math.round(p[0]),Math.round(p[1])])}
+function send(){const m=$('msg'),c=$('code').value.trim();if(!Object.keys(R).length){m.textContent='Finish at least one task first.';return}
+if(EMB.mode==='ref'){if(!c){m.textContent='Enter a child code first. Do not use the name.';return}if(bandOf(ageV())<0){m.textContent='Enter an age from 4 to 21.';return}if(!$('refc').checked){m.textContent='Tick the box: typical development and parent has agreed.';return}post({type:'bm-pencil-ref',ref:{code:c,age:ageV(),hand:$('hand').value,...sum()}});return}
+const v={},s=sum(),put=(k,x)=>{if(x!=null&&x!=='')v[k]=String(x)},n=k=>{const q=compare(s[k],k,ageV(),H,NM,kid());return q&&!q.need?'percentile '+pf(q.pct)+' ('+bn(q.b)+', n '+q.n+')':''};
+put('Line control (0–100)',s.p);put('Copying shapes (0–100)',s.c);put('Fast taps (15 s)',s.t);put('Line control – age norm',n('p'));put('Copying shapes – age norm',n('c'));put('Fast taps – age norm',n('t'));
+for(const t of TASKS){const q=R[t.id];if(q&&t.k!=='tap')put(t.n,fin(q)+(q.ed!=null?' (examiner, automatic '+Math.round(q.score)+')':''))}
+put('Hand used',$('hand').value);put('Drawn with',pen?'pencil':'finger or mouse');put('Examiner',$('exam').value.trim());botRows().forEach(o=>put('Official BOT-2 '+o.n.toLowerCase(),o.x+' '+o.kind+', '+o.cat));
+const D1={};for(const i in R){const{S:L,...q}=R[i];D1[i]={...q,score:q.score==null?null:Math.round(q.score*10)/10,time:Math.round(q.time*10)/10,S:(L||[]).map(thin)}}
+post({type:'bm-pencil-save',id:EMB.id,rec:EMB.rec,vals:v,notes:$('notes').value.trim(),pen:{v:1,pencil:pen,p:s.p,c:s.c,t:s.t,R:D1,f:Object.fromEntries(['exam','age','hand','ss','pr','sfp','sfi'].map(i=>[i,$(i).value]))}});m.textContent='Saving…'}
+let closeAt=0;$('shut').onclick=()=>{if(dirty&&Object.keys(R).length&&Date.now()-closeAt>5000){closeAt=Date.now();$('shut').textContent='Not saved. Close anyway?';setTimeout(()=>{$('shut').textContent='Close'},5000);return}post({type:'bm-pencil-close'})};
+addEventListener('message',e=>{const m=e.data;if(e.source!==parent||e.origin!==location.origin||!m)return;
+if(m.type==='bm-pencil-init'){EMB={mode:m.mode,id:m.id,rec:m.rec||'',by:m.by||''};H=m.H||[];NM=m.NM||{};document.documentElement.dataset.theme=m.theme==='dark'?'dark':'light';$('shut').hidden=false;const cs=m.mode==='case';$('codeL').textContent=cs?'Patient':'Child code';$('code').readOnly=cs;$('refL').hidden=cs;$('fresh').hidden=cs;$('save').textContent=cs?'Save to patient record':'Save as reference child';$('who').textContent=cs?m.name:'Demo and reference children';
+const x=m.pen||{};boot({R:x.R||{},pen:x.pencil,cur:-1,trials:Object.fromEntries(Object.entries(x.R||{}).map(([i,q])=>[i,q.trial||1])),f:{...(x.f||{}),exam:(x.f&&x.f.exam)||m.by||'',code:cs?m.name:'',age:(x.f&&x.f.age)||m.age||'',notes:m.notes||''}});DATE=m.date?new Date(m.date+'T12:00').getTime():0;dirty=false;rep();if(m.rec)toRep()}
+if(m.type==='bm-pencil-saved'){if(m.rec)EMB.rec=m.rec;if(m.H)H=m.H;dirty=false;$('msg').textContent=m.text||'Saved.';norms();hist()}
+if(m.type==='bm-pencil-error')$('msg').textContent=m.text||'Not saved.'});
+/* ---- demo: one timeline drives the 2D view and the 3D model ---- */
+const INFO={
+setup:{m:'',s:[[0,'Put a table and a chair in a quiet, bright place. The table is at the child’s elbow height.'],[1/6,'The child sits close to the table with both feet flat.'],[2/6,'Put the tablet straight in front of the child, with the long side across.'],[3/6,'Give the pencil and see which hand takes it. Choose that hand at the top of this page.'],[4/6,'The other hand holds the tablet still.'],[5/6,'Enter the child code and age. Then start with test 1.']],w:[],b:''},
+dots:{m:'Eye-hand control, planning and straight lines.',s:[[0,'Put the pencil on dot 1, the red dot.'],[.1,'Draw a straight line to dot 2.'],[.28,'Go on in number order. Touch every dot.'],[.88,'Stop on the last dot and lift the pencil.']],w:['Does the child look ahead to the next number?','Lines that bend or stop before the dot','If the child cannot read numbers, point to the next dot and write that down'],b:'Dot missed, lines bend'},
+road1:{m:'Steady pencil control along a straight line.',s:[[0,'Put the pencil on the car.'],[.1,'Drive slowly along the middle of the road.'],[.88,'Stop at the flag and lift the pencil.']],w:['Shaking line or very hard pressure','Turning the tablet instead of moving the hand','Lifting the pencil in the middle'],b:'Line leaves the road'},
+road2:{m:'Smooth change of direction with wrist and fingers.',s:[[0,'Put the pencil on the car.'],[.1,'Follow the curve. Stay between the black lines.'],[.45,'Slow down at the top and bottom of each bend.'],[.88,'Stop at the flag and lift the pencil.']],w:['Cutting across the bends','Whole arm moving with a stiff wrist','Speed: fast with many exits, or very slow'],b:'Line leaves the road'},
+road3:{m:'Stopping, turning and starting again.',s:[[0,'Put the pencil on the car.'],[.1,'Drive to the corner and slow down.'],[.3,'Turn sharply. Do not cut the corner.'],[.88,'Stop at the flag and lift the pencil.']],w:['Rounded corners','Overshooting the corner','Pausing long at each turn'],b:'Line leaves the road'},
+fill:{m:'Control inside an edge, and staying with a task.',s:[[0,'Start inside the fish, near the edge.'],[.1,'Colour with short lines, side by side.'],[.5,'Slow down near the edge.'],[.88,'Check for white gaps, then stop.']],w:['Colour going over the edge','Large white gaps','Changing hands or tiring early'],b:'Over the edge, with gaps'},
+c1:{m:'Seeing a shape and drawing it.',s:[[0,'Look at the circle on the left.'],[.12,'Draw it in the empty box, in one round line.'],[.85,'Join the end to the start.']],w:['Oval or flat circle','A gap or a long overlap at the join','Drawing on top of the model'],b:'Flat, not closed'},
+c2:{m:'Upright and level lines that cross in the centre.',s:[[0,'Look at the cross on the left.'],[.12,'Draw the line from top to bottom.'],[.55,'Draw the line from left to right, through the middle.']],w:['Lines not crossing in the centre','Tilted lines','One line much shorter'],b:'Crosses too high'},
+c3:{m:'Slanted lines and closed corners.',s:[[0,'Look at the triangle on the left.'],[.12,'Start at the top. Draw down one side.'],[.4,'Draw the flat bottom line.'],[.65,'Go back up and close the top.']],w:['Corners that are round or open','Slanted sides drawn upright','Wrong way up'],b:'Turned over'},
+c4:{m:'Putting parts together in the right place.',s:[[0,'Look at the boat on the left.'],[.12,'Draw the boat first.'],[.55,'Draw the mast and the sail on top.']],w:['Parts missing or not touching','Sail on the wrong side','Parts of the wrong size'],b:'Sail missing'},
+tap:{m:'Hand speed and rhythm.',s:[[0,'Hold the pencil above the left circle.'],[.12,'Tap left, then right, again and again.'],[.6,'Keep the rhythm. The timer stops by itself after 15 seconds.']],w:['Tapping the same side twice','Missing the circles','Slowing down towards the end'],b:'Same side repeated'}};
+const fishRows=(st,pad)=>{const P=TASKS[4].poly,o=[];let f=0;for(let y=196;y<408;y+=st){const xs=[];for(let x=230;x<710;x+=3)if(inPoly([x,y],P)&&near([x,y],P)>9)xs.push(x);if(xs.length){const r=[[xs[0]-pad,y],[xs.at(-1)+pad,y]];o.push(...(f++%2?r.reverse():r))}}return[o]};
+const good=t=>t.k==='road'?[t.path]:t.k==='dots'?[t.dots]:t.k==='fill'?fishRows(12,0):t.model.map(l=>l.map(p=>[p[0]+490,p[1]]));
+const poor=t=>{const wob=(P,a,f)=>res(P,8).map((p,i)=>[p[0]+a*Math.sin(i*f),p[1]+a*Math.sin(i*f*1.3+.6)]);
+if(t.k==='road')return[wob(t.path,34,.13)];if(t.k==='dots')return[wob(t.dots.filter((_,i)=>i!==4),16,.16)];if(t.k==='fill')return fishRows(34,42);
+return{c1:[arc(0,0,120,.04,.86).map(p=>[740+p[0],300+p[1]*.62])],c2:[[[740,180],[748,420]],[[630,235],[850,255]]],c3:[t.model[0].map(p=>[p[0]+490,595-p[1]])],c4:[wob(t.model[0].map(p=>[p[0]+490,p[1]]),5,.2)]}[t.id]};
+/* frames at 60 per second: [x, y, height above the screen, stroke number] */
+function frames(t){if(t.k==='setup')return Array.from({length:900},()=>[430,330,70,-1]);const F=[],push=(p,h,s)=>F.push([p[0],p[1],h,s]),go=(a,b,n,hi)=>{for(let i=1;i<=n;i++){const u=i/n,e=u*u*(3-2*u);push([a[0]+(b[0]-a[0])*e,a[1]+(b[1]-a[1])*e],hi*Math.sin(Math.PI*u),-1)}};
+if(t.k==='tap'){let a=[220,230];for(let i=0;i<40;i++)push(a,130*(1-i/40),-1);a=t.t[0];for(let k=0;k<14;k++){for(let i=0;i<5;i++)push(t.t[k%2],0,k);go(t.t[k%2],t.t[(k+1)%2],19,110)}return F}
+const S=good(t),L=S.reduce((s,l)=>s+len(l),0),tot=t.k==='fill'?430:370;let a=S[0][0];for(let i=0;i<45;i++)push(a,140*(1-i/45)**2,-1);
+S.forEach((l,k)=>{if(k)go(a,l[0],34,90);const R=res(l,L/tot);R.forEach(p=>push(p,0,k));a=l.at(-1)});for(let i=0;i<50;i++)push(a,110*Math.min(1,i/30),-1);return F}
+let F=[],fi=0,playing=!matchMedia('(prefers-reduced-motion:reduce)').matches,slow=false,mode='demo',seen={},lastT=0,vis=true,G=null;
+const hand2=`<g><path d="M150 150 C205 175 330 300 420 400 L560 330 C450 220 330 110 235 78Z" fill="#c8102e"/><path d="M150 150 L235 78 L252 90 L165 166Z" fill="#fff"/><path d="M48 62 C60 40 110 20 160 30 C215 42 250 72 236 104 C222 142 178 164 140 150 C100 140 52 110 48 62Z" fill="#c98a5e"/><path d="M8 10 L16 -4 L128 -92 L146 -70 L30 20Z" fill="#f2b632"/><path d="M0 0 L16 -4 L30 20Z" fill="#fbe3bd"/><path d="M0 0 L7 -2 L12 8Z" fill="#1b1214"/><path d="M128 -92 L146 -70 L156 -78 L138 -100Z" fill="#e88"/><path d="M130 40 C100 6 74 -2 44 2" stroke="#b87a50" stroke-width="30" stroke-linecap="round" fill="none"/><path d="M130 40 C100 6 74 -2 44 2" stroke="#d99c70" stroke-width="24" stroke-linecap="round" fill="none"/><path d="M110 98 C78 84 58 62 42 34" stroke="#b87a50" stroke-width="30" stroke-linecap="round" fill="none"/><path d="M110 98 C78 84 58 62 42 34" stroke="#d99c70" stroke-width="24" stroke-linecap="round" fill="none"/></g>`;
+function setArt(k){const G=(n,s)=>k>=n?`<g>${s}</g>`:'',lb=(x,y,s,n)=>k===n?`<rect x="${x}" y="${y-30}" width="${s.length*15+28}" height="44" rx="10" fill="#1b1214"/><text x="${x+14}" y="${y}" font-size="28" font-weight="700" fill="#fff">${s}</text>`:'';const arm=(p)=>pl(p,'stroke="#c98a5e" stroke-width="34"');
+return`<rect width="1000" height="600" fill="#fbe9dc"/><rect x="190" y="60" width="620" height="330" rx="10" fill="#e2b07a" stroke="#b98350" stroke-width="5"/><g transform="${lefty()?'translate(1000 0) scale(-1 1)':''}"><rect x="395" y="${k?455:500}" width="210" height="${k?125:95}" rx="16" fill="#f26a1b"/>${G(2,'<rect x="365" y="170" width="270" height="172" rx="12" fill="#2a2124"/><rect x="378" y="183" width="244" height="146" fill="#fff"/>')}${G(1,arm([[395,455],[k>=4?345:330,390],[k>=4?372:400,k>=4?300:368]])+arm([[605,455],[650,395],[k>=3?560:600,k>=3?285:368]])+'<ellipse cx="500" cy="465" rx="135" ry="50" fill="#c8102e"/><circle cx="500" cy="440" r="58" fill="#22140f"/>')}${G(3,'<path d="M538 262L610 196" stroke="#f2b632" stroke-width="13" stroke-linecap="round"/><path d="M532 268L542 258" stroke="#1b1214" stroke-width="7"/>')}</g>${k===5?'<path d="M455 235l28 28 60-62" fill="none" stroke="#c8102e" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>':''}${lb(210,110,'Table and chair',0)}${lb(210,110,'Child sits close',1)}${lb(210,110,'Tablet in front',2)}${lb(210,110,'Pencil in the hand',3)}${lb(210,110,'Other hand holds',4)}${lb(210,110,'Ready for test 1',5)}`}
+const hTf=f=>`translate(${f[0]} ${f[1]-f[2]*.45}) scale(${(lefty()?-1:1)*(1+f[2]/900)} ${1+f[2]/900})`;
+const lefty=()=>$('hand').value==='Left';
+function runs(n,F1){const F=F1||F0();const o={};for(let i=0;i<=n&&i<F.length;i++){const f=F[i];if(f[3]>=0)(o[f[3]]=o[f[3]]||[]).push(f)}return Object.values(o)}
+const F0=()=>F;
+function load(){const t=now(),I=INFO[t.id];F=frames(t);fi=0;$('v2').dataset.k='';$('v2').innerHTML=art(t)+'<g id="d2"></g><g id="h2"></g>';$('h2').innerHTML=t.k==='setup'?'':hand2;
+const at=i=>Math.floor((i+1<I.s.length?I.s[i+1][0]:.985)*(F.length-1))-(t.k==='tap'?3:4);
+$('cH').textContent=t.k==='setup'?'Get ready, step by step':'Test '+(cur+1)+', step by step';
+$('cards').innerHTML=I.s.map((s,i)=>{const n=at(i),f=F[n];return`<button data-u="${s[0]}"><svg viewBox="0 0 1000 600" aria-hidden="true">${t.k==='setup'?setArt(i):art(t)+ink(t,runs(n))+`<g transform="${hTf(f)}">${hand2}</g>`}</svg><span><b>Step ${i+1}.</b> ${s[1]}</span></button>`}).join('');
+const su=t.k==='setup',R1=R[t.id];$('how').hidden=$('pics').hidden=su;$('sitW').hidden=!su;$('goH').textContent=su?'Get ready first':`Test ${cur+1} of 10: ${t.n}`;$('goP').textContent=su?'10 short tests. Watch the demo of each one, then let the child do it.':t.say;$('mT').textContent=su?'Go to test 1':R1?'Open the test':'Do the test';$('goS').textContent=su?'':R1?`Done. ${R1.count!=null?R1.count+' taps':'Score '+fin(R1)}.`:'Not done yet';
+$('how').innerHTML=su?'':`<div><h3>How to give this test</h3><ol><li>Tablet flat in front of the child, pencil in the chosen hand.</li><li>Play the demo once.</li><li>Say: “${t.say}”</li><li>Press Do the test. ${t.k==='tap'?'The 15 seconds start with the first tap.':'The time starts when the pencil touches.'}</li><li>Do not guide the hand or the pencil.</li><li>${t.k==='tap'?'The test stops and scores by itself.':'Press Finish and score when the child stops.'}</li><li>If the child did not understand, explain again and give a second trial. The better one counts.</li></ol></div><div><h3>What it tests and what to watch</h3><p style="padding-bottom:4px">${I.m}</p><ul>${I.w.map(s=>`<li>${s}</li>`).join('')}</ul></div>`;
+if(su){$('pics').innerHTML='';if(G)G.task(t);paint();return}
+const pic=(S,T,c)=>{const r=score(t,t.k==='tap'?T:S);const marks=t.k==='tap'?t.t.map((q,i)=>`<text x="${q[0]}" y="${q[1]+150}" text-anchor="middle" font-size="44" font-weight="700" fill="#1b1214">${T.filter(x=>x===i).length} taps</text>`).join(''):ink(t,S);return`<figure class="pic"><svg viewBox="0 0 1000 600" role="img" aria-label="${c}">${art(t)}${marks}</svg><figcaption><b>${c}</b><br>${r.score==null?r.count+' correct taps':'Automatic score '+Math.round(r.score)}</figcaption></figure>`};
+$('pics').innerHTML=(t.k==='tap'?pic([],Array.from({length:30},(_,i)=>i%2),'Done well')+pic([],[0,0,0,1,1,0,0,0,1,1,1,0,1,1],I.b):pic(good(t),[],'Done well')+pic(poor(t),[],I.b));
+if(G)G.task(t);paint()}
+function paint(){if(!F.length)return;const n=Math.min(F.length-1,Math.floor(fi)),f=F[n],t=now(),R=runs(n),I=INFO[t.id];
+const sk6=Math.min(5,Math.floor(n/150));if(t.k==='setup'){if($('v2').dataset.k!==sk6+$('hand').value){$('v2').dataset.k=sk6+$('hand').value;$('v2').innerHTML=setArt(sk6)}}else $('d2').innerHTML=t.k==='tap'?(f[2]===0?`<circle cx="${f[0]}" cy="${f[1]}" r="100" fill="none" stroke="#1b1214" stroke-width="8"/>`:''):ink(t,R);
+if(t.k!=='setup')$('h2').setAttribute('transform',hTf(f));
+const u=n/F.length;let k=0;I.s.forEach((s,i)=>{if(u>=s[0])k=i});if($('cap').textContent!==I.s[k][1])$('cap').textContent=I.s[k][1];[...$('cards').children].forEach((l,i)=>l.classList.toggle('on',i===k));if(document.activeElement!==$('seek')||playing)$('seek').value=u*1000;if(G)G.pose(f,R,t)}
+function loop(n){requestAnimationFrame(loop);const dt=Math.min(60,n-lastT);lastT=n;if(mode!=='demo'||!vis)return;if(playing){fi+=dt*.06*(slow?.45:1);if(fi>=F.length+(now().k==='setup'?120:50)){fi=0;seen[now().id]=1}paint()}if(G&&(playing||G.dirty))G.draw()}
+function setMode(m){mode=m;$('demo').hidden=m!=='demo';$('test').hidden=m!=='test';if(m==='demo'&&G){G.size()}}
+const setPlay=p=>{playing=p;$('play').textContent=p?'Pause':'Play'};
+$('mD').onclick=()=>setMode('demo');$('mT').onclick=()=>{if(cur<0){fwd();return}setMode('test');$('say').scrollIntoView({block:'start'})};$('cards').onclick=e=>{const b=e.target.closest('button');if(b){fi=b.dataset.u*(F.length-1)+1;setPlay(true);paint();$('stage').scrollIntoView({block:'start'})}};$('play').onclick=()=>setPlay(!playing);$('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',slow);$('slow').textContent=slow?'Normal speed':'Slow'};
+$('seek').oninput=e=>{setPlay(false);fi=e.target.value/1000*(F.length-1);paint()};$('view').onchange=()=>G&&G.view($('view').value);$('hand').addEventListener('change',()=>{if(G)G.side();load()});
+new IntersectionObserver(e=>{vis=e.at(-1).isIntersecting}).observe($('stage'));
+/* 3D: units are decimetres, table top at y = 0, the child looks towards -z */
+function make3d(){const X=THREE,el=$('v3'),r=new X.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.outputEncoding=X.sRGBEncoding;r.shadowMap.enabled=true;r.shadowMap.type=X.PCFSoftShadowMap;el.innerHTML='';el.appendChild(r.domElement);
+const sc3=new X.Scene();sc3.background=new X.Color('#f6dcc6').convertSRGBToLinear();const cam=new X.PerspectiveCamera(32,1,.1,100);sc3.add(new X.HemisphereLight('#fff6ec','#b08a72',.85));const sun=new X.DirectionalLight('#fff4e6',.95);sun.position.set(-5,9,-4);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-7,right:7,top:7,bottom:-7,near:1,far:25});sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;sc3.add(sun);
+const V=(x,y,z)=>new X.Vector3(x,y,z),M=(c,o)=>new X.MeshStandardMaterial(Object.assign({color:new X.Color(c).convertSRGBToLinear(),roughness:.75},o)),sk=M('#c98a5e'),red=M('#c8102e'),jean=M('#2f4a78'),hair=M('#22140f',{roughness:.9}),wood=M('#d8a26a'),dark=M('#2a2124',{roughness:.4}),wh=M('#ffffff');
+const add=(g,m,p,par)=>{const o=new X.Mesh(g,m);if(p)o.position.copy(p);o.castShadow=o.receiveShadow=true;(par||sc3).add(o);return o},ball=(q,m,p,par,s)=>{const o=add(new X.SphereGeometry(q,28,20),m,p,par);if(s)o.scale.set(...s);return o};
+const up=V(0,1,0);function limb(ra,rb,m,par){const g=new X.Group(),c=add(new X.CylinderGeometry(rb,ra,1,24,1),m,null,g),a=ball(ra,m,null,g),b=ball(rb,m,null,g);(par||sc3).add(g);return(p,q)=>{const d=q.clone().sub(p),l=d.length();c.position.copy(p).addScaledVector(d,.5);c.scale.set(1,l,1);c.quaternion.setFromUnitVectors(up,d.normalize());a.position.copy(p);b.position.copy(q)}}
+const bx=(w,h,d,m,x,y,z)=>add(new X.BoxGeometry(w,h,d),m,V(x,y,z));
+const fl=add(new X.CircleGeometry(9,60),M('#eec3a2'),V(0,-5.1,0));fl.rotation.x=-Math.PI/2;
+bx(7,.2,4.2,wood,0,-.1,-.75);for(const x of[-3.2,3.2])for(const z of[1.05,-2.55])bx(.24,4.9,.24,wood,x,-2.65,z);
+const chair=new X.Group(),kid=new X.Group();sc3.add(chair,kid);const cw=M('#f26a1b'),bx0=(w,h,d,m,x,y,z,g)=>add(new X.BoxGeometry(w,h,d),m,V(x,y,z),g);{const bx=(...q)=>bx0(...q,chair);bx(3,.2,2.7,cw,0,-2.05,2.75);bx(3,2.1,.18,cw,0,.25,4.02);for(const x of[-1.35,1.35]){bx(.2,3,.2,wood,x,-3.6,1.6);bx(.2,6.1,.2,wood,x,-2.05,4.02)}}
+const tab=new X.Group();tab.position.set(0,.2,-.1);tab.rotation.x=.12;sc3.add(tab);add(new X.BoxGeometry(2.95,.09,1.95),dark,V(0,0,0),tab);const cv=document.createElement('canvas');cv.width=1000;cv.height=600;const cx=cv.getContext('2d'),tx=new X.CanvasTexture(cv);tx.encoding=X.sRGBEncoding;tx.anisotropy=8;const scr=add(new X.PlaneGeometry(2.7,1.62),new X.MeshBasicMaterial({map:tx}),V(0,.05,0),tab);scr.rotation.x=-Math.PI/2;scr.castShadow=false;add(new X.BoxGeometry(2.9,.24,.3),dark,V(0,-.13,-.75),tab);
+/* child */
+const top=new X.Group();top.position.set(0,-1.75,2.65);kid.add(top);
+const prof=[[0,0],[.98,.02],[1.06,.35],[1,1],[1.05,1.9],[1.13,2.6],[1.02,3.05],[.62,3.32],[.36,3.42],[0,3.44]].map(p=>new X.Vector2(...p));const tor=add(new X.LatheGeometry(new X.SplineCurve(prof).getPoints(50).map(p=>new X.Vector2(Math.max(0,p.x),p.y)),44),red,null,top);tor.scale.z=.68;
+const nk=limb(.34,.32,sk,top);nk(V(0,3.3,0),V(0,3.85,-.1));const col=add(new X.TorusGeometry(.4,.07,12,36),wh,V(0,3.42,-.02),top);col.rotation.x=Math.PI/2;
+const head=new X.Group();head.position.set(0,4.55,-.2);top.add(head);ball(.88,sk,V(0,0,0),head,[.9,1.08,.96]);ball(.6,sk,V(0,-.42,-.2),head,[.95,.85,.95]);
+const hc=add(new X.SphereGeometry(.95,36,24,0,Math.PI*2,0,Math.PI*.52),hair,V(0,.06,.06),head);hc.scale.set(.93,1.08,1);hc.rotation.x=.42;ball(.8,hair,V(0,.12,.3),head,[1.02,1.02,.88]);for(let i=-3;i<=3;i++){const h=ball(.24,hair,V(i*.2,.66-Math.abs(i)*.05,-.62+Math.abs(i)*.08),head,[.8,.75,.7]);h.rotation.z=-.3}
+for(const s of[-1,1]){ball(.19,sk,V(s*.8,-.08,.05),head,[.5,1,.8]);ball(.13,wh,V(s*.29,-.03,-.735),head,[1.15,.95,.5]);ball(.078,M('#24130d',{roughness:.2}),V(s*.285,-.065,-.785),head,[1,1,.5]);const lid=ball(.145,sk,V(s*.29,.05,-.725),head,[1.15,.6,.62]);lid.rotation.x=.1;const b=add(new X.TorusGeometry(.17,.026,8,16,Math.PI*.7),hair,V(s*.29,.1,-.755),head);b.rotation.z=Math.PI*.15}
+ball(.12,sk,V(0,-.25,-.88),head,[.85,.8,.9]);const mo=add(new X.TorusGeometry(.17,.026,8,20,Math.PI*.8),M('#8d3a34'),V(0,-.4,-.755),head);mo.rotation.z=Math.PI*1.1;
+for(const s of[-1,1]){limb(.52,.4,jean,kid)(V(s*.55,-1.62,2.5),V(s*.72,-1.72,-.55));limb(.4,.27,jean,kid)(V(s*.72,-1.72,-.55),V(s*.75,-4.55,-.35));const sh=ball(.34,wh,V(s*.75,-4.82,-.68),kid,[.95,.72,1.75]);bx0(.6,.1,1.2,red,s*.75,-5.03,-.68,kid)}
+const mk=()=>({s:limb(.4,.33,red,kid),u:limb(.3,.24,sk,kid),f:limb(.25,.17,sk,kid)}),A=mk(),O=mk();
+/* hands; built for the right hand, mirrored for the left */
+const grip=new X.Group();kid.add(grip);const pd=V(.34,.86,.42).normalize(),pc=(a,b,ra,rb,m)=>{const o=add(new X.CylinderGeometry(rb,ra,b-a,18),m,pd.clone().multiplyScalar((a+b)/2),grip);o.quaternion.setFromUnitVectors(up,pd)};pc(0,.05,.004,.018,dark);pc(.05,.16,.018,.05,M('#f3d3a4'));pc(.16,1.5,.05,.05,M('#f2b632'));pc(1.5,1.64,.055,.055,M('#e98a8a'));
+const at=k=>pd.clone().multiplyScalar(k),wr=V(.42,.27,.98),pm=ball(.27,sk,V(.37,.27,.66),grip,[.78,.62,1.05]);pm.rotation.y=.2;
+const fg=(a,b,c,q)=>{limb(q,q*.95,sk,grip)(a,b);limb(q*.95,q*.8,sk,grip)(b,c)};fg(V(.3,.42,.5),V(.2,.5,.24),at(.3).add(V(.03,.07,.0)),.085);fg(V(.24,.2,.72),V(.08,.24,.46),at(.34).add(V(-.07,.0,.05)),.09);fg(V(.42,.36,.46),V(.36,.32,.2),at(.28).add(V(.09,-.04,-.02)),.083);fg(V(.5,.27,.5),V(.46,.2,.24),V(.3,.1,.26),.08);fg(V(.54,.18,.58),V(.52,.11,.36),V(.38,.07,.36),.07);
+const mkRest=()=>{const rest=new X.Group();kid.add(rest);const fg2=(a,b,c)=>{limb(.078,.075,sk,rest)(a,b);limb(.075,.065,sk,rest)(b,c)};ball(.27,sk,V(0,.12,.1),rest,[.85,.42,1.1]);[[-.17,.02,-.36],[-.06,.02,-.46],[.06,.02,-.47],[.17,.02,-.4]].forEach(p=>fg2(V(p[0]*.9,.13,-.08),V(p[0],.12,-.28),V(...p)));fg2(V(.2,.12,.12),V(.33,.12,-.02),V(.36,.08,-.16));return rest},rest=mkRest(),rest2=mkRest();
+function arm(L,s,w,pole){const u=2.15,f=2.0,d=w.clone().sub(s),l=Math.min(d.length(),u+f-.02);d.normalize();const a=(u*u-f*f+l*l)/(2*l),h=Math.sqrt(Math.max(0,u*u-a*a)),p=pole.clone().addScaledVector(d,-pole.dot(d)).normalize(),e=s.clone().addScaledVector(d,a).addScaledVector(p,h),m=s.clone().lerp(e,.62);L.s(s,m);L.u(m,e);L.f(e,s.clone().addScaledVector(d,l))}
+let img=null,sd=1,az=0,pol=0,rad=0,tg=V(0,0,0),sm=null;const VW={front:[.62,1.16,14.2,0,.35,.8],side:[1.62,1.3,16.5,0,-.9,.9],over:[2.2,.5,11,0,.3,.1],hand:[.55,.95,5.4,.25,.35,.1]};
+const place=()=>{const k=Math.max(1,1.25/cam.aspect);cam.position.set(tg.x+rad*k*Math.sin(pol)*Math.sin(az),tg.y+rad*k*Math.cos(pol),tg.z-rad*k*Math.sin(pol)*Math.cos(az));cam.lookAt(tg);g.dirty=1};
+const g={dirty:1,draw(){r.render(sc3,cam);g.dirty=0},size(){const w=el.clientWidth,h=el.clientHeight;if(!w)return;r.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();place()},
+view(n){const v=VW[n];az=v[0]*sd;pol=v[1];rad=v[2];tg.set(v[3]*sd,v[4],v[5]);place()},cam(a,b,c,y,z){az=a;pol=b;rad=c;tg.set(0,y,z);place()},side(){sd=lefty()?-1:1;g.view($('view').value)},
+task(t){img=null;const i=new Image;i.onload=()=>{if(now()===t){img=i;paint()}};i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="Arial">${art(t)}</svg>`)},
+pose(f,R,t){const su=t.k==='setup',q=su?Math.max(0,Math.min(5.999,fi/150)):9,k=Math.floor(q),es=i=>{const u=cl((q-i)*2);return u*u*(3-2*u)};tab.visible=q>=2;tab.position.y=.2+(su?1.6*(1-es(2)):0);tab.updateMatrixWorld();cx.fillStyle='#fff';cx.fillRect(0,0,1000,600);if(img)cx.drawImage(img,0,0,1000,600);if(t.k!=='tap'){cx.strokeStyle=t.k==='fill'?'rgba(23,70,209,.7)':'#1746d1';cx.lineWidth=t.k==='fill'?14:8;cx.lineCap=cx.lineJoin='round';for(const l of R){cx.beginPath();l.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke()}}tx.needsUpdate=true;
+const tip=tab.localToWorld(V((f[0]-500)*.0027,.055+f[2]*.0035,(f[1]-300)*.0027));kid.position.z=0;kid.updateMatrixWorld();grip.position.copy(tip);grip.scale.x=sd;const lean=.1+.05*cl((300-f[1])/300,-1,1);top.rotation.set(-lean,0,-sd*.03);top.updateMatrixWorld();
+head.rotation.set(-.42-.06*(300-f[1])/300*-1,-(tip.x)*.16,0);
+const pen3=q>=3;grip.visible=pen3;rest2.visible=!pen3;const w=!pen3?V(1.95*sd,.16,1.05):tip.clone().add(V(wr.x*sd,wr.y,wr.z)),sR=top.localToWorld(V(1.02*sd,2.95,-.02)),sL=top.localToWorld(V(-1.02*sd,2.95,-.02));arm(A,sR,w,V(sd*.95,-.22,.35));
+rest2.position.set(1.95*sd,.02,.7);rest2.scale.x=-sd;rest2.rotation.set(0,sd*.2,0);rest.position.copy(V(-1.95*sd,.02,.7).lerp(tab.localToWorld(V(-1.46*sd,.03,.42)),su?es(4):1));rest.scale.x=sd;rest.rotation.set(.12,-sd*.35,0);const w2=rest.position.clone().add(V(-.1*sd,.13,.36));arm(O,sL,w2,V(-sd*.95,-.22,.35));kid.visible=q>=1;kid.position.z=su?2*(1-es(1)):0;chair.position.z=su&&q<1?2:kid.position.z;g.dirty=1}};
+let dr=null;el.onpointerdown=e=>{dr=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)};el.onpointermove=e=>{if(!dr)return;az+=(e.clientX-dr[0])*.008;pol=cl(pol-(e.clientY-dr[1])*.006,.25,1.5);dr=[e.clientX,e.clientY];place()};el.onpointerup=el.onpointercancel=()=>dr=null;
+const ro=new ResizeObserver(()=>g.size());ro.observe(el);sd=lefty()?-1:1;g.view('front');g.size();return g}
+try{if(!window.THREE)throw 0;G=make3d()}catch(e){G=null;$('v3').innerHTML='<p>The 3D model did not load on this device. The 2D demo works without it.</p>'}
+window.demoTest={H:()=>H,set H(v){H=v},norms,get G(){return G},seek(u){setPlay(false);fi=u*(F.length-1);paint();if(G)G.draw()},setMode,cam(a,b,c,y,z){G.cam(a,b,c,y,z);G.draw()}};
+requestAnimationFrame(loop);
+const boot=x=>{if(x&&x.R){R=x.R;trials=x.trials||{};P1={...R};if(G)G.side();for(const i in R)R[i].tries=R[i].tries||[R[i].count??fin(R[i])];cur=x.cur??-1;pen=!!x.pen;for(const i in x.f||{})$(i).value=x.f[i]}show();rep()};
+setPlay(playing);setMode('demo');show();rep();if(parent!==window)post({type:'bm-pencil-ready'});
+}
+</script>
+</body>
+</html>
