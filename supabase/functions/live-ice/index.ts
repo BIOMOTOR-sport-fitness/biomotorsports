@@ -38,6 +38,8 @@ Deno.serve(async (req) => {
   const host = env('TURN_HOST').replace(/^turns?:(\/\/)?/i, '').replace(/\?.*$/, ''), user = env('TURN_USERNAME'), pass = env('TURN_PASSWORD');
   const fixed = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) && user && pass
     ? [{ urls: [`turn:${host}?transport=udp`, `turn:${host}?transport=tcp`], username: user, credential: pass }] : [];
+  // which settings arrived: yes / no only, never the values
+  console.log(`live-ice settings: TURN_HOST ${host ? 'yes' : 'no'}, host form ok ${/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? 'yes' : 'no'}, TURN_USERNAME ${user ? 'yes' : 'no'}, TURN_PASSWORD ${pass ? 'yes' : 'no'}, Cloudflare ${keyId && token ? 'yes' : 'no'}`);
   if ((!keyId || !token) && !fixed.length) return json({ iceServers: [] });    // relay not set up: STUN only
   let session = '';
   try { session = String((await req.json()).session || ''); } catch { /* empty body */ }
