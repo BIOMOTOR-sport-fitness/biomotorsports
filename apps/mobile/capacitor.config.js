@@ -10,7 +10,8 @@ module.exports = {
   appName: 'BIOMOTOR',
   webDir: 'www',
   // Marks the protected app (screenshots blocked). The website lets Android users in only with this marker.
-  appendUserAgent: 'BIOMOTOR-App/2' + (push ? ' BIOMOTOR-Push/1' : ''),
+  // BIOMOTOR-Call/1: the background call service starts safely on Android 14+ (js/live-training.js)
+  appendUserAgent: 'BIOMOTOR-App/2 BIOMOTOR-Call/1' + (push ? ' BIOMOTOR-Push/1' : ''),
   server: { url: 'https://app.biomotorsports.com', androidScheme: 'https', errorPath: 'index.html' },
   android: { backgroundColor: '#ffffff' }
 };
