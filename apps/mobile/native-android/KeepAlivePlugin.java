@@ -19,6 +19,12 @@ public class KeepAlivePlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
         try {
+            // Already running for this: only renew the text. Starting again from the background would lose the camera type.
+            if (KeepAliveService.running && (KeepAliveService.callMode || !Boolean.TRUE.equals(call.getBoolean("call", false)))) {
+                KeepAliveService.update(getContext(), call.getString("title", null), call.getString("text", null), (long) (double) call.getDouble("since", 0.0));
+                call.resolve();
+                return;
+            }
             if (Build.VERSION.SDK_INT >= 33
                     && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                     && getActivity() != null) {

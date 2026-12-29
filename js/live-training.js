@@ -666,6 +666,8 @@ async function watchPeers() {
     p.lastOk = now; let fin = 0, fout = 0;
     try { (await p.pc.getStats()).forEach(s => { if ((s.kind || s.mediaType) !== 'video') return; if (s.type === 'inbound-rtp') fin += s.framesDecoded || s.framesReceived || 0; if (s.type === 'outbound-rtp') fout += s.framesSent || s.framesEncoded || 0; }); } catch (e) { continue; }
     if (LT.peers[p.id] !== p) continue;
+    // v311: they opened another app but pictures still arrive (new Android app): no notice over the video
+    const run = !!(p.av && p.av.away && p.finAt && fin - p.finAt >= 8); p.finAt = fin; if (run !== !!p.run) { p.run = run; layout(); }
     const w = p.w || (p.w = { fin, fout, ti: now, to: now, si: 0, so: 0 });
     const expect = p.av && p.av.cam && !p.av.away && !p.av.share && p.role !== 'parent';
     if (fin !== w.fin || !expect) { w.fin = fin; w.ti = now; w.si = 0; }
@@ -782,7 +784,7 @@ function onData(p, d) {
     if (nv < cv && Object.values(LT.peers).filter(x => x.role === 'coach').length > 1) return;    // with two coaches: an older copy (or a blank sheet) from the other one
     return applySt(d.st, true);
   }
-  if (d.t === 'av') { p.av = { cam: d.cam !== false, mic: d.mic !== false, away: !!d.away, share: !!d.share }; p.w = null; return layout(); }
+  if (d.t === 'av') { p.av = { cam: d.cam !== false, mic: d.mic !== false, away: !!d.away, share: !!d.share }; p.w = null; if (!d.away) p.run = false; return layout(); }
   if (d.t === 'fix') { if (Date.now() - (LT.camT || 0) > 30000) { LT.camT = Date.now(); checkMedia(true); } return; }
   if (d.t === 'want' && LT.role === 'coach') return sendSt(p.id);             // someone joined late: send them the state
   const h = LT.handlers[d.t]; if (h) h.forEach(fn => { try { fn(d, { from: p.id, role: p.role, name: p.name }); } catch (e) { console.warn(e); } });
@@ -1377,7 +1379,7 @@ const srcs = () => {
   const ot = outCam(); if (ot && (!LT.selfS || LT.selfS.t !== ot)) LT.selfS = { t: ot, s: new MediaStream([ot]) };
   const mine = ot ? LT.selfS.s : null;
   if (mine && mine.getVideoTracks().length) L.push({ key: 'self', label: LT.sharing ? 'You · sharing screen' : 'You', stream: mine, self: true });
-  Object.values(LT.peers).forEach(p => { if (p.stream && p.stream.getVideoTracks().length) L.push({ key: p.id, label: p.name || RNAME[p.role] || 'Guest', stream: p.stream, role: p.role, st: p.pc.connectionState, av: p.av }); });
+  Object.values(LT.peers).forEach(p => { if (p.stream && p.stream.getVideoTracks().length) L.push({ key: p.id, label: p.name || RNAME[p.role] || 'Guest', stream: p.stream, role: p.role, st: p.pc.connectionState, av: p.av, run: p.run }); });
   return L;
 };
 function autoView(L) {
@@ -1410,12 +1412,12 @@ function layout() {
   subTop();
 }
 // the picture is dark for a known reason: say it
-const avNote = x => x.self ? (LT.cam || LT.sharing ? '' : '🚫 Your camera is off') : !x.av ? '' : x.av.away ? '📱 ' + x.label + ' has another app open – the video comes back when they return' : !x.av.cam ? '🚫 ' + x.label + ': camera is off' : '';
+const avNote = x => x.self ? (LT.cam || LT.sharing ? '' : '🚫 Your camera is off') : !x.av ? '' : x.av.away && !x.run ? '📱 ' + x.label + ' has another app open – the video comes back when they return' : !x.av.cam ? '🚫 ' + x.label + ': camera is off' : '';
 function tile(box, x, cls, onclick) {
   let d = box.querySelector(`[data-k="${x.key}"]`);
   if (!d) { d = document.createElement('div'); d.dataset.k = x.key; d.innerHTML = '<video playsinline autoplay muted poster="' + BLANK + '"></video><span></span>'; box.appendChild(d); }
   d.className = cls + (x.self ? ' self' + (LT.facing === 'environment' || LT.sharing ? ' back' : '') : '');
-  d.querySelector('span').textContent = x.label + (x.self ? (LT.cam || LT.sharing ? '' : ' · camera off') : x.av && x.av.away ? ' · in another app' : x.av && !x.av.cam ? ' · camera off' : '') + (x.role === 'parent' ? ' (watching)' : '') + (x.st && x.st !== 'connected' ? ' · ' + (x.st === 'new' || x.st === 'connecting' ? 'connecting' : x.st) : '');
+  d.querySelector('span').textContent = x.label + (x.self ? (LT.cam || LT.sharing ? '' : ' · camera off') : x.av && x.av.away && !x.run ? ' · in another app' : x.av && !x.av.cam ? ' · camera off' : '') + (x.role === 'parent' ? ' (watching)' : '') + (x.st && x.st !== 'connected' ? ' · ' + (x.st === 'new' || x.st === 'connecting' ? 'connecting' : x.st) : '');
   const v = d.querySelector('video'); if (v.srcObject !== x.stream) { v.srcObject = x.stream || null; if (x.stream) v.play().catch(() => {}); }
   d.onclick = onclick;
   return d;
