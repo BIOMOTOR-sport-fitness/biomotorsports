@@ -17,7 +17,7 @@ const src = path.join(root, 'apps/mobile/native-android');
 fs.readdirSync(src).filter(f => f.endsWith('.java')).forEach(f => { fs.copyFileSync(path.join(src, f), path.join(pkgDir, f)); console.log('copied', f); });
 const mf = path.join(android, 'app/src/main/AndroidManifest.xml');
 let x = fs.readFileSync(mf, 'utf8');
-const perms = ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
+const perms = ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.CHANGE_NETWORK_STATE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
 perms.forEach(p => { if (!x.includes('"' + p + '"')) x = x.replace(/(\s*)<application/, `$1<uses-permission android:name="${p}" />$1<application`); });
 // camera is used but not required, so the app still installs on devices without one
 ['android.hardware.camera', 'android.hardware.camera.autofocus'].forEach(f => { if (!x.includes('"' + f + '"')) x = x.replace(/(\s*)<application/, `$1<uses-feature android:name="${f}" android:required="false" />$1<application`); });

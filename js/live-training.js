@@ -1495,6 +1495,8 @@ function keepAlive(on) {
   try {
     const C = window.Capacitor; if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
     const P = (C.Plugins && C.Plugins.BmKeepAlive) || C.registerPlugin('BmKeepAlive'); if (!P) return;
+    // v310: Android apps built before this version close at once here when Bluetooth was never allowed (Android 14+) – they run the call without the background notification
+    if (on && !/BIOMOTOR-Call\/1/.test(navigator.userAgent)) return;
     if (on) P.start({ title: 'BIOMOTOR Live Session', text: (LT.title || 'Live session') + ' · {t}', since: LT.joinedAt + 0.5, call: true }).catch(() => {});
     else if (!(typeof DV !== 'undefined' && DV.ka)) P.stop().catch(() => {});
   } catch (e) {}

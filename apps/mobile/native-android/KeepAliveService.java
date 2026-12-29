@@ -95,18 +95,11 @@ public class KeepAliveService extends Service {
         }
         Notification n = build(this);
         boolean call = intent != null && intent.getBooleanExtra("call", false);
-        if (Build.VERSION.SDK_INT >= 30 && call) {
-            // live video session: camera + microphone keep running while another app is open
-            try {
-                startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-            } catch (Exception e) {
-                startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-            }
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        } else {
-            startForeground(NOTE_ID, n);
+        if (!goForeground(n, call)) {
+            // Android refused every type: end quietly, never close the whole app
+            running = false;
+            stopSelf();
+            return START_NOT_STICKY;
         }
         running = true;
         tick.removeCallbacks(every);
@@ -120,6 +113,29 @@ public class KeepAliveService extends Service {
             }
         }
         return START_NOT_STICKY;
+    }
+
+    // Android 14+ throws when a type's permission is missing (for example Bluetooth never allowed): try the next one
+    private boolean goForeground(Notification n, boolean call) {
+        if (Build.VERSION.SDK_INT < 29) {
+            startForeground(NOTE_ID, n);
+            return true;
+        }
+        int device = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+        int[] types = {device};
+        if (Build.VERSION.SDK_INT >= 30 && call) {
+            int cam = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA, mic = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            types = new int[]{device | cam | mic, cam | mic, cam, mic, device};
+        }
+        for (int t : types) {
+            try {
+                startForeground(NOTE_ID, n, t);
+                return true;
+            } catch (Exception e) {
+                // next type
+            }
+        }
+        return false;
     }
 
     @Override
