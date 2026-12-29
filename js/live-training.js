@@ -497,10 +497,32 @@ async function getMedia(role, quiet) {
   catch (e) {
     try { const s = await navigator.mediaDevices.getUserMedia({ audio }); LT.noCam = true; say('Camera not available – sound only. Close other apps that use the camera, then press 🔁 Refresh'); return s; }
     catch (e2) {
-      try { const s = await navigator.mediaDevices.getUserMedia({ video }); LT.noMic = true; say('Microphone not available – video only'); return s; }
+      try { const s = await navigator.mediaDevices.getUserMedia({ video }); LT.noMic = true; if (role !== 'parent' && await addMic(s)) LT.noMic = false; else say('Microphone not available – video only. Tap 🔇 Turn mic on'); return s; }
       catch (e3) { LT.noCam = LT.noMic = true; say('Camera and microphone were not allowed – you can still watch'); return null; }
     }
   }
+}
+/* v309: the microphone alone, added to a picture that already runs. The phone often needs a moment to let it go (a call or another app just ended), so it is tried twice */
+let micErr = null;
+async function addMic(ms) {
+  micErr = null;
+  for (const audio of [{ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, true]) {
+    try { const t = (await navigator.mediaDevices.getUserMedia({ audio })).getAudioTracks()[0]; if (t) { ms.getAudioTracks().forEach(o => { o.stop(); ms.removeTrack(o); }); ms.addTrack(t); return true; } }
+    catch (e) { micErr = e; if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError')) return false; }
+    await wait(900);
+  }
+  return false;
+}
+// the “Turn mic on” button: the picture keeps running, and the message says what is in the way
+async function micOn() {
+  if (!LT.on || LT.fixing) return; const id = LT.id, ms = LT.local || new MediaStream(); LT.fixing = true;
+  try {
+    const ok = await addMic(ms);
+    if (!LT.on || LT.id !== id) { ms.getAudioTracks().forEach(t => t.stop()); return; }
+    if (!ok) { const n = (micErr && micErr.name) || ''; return toast(n === 'NotAllowedError' || n === 'SecurityError' ? 'The microphone is blocked. Allow the microphone for BIOMOTOR in the browser or device settings, then tap Turn mic on again' : n === 'NotFoundError' ? 'No microphone was found on this device' : 'Another app is using the microphone. End calls and close apps that record sound, then tap Turn mic on again'); }
+    LT.noMic = false; LT.mic = true; useLocal(ms); pushTracks(); drawBar(); sendAv(); toast('Microphone is on');
+  } catch (e) { console.warn('live microphone', e); toast('The microphone did not start. Press 🔁 Refresh'); }
+  finally { LT.fixing = false; if (LT.on && LT.id === id) checkMedia(); }
 }
 // new camera / microphone tracks: right on / off state, and a look at them whenever the phone takes them away
 function useLocal(ms) {
@@ -1309,6 +1331,7 @@ function drawBar() {
   const me2 = LT.role !== 'parent' && LT.ready;
   b.innerHTML = '';
   if (hasA) b.appendChild(btn('ltMic', LT.mic ? '🎙 Mic' : '🔇 Mic off', LT.mic ? '' : 'off', () => { LT.mic = !LT.mic; LT.local.getAudioTracks().forEach(t => { t.enabled = LT.mic; }); drawBar(); sendAv(); checkMedia(); }));
+  else if (me2) b.appendChild(btn('ltMic', '🔇 Turn mic on', 'off', micOn));
   if (hasV) b.appendChild(btn('ltCam', LT.cam ? '📷 Camera' : '🚫 Camera off', LT.cam ? '' : 'off', () => { LT.cam = !LT.cam; [rawCam(), LT.fx].forEach(t => { if (t) t.enabled = LT.cam; }); if (window.BMBG) BMBG.kick(); drawBar(); layout(); sendAv(); checkMedia(); }));
   else if (me2) b.appendChild(btn('ltCam', '🚫 Turn camera on', 'off', () => checkMedia(true)));
   if (hasV) b.appendChild(btn('ltFlip', '🔄 Flip', '', flipCam));
