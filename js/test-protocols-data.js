@@ -526,9 +526,10 @@ const TP={
   sc:'Total score and each item; watch the change from the athlete\'s normal.',tr:'Daily',safe:['—'],
   m:[['Wellness Score','points','Higher','Physiology']],r:['hooper','mclean'],v:{a:'seated'}},
 /* ===== BIOMECHANICS ===== */
- fms:{n:'Functional Movement Screen (FMS)',g:'Screens 7 fundamental movement patterns.',dur:'15 min',eq:['FMS kit (board, dowel, hurdle)'],
-  set:['Barefoot or same shoes each time.'],pro:['Deep squat, hurdle step, in-line lunge, shoulder mobility, active straight-leg raise, trunk stability push-up, rotary stability – with clearing tests.','Each scored 0–3; left and right sides scored separately.'],
-  sc:'Total score (0–21) and any asymmetries or pain (0).',tr:'Up to 3 per pattern',safe:['Any pain = 0 and refer.'],
+ fms:{n:'Functional Movement Screen (FMS)',g:'Screens 7 fundamental movement patterns.',dur:'15 min',eq:['FMS kit (board, dowel, hurdle)','Measuring tape and a mat'],
+  set:['Same footwear each time.','Show each movement once. Do not coach the technique.','Score right and left; the lower side counts in the total.'],
+  pro:['Deep squat: dowel overhead, squat as deep as possible with the heels down. If it is not a 3, repeat with the heels on the board.','Hurdle step (right, left): cord at the bump below the kneecap, dowel on the shoulders. Step over, touch the heel, come back.','In-line lunge (right, left): feet in one line, dowel on head, back and tailbone. Lower the back knee behind the front heel.','Shoulder mobility (right, left): fists behind the back in one move, one from above, one from below. Compare the gap with the hand length. Then the shoulder pain check.','Active straight-leg raise (right, left): on the back, lift one straight leg. Compare the ankle with a dowel at mid-thigh.','Trunk stability push-up: lift the body in one piece. Men: thumbs at the forehead. Women: thumbs at the chin. Then the press-up pain check.','Rotary stability (right, left): on hands and knees, stretch the arm and leg of the same side, then touch elbow and knee. If not possible, use the opposite arm and leg. Then the rock-back pain check.'],
+  sc:'Each movement 0 to 3: 3 = done well, 2 = done with compensation or an easier version, 1 = not possible, 0 = pain. Add the 7 scores (best total 21) and note every side difference.',tr:'Up to 3 per pattern',safe:['Any pain = 0. Stop that movement and refer.'],
   m:[['FMS Total','points','Higher','Biomechanics']],r:['cook1','cook2'],v:{a:'ohs'}},
  ohsa:{n:'Overhead Squat Assessment',g:'Spot movement compensations in a simple squat.',dur:'5 min',eq:['Phone video front and side'],
   set:['Feet shoulder-width, toes forward, arms straight overhead.'],pro:['5 slow squats to a comfortable depth.','Film front and side.'],

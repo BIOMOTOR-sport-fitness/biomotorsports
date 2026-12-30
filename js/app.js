@@ -1807,7 +1807,7 @@ function makeCond(i){const [name,desc,eq,dist,sets,reps,pace]=CTPL[i];const ms=c
 function makeBatt(n){const [sport,list]=BTPL[n];const ms=list.map(([a,u,c,b])=>ensureMetric(a,u,c,b));let p=PRS().find(x=>x.name===n);const o={name:n,category:'Combine',sport,desc:n+' testing battery.',equipment:'',metrics:ms,setup:null,status:'Active',kind:'battery'};if(p)Object.assign(p,o);else{p=Object.assign({id:uid('pc')},o);PRS().push(p)}return p}
 const vol=s=>s?s.distance*s.sets*s.reps:0;
 P['testing-library']=()=>{tlInit();const q=tlv.q.toLowerCase();const lib=db.testlib;const cnt=c=>lib.filter(t=>t.category===c&&t.status!=='Archived').length;
- const tiles=`<div class="tlgrid">${MCATS.map(c=>`<button class="tltile ${tlv.cat===c?'on':''}" onclick="tlv.cat=tlv.cat==='${c}'?'':'${c}';tlv.tab='metrics';render()"><b>${c}</b><span>${cnt(c)}</span></button>`).join('')}</div>`;
+ const tiles=`<div class="tlgrid">${MCATS.map(c=>`<button class="tltile ${tlv.cat===c?'on':''}" onclick="tlv.cat=tlv.cat==='${c}'?'':'${c}';tlv.q='';tlv.tab='metrics';render()"><b>${c}</b><span>${cnt(c)}</span></button>`).join('')}</div>`;
  const top=`<div class="eyebrow" style="color:var(--accent);letter-spacing:.15em">Organization testing library</div><h2 style="font-size:34px;margin:6px 0">Testing Library</h2><p class="muted">Manage the metrics your facility uses for testing, imports, reports, dashboards, and leaderboards. Existing fixed test result fields stay active.</p>
  <button class="btn pri" onclick="metricForm()">Create Metric</button>
  <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:12px">${[...(globalThis.TPUI?[['folders','📁 Protocol Folders'],['sheets','📝 Test Sheets']]:[]),['protocols','Protocol Builder'],['metrics','Metric Library']].map(([k,l])=>`<button class="tab ${tlv.tab===k?'on':''}" onclick="tlv.tab='${k}';render()">${l}</button>`).join('')}</div>
@@ -9365,7 +9365,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v310-2026-12-30';
+const BM_APP_VER='biomotor-v312-2026-12-30';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
