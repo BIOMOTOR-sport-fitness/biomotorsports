@@ -92,18 +92,23 @@ if (!document.getElementById('ltCss')) {
 .lt-coach button.on{background:#f26a1b;border-color:#f26a1b}
 .lt-sheet{width:100%;display:flex;flex-direction:column;gap:4px}.lt-sheet-h{font-weight:800;font-size:14px;color:#ffb27f;margin-top:4px}
 .lt-sec{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin-top:8px}
-.lt-r{display:grid;grid-template-columns:22px 34px 24px minmax(110px,2fr) 52px 64px 72px 60px minmax(90px,1.5fr) 30px;gap:4px;align-items:center}
-.lt-r.lt-rh span{font-size:11px;color:#9aa3b5}.lt-r input{padding:5px 6px;font-size:13px;min-width:0}.lt-r input[type=checkbox]{width:18px;height:18px}
+.lt-r{display:grid;grid-template-columns:40px 48px 40px minmax(110px,2fr) 52px 64px 142px 72px 60px minmax(90px,1.5fr) 44px;gap:4px;align-items:center}
+.lt-r.lt-rh span{font-size:11px;color:#9aa3b5}.lt-r input{padding:5px 6px;font-size:13px;min-width:0}.lt-r input[type=checkbox]{width:30px;height:30px;margin:0;justify-self:center;cursor:pointer}
 .lt-r.on{background:rgba(242,106,27,.18);border-radius:8px}.lt-r.done input:not([type=checkbox]){opacity:.55;text-decoration:line-through}
-.lt-coach .lt-go,.lt-coach .lt-del{padding:5px 0}.lt-coach .lt-add{align-self:flex-start;padding:5px 10px;font-size:12px}
-@media(max-width:700px){.lt-r:not(.wd){grid-template-columns:22px 30px 22px minmax(90px,1fr) 44px 54px 30px}.lt-r:not(.wd)>:nth-child(7),.lt-r:not(.wd)>:nth-child(8),.lt-r:not(.wd)>:nth-child(9){display:none}}
-.lt-r input.lt-vis{width:18px;height:18px}
-.lt-r.wd{grid-template-columns:26px minmax(130px,2fr) 58px 72px 84px 66px minmax(110px,1.5fr) 36px;padding:2px 0}
+.lt-coach .lt-go,.lt-coach .lt-del{padding:0;width:100%;height:44px;font-size:18px}.lt-coach .lt-add{align-self:flex-start;padding:10px 18px;min-height:44px;font-size:14px}
+.lt-coach .lt-r input:not([type=checkbox]){min-height:40px}.lt-wds .lt-del{padding:0;height:44px;font-size:16px}.lt-wds .lt-add{min-height:44px}
+.lt-box.lt-nextb{pointer-events:auto;cursor:pointer;color:#fff;font:inherit;font-size:17px;font-weight:800;text-align:right;min-height:56px;min-width:110px;padding:8px 16px;opacity:1;background:rgba(242,106,27,.92);touch-action:manipulation}.lt-box.lt-nextb small{color:#fff}.lt-nextb:active{transform:scale(.96)}
+@media(max-width:850px){.lt-r:not(.wd){grid-template-columns:40px 48px 56px minmax(0,1fr) 44px;grid-template-areas:"c g n n x" "v s r d d";padding:4px 0;border-bottom:1px solid #1d2331}
+ .lt-r:not(.wd)>:nth-child(1){grid-area:c}.lt-r:not(.wd)>:nth-child(2){grid-area:g}.lt-r:not(.wd)>:nth-child(3){grid-area:v}.lt-r:not(.wd)>:nth-child(4){grid-area:n}.lt-r:not(.wd)>:nth-child(5){grid-area:s}.lt-r:not(.wd)>:nth-child(6){grid-area:r}.lt-r:not(.wd)>:nth-child(7){grid-area:d}
+ .lt-r:not(.wd)>:nth-child(11){grid-area:x}.lt-r:not(.wd)>:nth-child(8),.lt-r:not(.wd)>:nth-child(9),.lt-r:not(.wd)>:nth-child(10),.lt-rh:not(.wd)>:nth-child(1),.lt-rh:not(.wd)>:nth-child(2),.lt-rh:not(.wd)>:nth-child(4){display:none}
+ .lt-r.lt-rh:not(.wd){grid-template-areas:"v s r d d";padding:0;border:0}}
+.lt-dur{display:flex;align-items:center;gap:3px;min-width:0;max-width:260px}.lt-dur input{flex:1 1 0;min-width:0}.lt-dur span{font-size:11px;color:#9aa3b5}.lt-wds .lt-dur span{color:var(--muted,#667)}
+.lt-r.wd{grid-template-columns:40px minmax(130px,2fr) 58px 72px 150px 84px 66px minmax(110px,1.5fr) 44px;padding:2px 0}
 .lt-wds .lt-sheet-h{color:var(--accent);font-size:15px}.lt-wds .lt-sec{color:var(--muted,#667)}.lt-wds .lt-r.lt-rh span{color:var(--muted,#667)}
 .lt-wds .lt-r input:not([type=checkbox]),.lt-r input:not([type=checkbox]):not(.lt-vis){width:100% !important}
-@media(max-width:700px){.lt-r.wd{grid-template-columns:26px minmax(0,1fr) 54px 64px 36px;grid-template-areas:"v n s r x" ". l l t t" ". o o o o";border-bottom:1px solid var(--line);padding:6px 0}
+@media(max-width:900px){.lt-r.wd{grid-template-columns:40px minmax(0,1fr) 50px 56px 44px;grid-template-areas:"v n s r x" ". d d d d" ". l l t t" ". o o o o";border-bottom:1px solid var(--line);padding:6px 0}
  .lt-r.wd.lt-rh{display:none}.lt-r.wd>:nth-child(1){grid-area:v}.lt-r.wd>:nth-child(2){grid-area:n}.lt-r.wd>:nth-child(3){grid-area:s}.lt-r.wd>:nth-child(4){grid-area:r}
- .lt-r.wd>:nth-child(5){grid-area:l}.lt-r.wd>:nth-child(6){grid-area:t}.lt-r.wd>:nth-child(7){grid-area:o}.lt-r.wd>:nth-child(8){grid-area:x}}
+ .lt-r.wd>:nth-child(5){grid-area:d}.lt-r.wd>:nth-child(6){grid-area:l}.lt-r.wd>:nth-child(7){grid-area:t}.lt-r.wd>:nth-child(8){grid-area:o}.lt-r.wd>:nth-child(9){grid-area:x}}
 .lt-wdath{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 6px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;cursor:pointer}.lt-wdath:hover{background:var(--soft,rgba(0,0,0,.04))}
 .lt-wdsh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.lt-wdsh.on{background:rgba(242,106,27,.08);border-radius:8px;padding:8px}
 .lt-wdopt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
@@ -157,6 +162,7 @@ if (!document.getElementById('ltCss')) {
 @media(max-width:600px){.lt-full .lt-bar{gap:4px;padding-left:6px;padding-right:6px}.lt-full .lt-bar button,.lt-full .lt-bar button:not(#ltTools):not(#ltLeave):not(#ltEndAll){padding:8px 6px;font-size:15px}.lt-full .lt-bar #ltLeave{font-size:12.5px}.lt-full .lt-bar #ltTools span,.lt-full .lt-bar #ltShareS,.lt-full .lt-bar #ltEndAll{display:none}.lt-full .lt-thumb{width:24vw}}
 .lt-coach button{padding:7px 11px;border-radius:10px;border:1px solid #343a4d;background:#151a25;color:#fff;font:inherit;font-size:13px;cursor:pointer}
 .lt-coach input{flex:1;min-width:140px;padding:7px 10px;border-radius:10px;border:1px solid #343a4d;background:#0f131c;color:#fff;font:inherit}
+.lt-coach .lt-r input{min-width:0;padding:5px 6px}
 `;
   document.head.appendChild(s);
 }
@@ -799,12 +805,15 @@ function showCue(text) { const c = document.getElementById('ltCue'); if (!c) ret
    sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), vg ('female' | 'male' voice), cur = the row being done,
           show (exercise box on the athlete's screen), pv (the sheet panel opens on the athlete's screen), seq (the panel shows only
           the exercise being done and the next one; a ticked exercise leaves the panel),
-          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, load, rest (s), note, vis (shown in the athlete's panel), done, set (current set), log (reps per set) }.
+          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, dur (work time of one set in s, 0 = none), load, rest (s), note, vis (shown in the athlete's panel), done, set (current set), log (reps per set) }.
    Only a coach changes the state; everybody else shows it. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(+n || 0)));
 const SECS = [['warm', 'Warm-up'], ['main', 'Main training'], ['cool', 'Cool-down']];
 const rid2 = () => 'r' + Math.random().toString(36).slice(2, 9);
-const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', load: '', rest: sec === 'main' ? 60 : 0, note: '', vis: true, done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
+const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', dur: 0, load: '', rest: sec === 'main' ? 60 : 0, note: '', vis: true, done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
+const DUR_MAX = 180 * 60 + 59;
+const durText = r => { const s = clamp(r && r.dur, 0, DUR_MAX), m = Math.floor(s / 60), x = s % 60; return s ? [m ? m + ' min' : '', x ? x + ' s' : ''].filter(Boolean).join(' ') : ''; };
+const durSay = r => durText(r).replace(' min', r.dur < 120 ? ' minute' : ' minutes').replace(/ s$/, ' seconds');
 const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return isFinite(n) && n > 0 ? n : 0; };
 // the coach's last choice of voice is the start value of the next session
 const VG_KEY = 'bm_live_voice', savedVg = () => { try { return localStorage.getItem(VG_KEY) === 'male' ? 'male' : 'female'; } catch (e) { return 'female'; } };
@@ -821,7 +830,7 @@ function changed(redraw) { LT.st.v = Math.max(Date.now(), (+LT.st.v || 0) + 1); 
 function cleanRow(r) {
   const sets = clamp(r.sets, 1, 30);
   return { id: /^r[a-z0-9]{3,12}$/.test(String(r.id)) ? String(r.id) : rid2(), sec: ['warm', 'main', 'cool'].includes(r.sec) ? r.sec : 'main',
-    name: String(r.name || '').slice(0, 80), sets, reps: String(r.reps == null ? '' : r.reps).slice(0, 20), load: String(r.load || '').slice(0, 30),
+    name: String(r.name || '').slice(0, 80), sets, reps: String(r.reps == null ? '' : r.reps).slice(0, 20), dur: clamp(r.dur, 0, DUR_MAX), load: String(r.load || '').slice(0, 30),
     rest: clamp(r.rest, 0, 900), note: String(r.note || '').slice(0, 160), vis: r.vis !== false, done: !!r.done, set: clamp(r.set, 1, sets),
     log: Array.from({ length: sets }, (_, i) => clamp((r.log || [])[i], 0, 999)) };
 }
@@ -845,7 +854,7 @@ function applySt(w, remote) {
 function announce(a, b) {
   const ra = curRow(a), rb = curRow(b), say = b.sheet.voice;
   if (say && a.v && (a.sheet.vg || 'female') !== b.sheet.vg) { speak(vgSample(b.sheet.vg), b.sheet.vg); return; }
-  if (rb && (!ra || ra.id !== rb.id)) { flash('NEXT'); if (say) speak('Next exercise. ' + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + ' sets of ' + (rb.reps || 'reps') : '')); return; }
+  if (rb && (!ra || ra.id !== rb.id)) { flash('NEXT'); if (say) speak('Next exercise. ' + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + (rb.sets > 1 ? ' sets of ' : ' set of ') + ([rb.reps, durSay(rb)].filter(Boolean).join(', ') || 'reps') : durSay(rb) ? '. ' + durSay(rb) : '')); return; }
   if (rb && ra && ra.id === rb.id) {
     const x = ra.log[ra.set - 1] || 0, y = rb.log[rb.set - 1] || 0;
     if (rb.set === ra.set && y === x + 1) { flash('+1'); if (say) speak(String(y)); }
@@ -917,10 +926,12 @@ function drawHud() {
     const tg = repTarget(r), n = r.log[r.set - 1] || 0, sec = (SECS.find(s => s[0] === r.sec) || [])[1] || '';
     x += `<div class="lt-box"><small>${E(sec)}${r.done ? ' · ✅ done' : ''}</small><div class="lt-ex">${E(r.name || 'Exercise')}</div>
       ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${E(r.sets)}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : r.reps ? ' <span style="font-size:.55em">(' + E(r.reps) + ')</span>' : ''}</div>
-      ${r.load ? `<div class="lt-dots">${E(r.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
-    const nx = nextRow(sh, r); if (nx) x += `<div class="lt-box lt-next"><small>Next</small>${E(nx.name || 'Exercise')}</div>`;
+      ${r.dur ? `<div class="lt-dots">⏱ ${E(durText(r))}</div>` : ''}${r.load ? `<div class="lt-dots">${E(r.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
+    const nx = nextRow(sh, r); if (nx) x += LT.role === 'coach' ? `<button type="button" class="lt-box lt-next lt-nextb" id="ltNext" title="Go to the next exercise"><small>Next ⏭</small>${E(nx.name || 'Exercise')}</button>`
+      : `<div class="lt-box lt-next"><small>Next</small>${E(nx.name || 'Exercise')}</div>`;
   }
   h.innerHTML = x;
+  const nb = document.getElementById('ltNext'); if (nb) nb.onclick = ev => { ev.stopPropagation(); goNext(); };
 }
 const nextRow = (sh, r) => { const L = orderRows(sh.rows), i = r ? L.findIndex(x => x.id === r.id) : -1; return L.slice(i + 1).find(x => !x.done && x.name) || null; };
 const orderRows = rows => SECS.flatMap(([k]) => rows.filter(r => r.sec === k));
@@ -937,7 +948,7 @@ function panelRows(sh) {
 function drawSheetView() {
   const v = document.getElementById('ltSheetView'); if (!v || !LT.st || v.style.display !== 'block') return;
   const sh = LT.st.sheet, L = panelRows(sh);
-  const line = r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || r.sec === 'main' ? r.sets + ' × ' + (r.reps || '–') : r.reps, r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`;
+  const line = r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || r.sec === 'main' ? r.sets + ' × ' + (r.reps || durText(r) || '–') : r.reps || durText(r), r.reps ? durText(r) : '', r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`;
   let x = `<div class="lt-sv-h">EX.PX · ${E(sh.title || 'Workout sheet')}</div>`;
   if (sh.seq) {
     const any = sh.rows.some(r => r.name && r.vis !== false);
@@ -950,7 +961,13 @@ function drawSheetView() {
 
 /* ---------- coach actions ---------- */
 function rowOf(id) { return LT.st.sheet.rows.find(r => r.id === id); }
-function setCur(id, say) { const sh = LT.st.sheet; sh.cur = id || ''; const r = rowOf(id); if (r) { r.done = false; r.set = Math.min(r.set || 1, r.sets); } changed(); if (say !== false && r) sendCue(r.name || 'Next exercise', true); }
+function setCur(id, say) { const sh = LT.st.sheet; sh.cur = id || ''; const r = rowOf(id); if (LT.workClk && LT.st.clock === LT.workClk) LT.st.clock = { mode: 'off', run: false, rest: false, dur: LT.workClk.dur, el: 0, at: Date.now() }; if (r) { r.done = false; r.set = Math.min(r.set || 1, r.sets); } changed(); if (say !== false && r) sendCue(r.name || 'Next exercise', true); }
+// ⏭ button in the coach panel and the NEXT box on the video: tick this exercise, start the next one. A double tap counts once.
+function goNext() {
+  if (LT.role !== 'coach' || !LT.st || Date.now() - (LT.nextAt || 0) < 700) return;
+  const r = curRow(LT.st), nx = nextRow(LT.st.sheet, r); if (!nx) return toast('No next exercise');
+  LT.nextAt = Date.now(); if (r) r.done = true; setCur(nx.id);
+}
 function startRest(sec) { if (!sec) return; LT.st.clock = { mode: 'down', run: true, rest: true, dur: sec * 1000, el: 0, at: Date.now() }; changed(); }
 function addRep(d) {
   const r = curRow(LT.st); if (!r) return toast('Tap ▶ on an exercise first');
@@ -989,18 +1006,20 @@ function progSources() {
 }
 const num = v => { const n = parseInt(String(v == null ? '' : v), 10); return isFinite(n) ? n : 0; };
 function fromQuick(b) {
-  const R = [], mk = (sec, e, extra) => newRow(sec, Object.assign({ name: e.ex || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : e.work ? e.work + ' s' : '', load: [e.load, e.unit].filter(Boolean).join(' '), rest: num(e.rest || e.restInt), note: e.notes || '' }, extra || {}));
+  const R = [], mk = (sec, e, extra) => newRow(sec, Object.assign({ name: e.ex || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : '', dur: clamp(num(e.work), 0, DUR_MAX), load: [e.load, e.unit].filter(Boolean).join(' '), rest: num(e.rest || e.restInt), note: e.notes || '' }, extra || {}));
   (b.warm || []).forEach(e => R.push(mk('warm', e)));
   (b.main || []).forEach(e => R.push(mk('main', e)));
   (b.cond || []).forEach(e => R.push(mk('main', e, { note: ['Conditioning', e.notes].filter(Boolean).join(' · ') })));
   (b.cool || []).forEach(e => R.push(mk('cool', e)));
   return R.filter(r => r.name);
 }
+// a plan writes the duration in minutes; a range such as 5-10 stays as text in Reps
+const planDur = e => /^\s*\d+(\.\d+)?\s*$/.test(String(e.dur == null ? '' : e.dur)) ? clamp(+e.dur * 60, 0, DUR_MAX) : 0;
 function fromPlan(wo) {
   const R = [];
   wo.sections.forEach(q => {
     const nm = String(q.n || ''), sec = /warm|prep|ramp|activ|mobil/i.test(nm) ? 'warm' : /cool|recover|down|stretch/i.test(nm) ? 'cool' : 'main';
-    (q.ex || []).forEach(e => R.push(newRow(sec, { name: e.name || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : e.dur ? e.dur + ' min' : e.dist ? e.dist + ' m' : '',
+    (q.ex || []).forEach(e => R.push(newRow(sec, { name: e.name || '', sets: clamp(e.sets || 1, 1, 30), reps: e.reps ? String(e.reps) : e.dur && !planDur(e) ? e.dur + ' min' : e.dist ? e.dist + ' m' : '', dur: planDur(e),
       load: e.kg ? e.kg + ' kg' : e.pct ? e.pct + '% 1RM' : e.rpe ? 'RPE ' + e.rpe : '', rest: num(e.rs), note: e.cue || e.note || '' })));
   });
   return R.filter(r => r.name);
@@ -1032,13 +1051,22 @@ function loadProgram(sh, done) {
 const mk = (tag, txt, fn, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (fn) e.onclick = fn; if (cls) e.className = cls; return e; };
 /* the EX.PX sheet table, the same in the live room (o.live: tick ✓ and ▶ start) and in Workout Design.
    👁 = the exercise is shown in the panel on the athlete's screen. o.change(redraw) is called after every edit. */
+function durCell(x, line, o) {
+  const d = mk('div', null, null, 'lt-dur'), v = clamp(x.dur, 0, DUR_MAX);
+  const box = (val, max, ph, tip) => { const i = mk('input'); i.type = 'number'; i.min = 0; i.max = max; i.inputMode = 'numeric'; i.placeholder = '0'; i.value = val; i.title = tip; i.setAttribute('aria-label', tip); d.appendChild(i); d.appendChild(mk('span', ph)); return i; };
+  const m = box(v >= 60 ? Math.floor(v / 60) : '', 180, 'min', 'Duration of one set: minutes'), s = box(v % 60 || '', 59, 'sec', 'Duration of one set: seconds');
+  m.oninput = s.oninput = () => { x.dur = clamp(m.value, 0, 180) * 60 + clamp(s.value, 0, 59); o.change(false); };
+  // leaving the cell shows what is saved (75 sec is kept as 59)
+  m.onchange = s.onchange = () => { const q = x.dur || 0; m.value = q >= 60 ? Math.floor(q / 60) : ''; s.value = q % 60 || ''; };
+  line.appendChild(d);
+}
 function sheetTable(sh, o) {
   const live = !!o.live, wd = live ? '' : ' wd', tb = mk('div', null, null, 'lt-sheet' + (live ? '' : ' lt-wds'));
   tb.appendChild(mk('div', 'EX.PX · ' + (sh.title || 'Workout sheet'), null, 'lt-sheet-h'));
   SECS.forEach(([sk, sl]) => {
     tb.appendChild(mk('div', sl, null, 'lt-sec'));
     const hd = mk('div', null, null, 'lt-r lt-rh' + wd);
-    (live ? ['✓', '', '👁'] : ['👁']).concat(['Exercise', 'Sets', 'Reps', 'Load', 'Rest s', 'Notes', '']).forEach(t => hd.appendChild(mk('span', t))); tb.appendChild(hd);
+    (live ? ['✓', '', '👁'] : ['👁']).concat(['Exercise', 'Sets', 'Reps', 'Duration', 'Load', 'Rest s', 'Notes', '']).forEach(t => hd.appendChild(mk('span', t))); tb.appendChild(hd);
     sh.rows.filter(x => x.sec === sk).forEach(x => {
       const line = mk('div', null, null, 'lt-r' + wd + (live && x.id === sh.cur ? ' on' : '') + (live && x.done ? ' done' : ''));
       if (live) {
@@ -1048,7 +1076,7 @@ function sheetTable(sh, o) {
       const vb = mk('input'); vb.type = 'checkbox'; vb.className = 'lt-vis'; vb.checked = x.vis !== false; vb.title = 'Show this exercise on the athlete\'s screen';
       vb.onchange = () => { x.vis = vb.checked; o.change(false); }; line.appendChild(vb);
       const f = (key, w, type, ph) => { const i = mk('input'); i.value = x[key] == null ? '' : x[key]; i.placeholder = ph; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : key === 'reps' ? 20 : key === 'load' ? 30 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets); } o.change(false); }; line.appendChild(i); return i; };
-      f('name', '100%', '', 'Exercise'); f('sets', '52px', 'number', 'Sets'); f('reps', '64px', '', 'Reps'); f('load', '72px', '', 'Load'); f('rest', '60px', 'number', 'Rest s'); f('note', '100%', '', 'Notes');
+      f('name', '100%', '', 'Exercise'); f('sets', '52px', 'number', 'Sets'); f('reps', '64px', '', 'Reps'); durCell(x, line, o); f('load', '72px', '', 'Load'); f('rest', '60px', 'number', 'Rest s'); f('note', '100%', '', 'Notes');
       line.appendChild(mk('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; o.change(); }, 'lt-del' + (live ? '' : ' btn sm ghost')));
       tb.appendChild(line);
     });
@@ -1078,9 +1106,10 @@ function drawCoach() {
     row.appendChild(el('button', r && r.set < r.sets ? 'Set done ▶' : 'Exercise done ✓', () => setDone()));
     const rs = el('select'); [['', 'Rest…'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min'], ['180', '3 min'], ['240', '4 min'], ['300', '5 min']].forEach(([v, l]) => { const o = el('option', l); o.value = v; rs.appendChild(o); });
     if (r && r.rest) { const o = el('option', 'Row rest ' + r.rest + ' s'); o.value = String(r.rest); rs.insertBefore(o, rs.children[1]); }
+    if (r && r.dur) row.appendChild(el('button', '⏱ Start ' + durText(r), () => { LT.workClk = st.clock = { mode: 'down', run: true, rest: false, dur: r.dur * 1000, el: 0, at: Date.now() }; changed(); }));
     rs.onchange = () => { if (rs.value) startRest(+rs.value); };
     row.appendChild(rs);
-    row.appendChild(el('button', 'Next exercise ⏭', () => { const nx = nextRow(sh, r); if (nx) { if (r) r.done = true; setCur(nx.id); } else toast('No next exercise'); }));
+    row.appendChild(el('button', 'Next exercise ⏭', goNext));
     now.appendChild(row); pane.appendChild(now);
     // settings
     const opt = el('div', null, null, 'lt-pane');
