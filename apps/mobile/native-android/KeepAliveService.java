@@ -20,6 +20,7 @@ public class KeepAliveService extends Service {
     static final String CHANNEL = "bm_devices";
     static final int NOTE_ID = 4711;
     static volatile boolean running = false;
+    static volatile boolean callMode = false; // running with the camera / microphone types
     static String title = "BIOMOTOR Device Nexus";
     static String text = "Device connected";
     static long since = 0; // recording start (ms) – the notification clock counts by itself every second
@@ -102,6 +103,7 @@ public class KeepAliveService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
+        callMode = call;
         tick.removeCallbacks(every);
         tick.postDelayed(every, 1000);
         if (wakeLock == null) {
@@ -141,6 +143,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        callMode = false;
         tick.removeCallbacks(every);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;

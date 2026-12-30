@@ -9365,7 +9365,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v314-2026-12-30';
+const BM_APP_VER='biomotor-v315-2026-12-30';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
@@ -9513,7 +9513,7 @@ async function dvWake(){const need=DV.devs.some(d=>d.rec&&!d.rec.done);try{if(ne
 /* Keep connected devices running while another app is open (Android app: foreground service with a notification) */
 const bmKA=()=>{try{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;return (C.Plugins&&C.Plugins.BmKeepAlive)||DV._ka||(DV._ka=C.registerPlugin('BmKeepAlive'))}catch(e){return null}};
 function bmKeep(){const P=bmKA();if(!P||DV.kaNo)return;const H=DV.devs.filter(dvHeld),on=H.filter(d=>d.status==='on').length;const vbt=typeof OV!=='undefined'&&OV.st==='on';
- if(!H.length&&!vbt){if(DV.ka){DV.ka=false;DV.kaText='';try{P.stop().catch(()=>{})}catch(e){}}return}
+ if(!H.length&&!vbt){if(DV.ka){DV.ka=false;DV.kaText='';if(!window.bmLiveKeep)try{P.stop().catch(()=>{})}catch(e){}}return}
  const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
  const hr=H.map(d=>{const a=dvAth(d.aid);return (a?String(a.name).split(' ')[0]+' ':'')+(dvLive(d)?d.bpm+' bpm':d.status==='on'?'–':'reconnecting…')+(d.rec&&!d.rec.done?' ⏺ {t}':'')}).join(' · ');
  const v=vbt?('⚡ '+(OV.name||'VBT sensor')+(OV.reps.length?' · rep '+OV.reps.length+' '+ovN(OV.reps[OV.reps.length-1].mv)+' m/s':'')):'';
