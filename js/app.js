@@ -9365,7 +9365,7 @@ async function axdPdf(aid) { const a = byId('athletes', aid); if (!a) return; to
 
 /* ============ AUTO UPDATE (a new version was published → the app reloads itself when nobody is typing) ============ */
 /* BM_APP_VER must equal VERSION in sw.js – both change with every release. */
-const BM_APP_VER='biomotor-v312-2026-12-30';
+const BM_APP_VER='biomotor-v314-2026-12-30';
 /* v262: on slower computers leave out the see-through blur behind bars and cards: the graphics chip redraws it on every scroll */
 try{if(window.BMCam&&BMCam.device&&BMCam.device().tier==='low'){const s=document.createElement('style');s.textContent='*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}header.top{background:var(--bg)!important}';document.head.appendChild(s)}}catch(e){}
 var UPD={shown:false,t:null};
@@ -9419,10 +9419,30 @@ function dvParseHR(dv){if(dv.byteLength<2)return null;const f=dv.getUint8(0);let
 function dvAth(aid){return aid?byId('athletes',aid):null}
 function dvHRmax(a){if(a&&+a.hrMax>100)return {v:+a.hrMax,src:'measured'};const g=a&&a.dob?+ageOf(a.dob):NaN;return isFinite(g)&&g>5?{v:Math.round(208-0.7*g),src:'208 − 0.7 × age'}:{v:190,src:'default – add date of birth'}}
 function dvHRrest(a){if(a&&+a.hrRest>25)return +a.hrRest;const L=dvHrvList(a&&a.id).slice(-7).map(x=>+x.mhr).filter(v=>v>25);return L.length?Math.round(Math.min(...L)):60}
-function dvKg(a){if(!a)return NaN;const w=(db.weighins||[]).filter(x=>x.athlete===a.id&&+x.weight>0).sort((x,y)=>String(y.date).localeCompare(String(x.date)))[0];return w?+w.weight:+a.weight||NaN}
-// energy (kcal per minute) from heart rate, sex, weight, age – Keytel 2005 (no VO2max); null when weight or age is missing
-function dvKcalMin(a,hr){const kg=dvKg(a),g=a&&a.dob?+ageOf(a.dob):NaN;if(!(kg>0)||!(g>0)||hr<80)return 0;const f=/^f/i.test((a&&a.gender)||'');
- return Math.max(0,(f?-20.4022+0.4472*hr-0.1263*kg+0.074*g:-55.0969+0.6309*hr+0.1988*kg+0.2017*g)/4.184)}
+/* v312: what the energy equation needs, as it was on the day of the session: weight (last weigh-in up to that day, else the
+   first one after it, else the profile weight), age on that day, sex. "miss" names what is not there; nothing is assumed.
+   Gender "Other" gives no energy: the equation exists only for men and for women. */
+function dvBody(a,date){const d=String(date||today()),W=(a?db.weighins||[]:[]).filter(w=>w.athlete===a.id&&+w.weight>0).sort((x,y)=>String(x.date).localeCompare(String(y.date)));
+ const w=W.filter(x=>String(x.date)<=d).pop()||W[0],kg=w?+w.weight:+(a&&a.weight)||0,age=a&&a.dob?Math.floor((new Date(d)-new Date(a.dob))/3.15576e10):NaN,g=String(a&&a.gender||'').trim(),sex=/^f/i.test(g)?'F':/^m/i.test(g)?'M':'';
+ return {kg,on:w?w.date:'',age,sex,g,miss:[kg>0?'':'body weight',age>0?'':'date of birth',sex||g?'':'gender'].filter(Boolean)}}
+// energy (kcal per minute) from heart rate, sex, weight, age – Keytel 2005 (no VO2max); 0 below 80 bpm or when a body value is missing
+function dvKcalMin(b,hr){if(b.miss.length||!b.sex||!(hr>=80))return 0;return Math.max(0,(b.sex==='F'?-20.4022+0.4472*hr-0.1263*b.kg+0.074*b.age:-55.0969+0.6309*hr+0.1988*b.kg+0.2017*b.age)/4.184)}
+/* v312: energy and heart-rate recovery are worked out from the saved 5-second curve when a report is shown, so sessions that were
+   saved without them get both as soon as the data is there. The saved session itself is not changed. */
+function dvEnergy(S,a){const b=dvBody(a,S.date),C=(S.hr5||[]).filter(h=>h>0),sec=+S.valid||C.length*5;
+ if(b.miss.length||!b.sex||!C.length)return {kcal:S.kcal!=null?+S.kcal:null,b,sec};
+ const k=C.reduce((s,h)=>s+dvKcalMin(b,h),0)/C.length*sec/60;return {kcal:k>0?Math.round(k):null,b,sec}}
+/* recovery: the standing 60-s test when it was done; otherwise the largest fall in 60 s on the session curve that starts at 80 % HRmax
+   or more. Every 5-s value of that minute must be there (no lost signal) and without a jump of more than 20 bpm (strap error).
+   The fall must begin in the first 15 s (3 bpm or more): otherwise part of the minute was still work, for example when the session
+   was stopped 30 s after the effort. A fall under 12 bpm is not shown as recovery: the athlete was most likely still working. */
+function dvHrr(S,mx){if(S.hrr!=null)return {v:+S.hrr,test:true,a:+S.hrrA,b:+S.hrrB};const H=S.hr5||[],top=.8*(+S.hrmax||mx||190);let best=null,any=null,hard=false;
+ for(let i=0;i<H.length;i++){if(!(H[i]>=top))continue;hard=true;let j=i+1;while(j<=i+12&&H[j]>0&&Math.abs(H[j]-H[j-1])<=20)j++;if(j<=i+12)continue;const v=H[i]-H[i+12];any=Math.max(any==null?v:any,v);if(H[i]-H[i+3]>=3&&(!best||v>best.v))best={v,a:H[i],b:H[i+12],at:i*5}}
+ return best&&best.v>=12?best:{v:null,why:!hard?'no effort above 80 % HRmax':any!=null&&any<12?'heart rate did not fall 12 bpm in 60 s':'no 60 s of unbroken signal after a hard effort'}}
+const dvHrrS=v=>(v>=0?'−':'+')+Math.abs(v);
+const dvTestWhy=S=>S.hrrW==='skip'?`The 60-s test was skipped after ${+S.hrrT||0} s.`:S.hrrW==='lost'?'The signal was lost during the 60-s test.':S.hrrW==='stop'?'There was no signal when Stop was pressed, so the 60-s test could not start.':'';
+// v313: where the signal was missing, longest first
+const dvGapTxt=g=>{const L=Object.entries({zz:'the phone paused the app (screen off or another app open)',off:'the strap was disconnected',skin:'the strap had no skin contact',none:'the strap sent no data'}).map(([k,t])=>[+(g||{})[k]||0,t]).filter(x=>x[0]>=5).sort((a,b)=>b[0]-a[0]);return L.length?' Missing: '+L.map(([n,t])=>dvClock(n)+' '+t).join(', ')+'.':''};
 const dvZone=(hr,mx)=>{let z=0;DV_Z.forEach(([p],k)=>{if(hr>=p*mx)z=k+1});return z};
 const dvZc=z=>z?DV_Z[z-1][2]:'#94a3b8';
 /* ---- connect ---- */
@@ -9433,57 +9453,76 @@ function dvConnect(){const s=dvSupport();if(!s.ok){dvHelp();return}
   .then(dev=>dvAttachWeb(dev)).catch(e=>{if(!/cancel|chosen|NotFound/i.test(e.name+' '+e.message))dvMsg('Could not connect: '+(e.message||e))})}
 async function dvAttachWeb(dev){if(DV.devs.some(d=>d.web===dev&&d.status!=='gone')){dvMsg(dev.name+' is already connected');return}
  const d=dvNew(dev.name||'Heart-rate sensor',dev.id);d.web=dev;dev.addEventListener('gattserverdisconnected',()=>dvLost(d));await dvWebGatt(d)}
-async function dvWebGatt(d){d.status='connecting';dvPaint();try{const srv=await d.web.gatt.connect();const hs=await srv.getPrimaryService('heart_rate');const ch=await hs.getCharacteristic('heart_rate_measurement');
-  ch.addEventListener('characteristicvaluechanged',e=>dvOnData(d,e.target.value));await ch.startNotifications();d.status='on';d.retry=0;dvMsg('✓ '+d.name+' connected');
-  try{const bs=await srv.getPrimaryService('battery_service');const b=await(await bs.getCharacteristic('battery_level')).readValue();d.batt=b.getUint8(0)}catch(e){}
- }catch(e){d.status='off';dvMsg('Could not connect '+d.name+': '+(e.message||e))}dvPaint();render()}
+const dvWebGatt=d=>dvLink(d,async ok=>{const srv=await d.web.gatt.connect();if(!ok())return;const hs=await srv.getPrimaryService('heart_rate');const ch=await hs.getCharacteristic('heart_rate_measurement');if(!ok())return;
+  if(d.ch!==ch){d.ch=ch;ch.addEventListener('characteristicvaluechanged',e=>dvOnData(d,e.target.value))}await ch.startNotifications();
+  return async()=>{const bs=await srv.getPrimaryService('battery_service');const b=await(await bs.getCharacteristic('battery_level')).readValue();d.batt=b.getUint8(0)}});
 async function dvConnectNative(){const B=dvBLE();try{await B.initialize({});const r=await B.requestDevice({services:[DV_U.hrs],optionalServices:[DV_U.bas]});
   if(DV.devs.some(d=>d.nid===r.deviceId&&d.status!=='gone')){dvMsg((r.name||'Device')+' is already connected');return}
   const d=dvNew(r.name||'Heart-rate sensor',r.deviceId);d.nid=r.deviceId;await dvNativeGatt(d)}catch(e){if(!/cancel/i.test(e.message||''))dvMsg('Could not connect: '+(e.message||e))}}
-async function dvNativeGatt(d){const B=dvBLE(),id=d.nid;d.status='connecting';dvPaint();try{
+const dvNativeGatt=d=>dvLink(d,async ok=>{const B=dvBLE(),id=d.nid;
   if(!d.ls){d.ls=[await B.addListener('disconnected|'+id,()=>dvLost(d)),await B.addListener(`notification|${id}|${DV_U.hrs}|${DV_U.hrm}`,ev=>dvOnData(d,dvToDV(ev&&ev.value)))]}
-  await B.connect({deviceId:id});await B.startNotifications({deviceId:id,service:DV_U.hrs,characteristic:DV_U.hrm});d.status='on';d.retry=0;dvMsg('✓ '+d.name+' connected');
-  try{const b=await B.read({deviceId:id,service:DV_U.bas,characteristic:DV_U.bl});d.batt=dvToDV(b&&b.value).getUint8(0)}catch(e){}
- }catch(e){d.status='off';dvMsg('Could not connect '+d.name+': '+(e.message||e))}dvPaint();render()}
+  await B.connect({deviceId:id});if(!ok())return;await B.startNotifications({deviceId:id,service:DV_U.hrs,characteristic:DV_U.hrm});
+  return async()=>{const b=await B.read({deviceId:id,service:DV_U.bas,characteristic:DV_U.bl});d.batt=dvToDV(b&&b.value).getUint8(0)}});
+/* v313: one way to open the link, for browser and Android app. Only the newest attempt counts (d.go); one that hangs ends after 30 s. */
+async function dvLink(d,link){const go=d.go=(d.go||0)+1,ok=()=>d.go===go;clearTimeout(d.rt);d.rt=0;d.status='connecting';dvPaint();let batt,tm;
+ try{const run=link(ok);run.catch(()=>{});batt=await Promise.race([run,new Promise((_,no)=>{tm=setTimeout(()=>no(new Error('no answer from the strap')),30000)})]);clearTimeout(tm);
+  if(!ok()){if(d.manual)dvDrop(d);return}
+  clearTimeout(d.rt);d.rt=0;d.status='on';d.retry=0;d.lostAt=0;d.mute=0;const back=d.seen;d.seen=true;dvMsg('✓ '+d.name+(back?' connected again':' connected'));dvHold()}
+ catch(e){clearTimeout(tm);if(!ok())return;d.status='off';if(d.web)try{d.web.gatt.disconnect()}catch(x){}if(d.seen&&!d.manual)dvAgain(d);else dvMsg('Could not connect '+d.name+': '+(e.message||e))}
+ dvPaint();render();if(batt)try{await batt();dvPaint()}catch(e){}}
 function dvNew(name,key){const d={k:'d'+(++DV.n),name,key,status:'connecting',bpm:0,batt:null,contact:null,last:0,hist:[],rrBuf:[],rec:null,aid:'',retry:0};
  const me=authUser();if(portalUser(me)){const {a}=axCur(me);d.aid=a?a.id:''}else{const used=new Set(DV.devs.map(x=>x.aid));const p=(db.meta&&db.meta.dvPair||{})[key];d.aid=p&&!used.has(p)?p:''}
  DV.devs.push(d);dvTicker();return d}
-function dvLost(d){if(d.status==='gone')return;d.status='off';d.bpm=0;dvPaint();
- if(d.manual)return;if(d.retry<5){d.retry++;dvMsg(d.name+' lost – reconnecting ('+d.retry+')…');setTimeout(()=>{if(d.status==='off'&&!d.manual)(d.web?dvWebGatt(d):dvNativeGatt(d))},1500*d.retry)}
- else dvMsg(d.name+' disconnected – tap Reconnect')}
-function dvReconnect(k){const d=DV.devs.find(x=>x.k===k);if(!d)return;d.manual=false;d.retry=0;d.web?dvWebGatt(d):dvNativeGatt(d)}
-async function dvDisconnect(k){const d=DV.devs.find(x=>x.k===k);if(!d)return;if(d.rec&&!confirm('A recording is running on this device. Stop it without saving?'))return;d.rec=null;d.manual=true;d.status='gone';
- try{if(d.web&&d.web.gatt.connected)d.web.gatt.disconnect();if(d.nid){const B=dvBLE();await B.disconnect({deviceId:d.nid});(d.ls||[]).forEach(l=>l&&l.remove&&l.remove())}}catch(e){}
+const dvGatt=d=>d.web?dvWebGatt(d):dvNativeGatt(d),dvRecOn=d=>!!(d.rec&&!d.rec.done);
+// connected, connecting, or waiting for the next try: the phone must keep the app running for this strap
+const dvHeld=d=>d.status==='on'||d.status==='connecting'||d.status==='off'&&!!d.rt;
+async function dvDrop(d){try{if(d.web&&d.web.gatt.connected)d.web.gatt.disconnect();if(d.nid)await dvBLE().disconnect({deviceId:d.nid})}catch(e){}}
+function dvLost(d){if(d.status==='gone')return;d.status='off';d.bpm=0;if(!d.manual)dvAgain(d);dvPaint()}
+/* v313: a lost strap is tried again until it is back: after 1.5 s, 3 s … then every 15 s. During a recording without an end, otherwise for 10 minutes. */
+function dvAgain(d){if(d.rt||d.manual||d.status!=='off')return;if(!d.lostAt)d.lostAt=Date.now();if(!d.seen&&d.retry>4)return;/* never connected yet: five tries, as before */
+ if(!dvRecOn(d)&&Date.now()-d.lostAt>600000){dvMsg(d.name+' disconnected – tap Reconnect');render();return}
+ if(++d.retry===1)dvMsg(d.name+' lost – reconnecting…');d.rt=setTimeout(()=>{d.rt=0;if(d.status==='off'&&!d.manual)dvGatt(d)},Math.min(15000,1500*d.retry))}
+function dvReconnect(k){const d=DV.devs.find(x=>x.k===k);if(!d)return;d.manual=false;d.retry=0;d.lostAt=0;dvGatt(d)}
+// v313: the link looks open but nothing has come for 12 s (later 30 s, 60 s) while the app was awake: open it again
+function dvMute(n){DV.devs.forEach(d=>{if(d.status!=='on')return;if(n>5){d.mute=0;return}d.mute=(d.mute||0)+n;if(d.mute<[12,30,60][Math.min(d.kicks||0,2)])return;d.mute=0;d.kicks=(d.kicks||0)+1;
+  dvMsg(d.name+': no data – opening the connection again');const go=d.go;dvDrop(d).then(()=>{if(d.status==='on'&&d.go===go)dvLost(d)})})}
+/* v313: Chromium on Android (also inside the Android app, with its notification showing) freezes a page one minute after it is hidden – screen off or another
+   app open – unless the page plays sound (page_scheduler_impl.cc). Saved sessions lost the signal like that. While a strap is recording, or connected in the background, a 25 Hz tone at about -50 dB, far below hearing, keeps the page running. */
+function dvHold(){const need=/Android/i.test(navigator.userAgent)&&DV.devs.some(d=>dvHeld(d)&&(document.hidden||dvRecOn(d)));
+ if(!need){if(DV.hold){try{DV.hold.stop()}catch(e){}DV.hold=null}return}
+ const ac=dvAudio();if(!ac||DV.hold)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=25;g.gain.value=0.004;o.connect(g).connect(ac.destination);o.start();DV.hold=o}catch(e){}}
+async function dvDisconnect(k){const d=DV.devs.find(x=>x.k===k);if(!d)return;if(d.rec&&!confirm('A recording is running on this device. Stop it without saving?'))return;d.rec=null;d.manual=true;d.status='gone';clearTimeout(d.rt);d.rt=0;d.go=(d.go||0)+1;
+ await dvDrop(d);try{(d.ls||[]).forEach(l=>l&&l.remove&&l.remove())}catch(e){}
  DV.devs=DV.devs.filter(x=>x!==d);dvTicker();render()}
 /* ---- data ---- */
-function dvOnData(d,dv){const p=dvParseHR(dv);if(!p)return;d.last=Date.now();d.contact=p.contact;if(p.hr>0)d.bpm=p.hr;
+function dvOnData(d,dv){const p=dvParseHR(dv);if(!p)return;dvTick();/* v312: first close the seconds before this packet – a gap must stay a gap */d.last=Date.now();d.mute=0;d.kicks=0;d.contact=p.contact;if(p.hr>0)d.bpm=p.hr;
  p.rr.forEach(x=>{d.rrBuf.push(x);if(d.rrBuf.length>90)d.rrBuf.shift()});if(d.rec&&!d.rec.done)p.rr.forEach(x=>d.rec.rr.push(x));
  dvBeatQueue(d,p.rr,p.hr);const el=document.getElementById('dvB_'+d.k);if(el)el.textContent=d.bpm||'—';dvTick()}
-const dvLive=d=>d.status==='on'&&Date.now()-d.last<3000&&d.bpm>0&&d.contact!==false;
-function dvTicker(){const on=DV.devs.length>0;if(on&&!DV.tick){DV.secAt=Date.now();DV.tick=setInterval(dvTick,1000)}else if(!on&&DV.tick){clearInterval(DV.tick);DV.tick=null;bmKeep()}}
+const dvLive=(d,t=Date.now())=>d.status==='on'&&t-d.last<3000&&d.bpm>0&&d.contact!==false;
+function dvTicker(){const on=DV.devs.length>0;if(on&&!DV.tick){DV.secAt=Date.now();DV.tick=setInterval(dvTick,1000)}else if(!on&&DV.tick){clearInterval(DV.tick);DV.tick=null;bmKeep();dvHold()}}
 /* Seconds come from the clock, and every heart-rate packet also moves the clock on – so when the phone slows timers
    down (another app open, screen off) no second of the session is lost. */
 function dvTick(){if(!DV.devs.length)return;const now=Date.now();if(!DV.secAt)DV.secAt=now;let n=Math.floor((now-DV.secAt)/1000);if(n<=0)return;
- if(n>7200){n=7200;DV.secAt=now}else DV.secAt+=n*1000;for(let i=0;i<n;i++)dvSecond(i<n-1)}
-function dvSecond(quiet){DV.devs.forEach(d=>{try{dvWarnCheck(d)}catch(e){}const live=dvLive(d);d.hist.push(live?d.bpm:null);if(d.hist.length>180)d.hist.shift();const R=d.rec;if(!R||R.done)return;
+ if(n>7200){n=7200;DV.secAt=now}else DV.secAt+=n*1000;for(let i=0;i<n;i++)dvSecond(i<n-1,now-(n-1-i)*1000,n>5);dvMute(n)}
+function dvSecond(quiet,t,slept){DV.devs.forEach(d=>{try{dvWarnCheck(d)}catch(e){}const live=dvLive(d,t);d.hist.push(live?d.bpm:null);if(d.hist.length>180)d.hist.shift();const R=d.rec;if(!R||R.done)return;
   if(R.mode==='hr'){if(R.phase==='rec'){R.rs++;R.rhr.push(live?d.bpm:null);if(R.rs>=60)dvRecDone(d);return}
-   R.sec++;R.hr.push(live?d.bpm:null);if(live){const a=dvAth(R.aid),z=dvZone(d.bpm,dvHRmax(a).v);if(z)R.zs[z-1]++;R.kcal+=dvKcalMin(a,d.bpm)/60}}
+   R.sec++;R.hr.push(live?d.bpm:null);if(!live){/* v313: why there is no value */const w=slept?'zz':d.status!=='on'?'off':d.contact===false?'skin':'none',G=R.gap||(R.gap={});G[w]=(G[w]||0)+1}else{const a=dvAth(R.aid),z=dvZone(d.bpm,dvHRmax(a).v);if(z)R.zs[z-1]++;R.kcal+=dvKcalMin(dvBody(a),d.bpm)/60}}
   else{R.sec++;if(R.sec===R.settle)R.rr.length=0;if(R.sec>=R.settle+R.dur){R.done=true;dvHrvDone(d)}}});
- if(quiet)return;if(!document.hidden)dvPaint();dvWake();bmKeep()}
+ if(quiet)return;if(!document.hidden)dvPaint();dvWake();bmKeep();dvHold()}
 async function dvWake(){const need=DV.devs.some(d=>d.rec&&!d.rec.done);try{if(need&&!DV.wake&&navigator.wakeLock){DV.wake=await navigator.wakeLock.request('screen');DV.wake.addEventListener('release',()=>DV.wake=null)}if(!need&&DV.wake){DV.wake.release();DV.wake=null}}catch(e){}}
 /* Keep connected devices running while another app is open (Android app: foreground service with a notification) */
 const bmKA=()=>{try{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;return (C.Plugins&&C.Plugins.BmKeepAlive)||DV._ka||(DV._ka=C.registerPlugin('BmKeepAlive'))}catch(e){return null}};
-function bmKeep(){const P=bmKA();if(!P||DV.kaNo)return;const H=DV.devs.filter(d=>d.status==='on'||d.status==='connecting');const vbt=typeof OV!=='undefined'&&OV.st==='on';
+function bmKeep(){const P=bmKA();if(!P||DV.kaNo)return;const H=DV.devs.filter(dvHeld),on=H.filter(d=>d.status==='on').length;const vbt=typeof OV!=='undefined'&&OV.st==='on';
  if(!H.length&&!vbt){if(DV.ka){DV.ka=false;DV.kaText='';try{P.stop().catch(()=>{})}catch(e){}}return}
  const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
- const hr=H.map(d=>{const a=dvAth(d.aid);return (a?String(a.name).split(' ')[0]+' ':'')+(dvLive(d)?d.bpm+' bpm':'–')+(d.rec&&!d.rec.done?' ⏺ {t}':'')}).join(' · ');
+ const hr=H.map(d=>{const a=dvAth(d.aid);return (a?String(a.name).split(' ')[0]+' ':'')+(dvLive(d)?d.bpm+' bpm':d.status==='on'?'–':'reconnecting…')+(d.rec&&!d.rec.done?' ⏺ {t}':'')}).join(' · ');
  const v=vbt?('⚡ '+(OV.name||'VBT sensor')+(OV.reps.length?' · rep '+OV.reps.length+' '+ovN(OV.reps[OV.reps.length-1].mv)+' m/s':'')):'';
  const text=[hr,v].filter(Boolean).join('  |  ')||'Device connected',now=Date.now();
  const RR=H.map(d=>d.rec).filter(r=>r&&!r.done);RR.forEach(r=>{if(!r.t0)r.t0=now-(r.sec||0)*1000});const since=RR.length?Math.floor(Math.min(...RR.map(r=>r.t0)))+0.5:0;
  const key=text+'|'+since;if((DV.ka&&key===DV.kaText)||now-(DV.kaAt||0)<900)return;DV.kaAt=now;DV.kaText=key;
- const title=(H.length+(vbt?1:0))+' device(s) connected – BIOMOTOR';
+ const title=on||vbt?(on+(vbt?1:0))+' device(s) connected – BIOMOTOR':'Reconnecting – BIOMOTOR';
  try{(DV.ka?P.update({title,text,since}):P.start({title,text,since})).then(()=>{DV.ka=true}).catch(e=>{if(/not implemented|not available/i.test(String(e&&(e.message||e))))DV.kaNo=true})}catch(e){DV.kaNo=true}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;try{dvTick();if(DV.devs.length||(typeof OV!=='undefined'&&OV.st!=='off'))render()}catch(e){}});
+document.addEventListener('visibilitychange',()=>{try{dvHold()}catch(e){}if(document.hidden)return;try{dvTick();DV.devs.forEach(d=>{if(d.status==='off'&&d.seen&&!d.manual){d.retry=0;d.lostAt=0;dvGatt(d)}});if(DV.devs.length||(typeof OV!=='undefined'&&OV.st!=='off'))render()}catch(e){}});
 /* ---- drawing helpers ---- */
 const dvPt=(cx,cy,r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
 function dvArc(cx,cy,r,a0,a1){const [x0,y0]=dvPt(cx,cy,r,a0),[x1,y1]=dvPt(cx,cy,r,a1);return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`}
@@ -9520,12 +9559,12 @@ function dvPaint(){if(location.hash!=='#devices'&&location.hash!=='#my-devices')
   set('dvZ',live?`<span style="background:${z?dvZc(z):'#475569'};color:#fff;border-radius:999px;padding:3px 10px;font-weight:700">${z?DV_Z[z-1][1]:'Below Z1'}</span> <span class="muted">${z?DV_Z[z-1][3]:'Rest / very easy'}</span>`:`<span class="muted">${d.status==='connecting'?'Connecting…':d.status==='on'?(d.contact===false?'No skin contact – wet the strap':'Waiting for heart beat…'):'Disconnected'}</span>`);
   const h=document.getElementById('dvH_'+d.k);if(h){h.style.animationDuration=live?(60/d.bpm).toFixed(2)+'s':'0s';h.style.color=live?dvZc(z):'var(--muted)'}
   const card=document.getElementById('dvC_'+d.k);if(card){card.style.borderColor=z?dvZc(z):'var(--line)';card.style.boxShadow=z?`0 10px 30px ${dvZc(z)}33`:''}
-  set('dvS',(d.status==='on'?'<span class="dvdot"></span>Connected':d.status==='connecting'?'○ Connecting…':'○ Disconnected')+(d.batt!=null?` · 🔋 ${d.batt} %`:''));
+  set('dvS',(d.status==='on'?'<span class="dvdot"></span>Connected':d.status==='connecting'?'○ Connecting…':d.rt?'○ Reconnecting…':'○ Disconnected')+(d.batt!=null?` · 🔋 ${d.batt} %`:''));
   const rm=dvRmssd(d.rrBuf.slice(-60));set('dvR',isFinite(rm)?`HRV ${Math.round(rm)} ms`:'','textContent');
   set('dvZl',dvZoneRows(R&&R.mode==='hr'?R.zs:[0,0,0,0,0],z));
   if(R){if(R.mode==='hr'&&R.phase==='rec'){set('dvT',`💓 Recovery ${60-R.rs} s`,'textContent');set('dvA',`stopped at ${R.hrStop} bpm → now ${live?d.bpm:'—'} (drop ${live?R.hrStop-d.bpm:'—'})`,'textContent')}
    else if(R.mode==='hr'){const v=R.hr.filter(x=>x>0);set('dvT','⏺ '+dvClock(R.sec),'textContent');
-    set('dvTiles',[['Avg',v.length?Math.round(v.reduce((s,x)=>s+x,0)/v.length):'—','bpm'],['Max',v.length?Math.max(...v):'—','bpm'],['TRIMP',Math.round(R.zs.reduce((s,x,i)=>s+x/60*(i+1),0)),'AU'],['Energy',R.kcal>0?Math.round(R.kcal):'—','kcal']].map(([l,x,u])=>`<div class="dvtile"><span>${l}</span><b>${x}</b><small>${u}</small></div>`).join(''))}
+    set('dvTiles',[['Avg',v.length?Math.round(v.reduce((s,x)=>s+x,0)/v.length):'—','bpm'],['Max',v.length?Math.max(...v):'—','bpm'],['TRIMP',Math.round(R.zs.reduce((s,x,i)=>s+x/60*(i+1),0)),'AU'],['Energy',R.kcal>0?Math.round(R.kcal):'—',dvBody(a).miss.length?'needs '+dvBody(a).miss.join(', '):'kcal']].map(([l,x,u])=>`<div class="dvtile"><span>${l}</span><b>${x}</b><small>${u}</small></div>`).join(''))}
    else{set('dvT',R.sec<R.settle?`🫀 Settle ${R.settle-R.sec} s – stay still`:`🫀 Measuring ${Math.max(0,R.settle+R.dur-R.sec)} s`,'textContent');set('dvA',`${dvRRclean(R.rr).length} clean beats`,'textContent')}}
   dvDraw(d,mx);
   // team wall tile
@@ -9544,31 +9583,58 @@ function dvDraw(d,mx){const c=document.getElementById('dvG_'+d.k);if(!c)return;c
  const lv=h[h.length-1];if(lv>0){const z=dvZone(lv,mx);g.fillStyle=dvZc(z);g.beginPath();g.arc(W-8,Y(lv),8,0,7);g.fill();g.fillStyle=css.getPropertyValue('--card')||'#fff';g.beginPath();g.arc(W-8,Y(lv),4,0,7);g.fill()}}
 /* ---- recording ---- */
 function dvStart(k,mode){const d=DV.devs.find(x=>x.k===k);if(!d)return;if(!d.aid)return toast('Choose the athlete first');if(d.status!=='on')return toast('Device is not connected');
- const dur=+((document.getElementById('dvHd_'+k)||{}).value||120);d.rec={mode,aid:d.aid,t0:Date.now(),sec:0,hr:[],rr:[],zs:[0,0,0,0,0],kcal:0,phase:'run',rs:0,rhr:[],settle:mode==='hrv'?30:0,dur,done:false};dvSfx('start');render();dvWake()}
+ const dur=+((document.getElementById('dvHd_'+k)||{}).value||120);d.rec={mode,aid:d.aid,t0:Date.now(),sec:0,hr:[],rr:[],zs:[0,0,0,0,0],kcal:0,phase:'run',rs:0,rhr:[],settle:mode==='hrv'?30:0,dur,done:false};dvSfx('start');render();dvWake();dvHold()}
 function dvStartAll(){let n=0;DV.devs.forEach(d=>{if(!d.rec&&d.aid&&d.status==='on'){dvStart(d.k,'hr');n++}});toast(n?`⏺ ${n} session(s) started`:'Connect straps and choose athletes first')}
 function dvStop(k){const d=DV.devs.find(x=>x.k===k);if(!d||!d.rec)return;const R=d.rec;
  if(R.mode==='hrv'){R.done=true;if(R.sec<R.settle+60){d.rec=null;render();return toast('HRV test stopped (needs at least 1 minute of measuring)')}return dvHrvDone(d)}
  if(R.phase==='rec')return dvRecDone(d);
  if(R.hr.filter(x=>x>0).length<30){d.rec=null;render();return toast('Too short – nothing saved')}
  // 60-s heart-rate recovery: athlete stops, stands still; the drop in 60 s is saved with the session
- dvSfx('stop');R.phase='rec';R.rs=0;R.hrStop=dvLive(d)?d.bpm:(R.hr.filter(x=>x>0).slice(-1)[0]||0);render();toast('💓 60-s heart-rate recovery – athlete stands still')}
-function dvRecDone(d){const R=d.rec;if(!R)return;R.done=true;dvSfx('done');const L=R.rhr.filter(x=>x>0);const end=L.length?Math.round(L.slice(-5).reduce((s,x)=>s+x,0)/Math.min(5,L.length)):NaN;R.hrr=R.rs>=55&&isFinite(end)?R.hrStop-end:null;dvSaveDlg(d)}
-function dvHrSummary(R){const a=dvAth(R.aid),mx=dvHRmax(a).v,rest=dvHRrest(a),v=R.hr.filter(x=>x>0);if(v.length<30)return null;const zs=[0,0,0,0,0];let ban=0,kc=0;const fem=/^f/i.test((a&&a.gender)||'');
- v.forEach(h=>{const z=dvZone(h,mx);if(z)zs[z-1]++;const r=Math.max(0,Math.min(1,(h-rest)/(mx-rest)));ban+=r*(fem?0.86*Math.exp(1.67*r):0.64*Math.exp(1.92*r))/60;kc+=dvKcalMin(a,h)/60});
+ // v312: the value at Stop must be a real one (not older than 5 s); without it the drop cannot be measured
+ const at=dvLive(d)?d.bpm:R.hr.slice(-5).filter(x=>x>0).pop();if(!at){R.hrrW='stop';return dvRecDone(d)}
+ dvSfx('stop');R.phase='rec';R.rs=0;R.hrStop=at;render();toast('💓 60-s heart-rate recovery – athlete stands still')}
+function dvRecDone(d){const R=d.rec;if(!R)return;R.done=true;dvSfx('done');R.hrr=null;
+ if(!R.hrrW){if(R.rs<55)R.hrrW='skip';else{const L=R.rhr.slice(-5).filter(x=>x>0);/* the last 5 s themselves must have a signal */if(L.length<3)R.hrrW='lost';else{R.hrEnd=Math.round(L.reduce((s,x)=>s+x,0)/L.length);R.hrr=R.hrStop-R.hrEnd}}}dvSaveDlg(d)}
+function dvHrSummary(R){const a=dvAth(R.aid),mx=dvHRmax(a).v,rest=dvHRrest(a),v=R.hr.filter(x=>x>0);if(v.length<30)return null;const zs=[0,0,0,0,0];let ban=0;const fem=/^f/i.test((a&&a.gender)||'');
+ v.forEach(h=>{const z=dvZone(h,mx);if(z)zs[z-1]++;const r=Math.max(0,Math.min(1,(h-rest)/(mx-rest)));ban+=r*(fem?0.86*Math.exp(1.67*r):0.64*Math.exp(1.92*r))/60});
  const ed=zs.reduce((s,x,i)=>s+x/60*(i+1),0);const ds=[];for(let i=0;i<R.hr.length;i+=5){const w=R.hr.slice(i,i+5).filter(x=>x>0);ds.push(w.length?Math.round(w.reduce((s,x)=>s+x,0)/w.length):0)}
- const dt=new Date(R.t0);return {date:_loc(dt),time:dt.toTimeString().slice(0,5),dur:R.sec,valid:v.length,avg:Math.round(v.reduce((s,x)=>s+x,0)/v.length),max:Math.max(...v),min:Math.min(...v),hrmax:mx,hrrest:rest,zones:zs,trimp:Math.round(ed),btrimp:Math.round(ban),kcal:kc>0?Math.round(kc):null,hrr:R.hrr!=null?R.hrr:null,hr5:ds}}
+ const dt=new Date(R.t0),S={date:_loc(dt),time:dt.toTimeString().slice(0,5),dur:R.sec,valid:v.length,avg:Math.round(v.reduce((s,x)=>s+x,0)/v.length),max:Math.max(...v),min:Math.min(...v),hrmax:mx,hrrest:rest,zones:zs,trimp:Math.round(ed),btrimp:Math.round(ban),kcal:null,hrr:R.hrr!=null?R.hrr:null,hr5:ds};if(R.gap)S.gap=R.gap;
+ if(R.hrr!=null)Object.assign(S,{hrrA:R.hrStop,hrrB:R.hrEnd});else if(R.hrrW)Object.assign(S,{hrrW:R.hrrW},R.hrrW==='skip'?{hrrT:R.rs}:{});S.kcal=dvEnergy(S,a).kcal;return S}
 const dvHrrTxt=h=>h==null?'':h>=30?'very good':h>=20?'good':h>=12?'normal':'low – check fatigue';
-function dvReport(S,name){const pk=S.max/S.hrmax;return `<div class="dvtiles">${[['Duration',dvClock(S.dur),''],['Average',S.avg,'bpm'],['Peak',S.max,'bpm · '+Math.round(pk*100)+' %'],['TRIMP',S.trimp,'Edwards AU'],['Banister',S.btrimp,'AU'],['Energy',S.kcal!=null?S.kcal:'—',S.kcal!=null?'kcal (est.)':'add weight + DOB'],['HR recovery',S.hrr!=null?(S.hrr>=0?'−'+S.hrr:'+'+(-S.hrr)):'—',S.hrr!=null?'bpm in 60 s · '+dvHrrTxt(S.hrr):'not measured']].map(([l,x,u])=>`<div class="dvtile"><span>${l}</span><b>${x}</b><small>${u}</small></div>`).join('')}</div>
+function dvReport(S,name,aid){const a=dvAth(aid),E=dvEnergy(S,a),Q=dvHrr(S),pk=S.max/S.hrmax,part=E.sec<.95*S.dur,L=E.b.miss;DV._rp={S,name,aid};
+ const tiles=[['Duration',dvClock(S.dur),''],['Average',S.avg,'bpm'],['Peak',S.max,'bpm · '+Math.round(pk*100)+' %'],['TRIMP',S.trimp,'Edwards AU'],['Banister',S.btrimp,'AU'],
+  ['Energy',E.kcal!=null?E.kcal:'—',E.kcal!=null?'kcal (est.)'+(part?' · in '+dvClock(E.sec)+' with signal':''):L.length?'needs '+L.join(', '):E.b.sex?'heart rate under 80 bpm':'equation only for men / women'],
+  Q.v==null?['HR recovery','—','not measured']:['HR recovery'+(Q.test?'':' (curve)'),dvHrrS(Q.v),'bpm in 60 s · '+(Q.test?dvHrrTxt(Q.v):'not the standing test')]];
+ const z5=(S.zones||[])[4]||0,B=E.b,off=B.age<18||B.age>45||B.kg<47||B.kg>120;
+ const notes=[part?`<b>Signal:</b> ${dvClock(E.sec)} of ${dvClock(S.dur)} (${Math.round(E.sec/S.dur*100)} %).${dvGapTxt(S.gap)} Average, TRIMP, zones and energy cover only this time.`:'',
+  E.kcal!=null&&!L.length&&B.sex?`<b>Energy:</b> Keytel equation for ${B.sex==='F'?'women':'men'}, ${B.age} years, ${+B.kg.toFixed(1)} kg ${B.on?`(weighed ${fmtDate(B.on)})`:'(profile weight)'}.${z5>.1*E.sec?` ${dvClock(z5)} was in Z5, harder than the equation was made for (up to 80 % VO₂max), so read it as a rough value.`:''}${off?' The equation was made with adults of 18–45 years and 47–120 kg.':''}`:'',
+  Q.test?(Q.a&&Q.b?`<b>HR recovery:</b> standing 60-s test, ${Q.a} → ${Q.b} bpm.`:'')
+  :Q.v!=null?`<b>HR recovery:</b> ${dvTestWhy(S)} This value is the largest fall in 60 s on the session curve: ${Q.a} → ${Q.b} bpm, from ${dvClock(Q.at)} (${Math.round(Q.a/S.hrmax*100)} % HRmax). The athlete may still have been moving, so do not compare it with a standing 60-s test.`
+  :`<b>HR recovery:</b> ${dvTestWhy(S)} The session curve gives no value either: ${Q.why}. For a value, press Stop when the effort ends, let the athlete stand still for 60 s and do not skip.`].filter(Boolean);
+ return `<div id="dvRpt"><div class="dvtiles">${tiles.map(([l,x,u])=>`<div class="dvtile"><span>${l}</span><b>${x}</b><small>${u}</small></div>`).join('')}</div>${dvFixBox(a,L)}
  <div class="card" style="margin:12px 0;padding:10px">${dvChart(S.hr5||[],5,S.hrmax)}</div>
- <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div>${dvDonut(S.zones)}</div><div style="flex:1;min-width:220px">${dvZoneRows(S.zones,0)}<div class="muted" style="font-size:11.5px;margin-top:6px">HRmax ${S.hrmax} · rest ${S.hrrest} bpm${name?' · '+esc(name):''}</div></div></div>`}
+ <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div>${dvDonut(S.zones)}</div><div style="flex:1;min-width:220px">${dvZoneRows(S.zones,0)}<div class="muted" style="font-size:11.5px;margin-top:6px">HRmax ${S.hrmax} · rest ${S.hrrest} bpm${name?' · '+esc(name):''}</div></div></div>
+ ${notes.length?`<ul class="muted" style="font-size:12px;line-height:1.5;margin:12px 0 0;padding-left:18px">${notes.map(n=>`<li>${n}</li>`).join('')}</ul>`:''}</div>`}
+/* v312: add what the energy equation is missing without leaving the report – kept as a weigh-in / in the athlete's profile */
+function dvFixBox(a,L){if(!a||!L.length)return '';const list=L.join(', ');if(!dvStaff())return `<p class="muted" style="font-size:12.5px;margin:10px 0 0">Energy needs ${list}. Ask your coach to add it.</p>`;
+ const kg=L.includes('body weight'),dob=L.includes('date of birth'),sex=L.includes('gender');
+ return `<div class="card" style="margin:12px 0 0;padding:12px;border-color:#f59e0b"><b>To see energy, add ${list}</b><p class="muted" style="font-size:12.5px;margin:4px 0 8px">Enter it once. Energy then shows here and in the saved sessions of this athlete.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">${kg?`<div><label>Body weight (${WU()})</label><input id="dvFw" type="number" inputmode="decimal" step="0.1" style="width:110px"></div><div><label>Weighed on</label><input id="dvFd" type="date" value="${today()}" max="${today()}" style="width:auto"></div>`:''}
+ ${dob?`<div><label>Date of birth</label><input id="dvFb" type="date" max="${today()}" style="width:auto"></div>`:''}${sex?`<div><label>Gender</label><select id="dvFg" style="width:auto"><option value="">– choose –</option><option>Male</option><option>Female</option></select></div>`:''}<button class="btn pri" onclick="dvFixSave()">Save</button></div></div>`}
+function dvFixSave(){const x=DV._rp,a=x&&dvAth(x.aid);if(!a||!dvStaff())return;const el=k=>document.getElementById(k),v=k=>el(k)?el(k).value.trim():'';let n=0;
+ const w=v('dvFw'),kg=w?fromU(Number(w)):0,on=v('dvFd')||today(),b=v('dvFb');
+ if(w&&!(kg>15&&kg<300))return toast('Check the weight – this value is not realistic');if(on>today()||b&&b>=today())return toast('The date is in the future');
+ if(w){const e=db.weighins.find(r=>r.athlete===a.id&&r.date===on);if(e)e.weight=kg;else db.weighins.push({id:uid('we'),athlete:a.id,date:on,weight:kg,bodyfat:'',notes:''});n++}
+ if(b){a.dob=b;n++}if(v('dvFg')){a.gender=v('dvFg');n++}if(!n)return toast('Enter a value first');
+ save();const r=el('dvRpt');if(r)r.outerHTML=dvReport(x.S,x.name,x.aid);render();toast('✓ Saved')}
 function dvSaveDlg(d){const R=d.rec,S=dvHrSummary(R);if(!S){d.rec=null;render();return toast('Too short – nothing saved')}DV._sv={k:d.k,S,aid:R.aid};
- modal(`<h3 style="margin-top:0">Session report · ${esc((dvAth(R.aid)||{}).name||'')}</h3><p class="muted" style="margin:0 0 10px">${fmtDate(S.date)} ${esc(S.time)} · ${esc(d.name)}</p>${dvReport(S)}
+ modal(`<h3 style="margin-top:0">Session report · ${esc((dvAth(R.aid)||{}).name||'')}</h3><p class="muted" style="margin:0 0 10px">${fmtDate(S.date)} ${esc(S.time)} · ${esc(d.name)}</p>${dvReport(S,'',R.aid)}
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px"><div><label>Session type</label><select id="dvTy" data-ro-ok>${LM_TYPES.map(t=>`<option ${t==='Conditioning'?'selected':''}>${t}</option>`).join('')}</select></div>
   <div><label>Session RPE (0–10, ~30 min after)</label><input id="dvRpe" type="number" min="0" max="10" step="1" placeholder="optional" data-ro-ok></div></div>
   <p class="muted" style="font-size:12px">With an RPE the session also goes to Load Monitoring (sRPE load = RPE × minutes; TRIMP saved as external load).</p>
   <div class="row" style="margin-top:12px"><button class="btn pri" data-ro-ok onclick="dvSaveHr()">💾 Save</button><button class="btn" data-ro-ok onclick="if(confirm('Discard this recording?')){const d=DV.devs.find(x=>x.k==='${d.k}');if(d)d.rec=null;closeModal();render()}">Discard</button></div>`);
  const mb=document.getElementById('modalBody');if(mb)mb.style.width='min(760px,96vw)';d.rec=null;render()}
-function dvSaveHr(){const x=DV._sv;if(!x)return closeModal();const rv=document.getElementById('dvRpe').value,ty=document.getElementById('dvTy').value;const S=x.S;
+function dvSaveHr(){const x=DV._sv;if(!x)return closeModal();const rv=document.getElementById('dvRpe').value,ty=document.getElementById('dvTy').value;const S=x.S;S.kcal=dvEnergy(S,dvAth(x.aid)).kcal;
  const rpe=rv===''?null:Math.max(0,Math.min(10,+rv));Object.assign(S,{type:ty,rpe,dev:(DV.devs.find(d=>d.k===x.k)||{}).name||''});closeModal();dvSave('HR',x.aid,S,rpe!=null?{type:ty,min:Math.round(S.dur/60),rpe,ext:S.trimp}:null);DV._sv=null;render()}
 /* ---- HRV (RMSSD) ---- */
 function dvRRclean(rr){const o=[];let p=null;rr.forEach(x=>{if(x<300||x>2000)return;if(p&&Math.abs(x-p)/p>0.2){p=x;return}o.push(x);p=x});return o}
@@ -9644,7 +9710,7 @@ async function dvDel(kind,id){if(!confirm('Delete this record?'))return;dvInit()
 function dvPair(k,aid){const d=DV.devs.find(x=>x.k===k);if(!d)return;if(aid&&DV.devs.some(x=>x!==d&&x.aid===aid)&&!confirm('This athlete already has another device. Use this one too?'))return render();
  d.aid=aid;if(d.rec)d.rec.aid=aid;if(dvStaff()&&aid){db.meta=db.meta||{};db.meta.dvPair=db.meta.dvPair||{};if(db.meta.dvPair[d.key]!==aid){db.meta.dvPair[d.key]=aid;save()}}render()}
 function dvOpen(aid,id){const S=dvList(aid,'HR').find(x=>String(x.id)===String(id));if(!S)return;const a=dvAth(aid);
- modal(`<h3 style="margin-top:0">Session report · ${esc(a?a.name:'')}</h3><p class="muted" style="margin:0 0 10px">${fmtDate(S.date)} ${esc(S.time||'')} · ${esc(S.type||'')}${S.rpe!=null?' · RPE '+esc(S.rpe):''}${S.dev?' · '+esc(S.dev):''}</p>${dvReport(Object.assign({hrmax:dvHRmax(a).v,hrrest:60,zones:[0,0,0,0,0],btrimp:0},S))}<div class="row" style="margin-top:12px"><button class="btn pri" data-ro-ok onclick="dvCardFrom('${esc(aid)}','${esc(String(S.id))}','${S.date}')">📸 Photo card &amp; PDF</button><button class="btn" data-ro-ok onclick="closeModal()">Close</button></div>`);
+ modal(`<h3 style="margin-top:0">Session report · ${esc(a?a.name:'')}</h3><p class="muted" style="margin:0 0 10px">${fmtDate(S.date)} ${esc(S.time||'')} · ${esc(S.type||'')}${S.rpe!=null?' · RPE '+esc(S.rpe):''}${S.dev?' · '+esc(S.dev):''}</p>${dvReport(Object.assign({hrmax:dvHRmax(a).v,hrrest:60,zones:[0,0,0,0,0],btrimp:0},S),'',aid)}<div class="row" style="margin-top:12px"><button class="btn pri" data-ro-ok onclick="dvCardFrom('${esc(aid)}','${esc(String(S.id))}','${S.date}')">📸 Photo card &amp; PDF</button><button class="btn" data-ro-ok onclick="closeModal()">Close</button></div>`);
  const mb=document.getElementById('modalBody');if(mb)mb.style.width='min(760px,96vw)'}
 /* ---- pages ---- */
 function dvCss(){return `<style>
@@ -9671,7 +9737,7 @@ function dvHelp(){const s=dvSupport();modal(`<h3 style="margin-top:0">How to con
  <tr><td>Mac</td><td><b>Chrome</b> or <b>Edge</b>, or the BIOMOTOR Mac app. Allow Bluetooth for the browser in System Settings → Privacy &amp; Security → Bluetooth.</td></tr>
  <tr><td>Chromebook / Linux</td><td><b>Chrome</b>.</td></tr></table>
  <h4>Wearing the Polar H10</h4><ol style="margin:0;padding-left:18px;line-height:1.6"><li>Wet the two electrode areas (inside of the strap) with water.</li><li>Strap just below the chest muscles, logo up and centred, snug.</li><li>Snap the H10 on – it wakes up only when it touches skin.</li><li>Tap <b>+ Connect</b> and choose “Polar H10 …” (the ID is printed on the sensor).</li></ol>
- <h4>Good to know</h4><ul style="margin:0;padding-left:18px;line-height:1.6"><li>The H10 can be connected to 2 apps at the same time (e.g. Polar Flow + BIOMOTOR).</li><li>Several straps can be connected at once – give each one an athlete, then use <b>Team wall</b> on a TV.</li><li>After <b>Stop</b> the athlete stands still for 60 s – the heart-rate drop (recovery) is saved with the session.</li><li>If it does not appear: take the sensor off the strap for 30 s, wet the strap again, close other apps that use it.</li></ul>
+ <h4>Good to know</h4><ul style="margin:0;padding-left:18px;line-height:1.6"><li>The H10 can be connected to 2 apps at the same time (e.g. Polar Flow + BIOMOTOR).</li><li>Several straps can be connected at once – give each one an athlete, then use <b>Team wall</b> on a TV.</li><li>After <b>Stop</b> the athlete stands still for 60 s – the heart-rate drop (recovery) is saved with the session. Do not tap <b>Skip test</b> if you want this value.</li><li>If it does not appear: take the sensor off the strap for 30 s, wet the strap again, close other apps that use it.</li></ul>
  <div class="row" style="margin-top:12px"><button class="btn" data-ro-ok onclick="closeModal()">Close</button></div>`)}
 function dvSupportBar(){const s=dvSupport();const off=CLOUD&&bmIsOff()?`<span class="pill" style="background:#334155;color:#fff">📴 Offline – saved on this device, uploads when the internet is back</span>`:'';return (off?`<div style="margin:0 0 10px">${off}</div>`:'')+(s.ok?`<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="pill p-ok">✓ Bluetooth ready</span><span class="muted" style="font-size:13px">${esc(s.how)} · works on Android, iPhone / iPad (Bluefy), Windows, Mac, Chromebook</span><button class="btn sm" data-ro-ok onclick="dvHelp()" style="margin-left:auto">How to connect</button></div>`
  :`<div class="card" style="border-color:#f59e0b;margin-bottom:12px"><b>⚠️ ${s.why==='ios'?'iPhone / iPad: Safari cannot connect Bluetooth sensors (Apple rule).':s.why==='https'?'Open the platform with https:// to use Bluetooth.':'This browser cannot connect Bluetooth sensors.'}</b><p class="muted" style="margin:6px 0 10px">${s.why==='ios'?'Install the free <b>Bluefy – Web BLE Browser</b> app from the App Store, open <b>app.biomotorsports.com</b> in it and log in – everything else works the same.':'Use <b>Chrome</b> or <b>Edge</b>, or the BIOMOTOR Android / Windows / Mac app.'}</p><div class="row">${s.why==='ios'?`<a class="btn pri" data-ro-ok href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055" target="_blank" rel="noopener">Get Bluefy</a>`:''}<button class="btn" data-ro-ok onclick="dvHelp()">How to connect</button></div></div>`)}
@@ -9684,7 +9750,7 @@ function dvCatalog(){const item=(ic,t,sub,btn)=>`<div class="card" style="margin
 function dvDevCard(d,aths,lockAth){const R=d.rec,a=dvAth(d.aid),mx=dvHRmax(a);
  const sel=lockAth?`<b>${esc(a?a.name:'')}</b>`:`<select data-ro-ok style="width:auto;min-width:170px" onchange="dvPair('${d.k}',this.value)" ${R?'disabled':''}><option value="">– choose athlete –</option>${aths.map(x=>`<option value="${esc(x.id)}" ${x.id===d.aid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
  const ctl=R?(R.mode==='hr'&&R.phase!=='rec'?`<span class="pill p-blue" id="dvT_${esc(d.k)}"></span><button class="btn pri" data-ro-ok onclick="dvStop('${d.k}')">■ Stop</button>`
-  :`<span class="pill p-blue" id="dvT_${esc(d.k)}"></span><span class="muted" id="dvA_${esc(d.k)}" style="font-size:12.5px"></span><button class="btn" data-ro-ok onclick="dvStop('${d.k}')">${R.mode==='hr'?'Skip → report':'■ Stop'}</button>`)
+  :`<span class="pill p-blue" id="dvT_${esc(d.k)}"></span><span class="muted" id="dvA_${esc(d.k)}" style="font-size:12.5px"></span><button class="btn" data-ro-ok onclick="dvStop('${d.k}')">${R.mode==='hr'?'Skip test → report':'■ Stop'}</button>`)
   :`<button class="btn pri" data-ro-ok onclick="dvStart('${d.k}','hr')" ${d.status==='on'?'':'disabled'}>⏺ Start session</button><span class="row" style="gap:4px"><button class="btn" data-ro-ok onclick="dvStart('${d.k}','hrv')" ${d.status==='on'?'':'disabled'}>🫀 HRV test</button><select id="dvHd_${esc(d.k)}" data-ro-ok style="width:auto"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="300">5 min</option></select></span>`;
  return `<div class="card dvcard" id="dvC_${esc(d.k)}" style="margin:0;border-width:2px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${esc(d.name)}</b><div class="muted" style="font-size:12px" id="dvS_${esc(d.k)}"></div></div>
  <div class="row" style="gap:6px"><button class="btn sm ${DV.snd.beat&&dvBeatDev()===d?'pri':''}" data-ro-ok onclick="dvBeatPick('${d.k}')" title="Heartbeat sound for this strap" aria-label="Heartbeat sound">${DV.snd.beat&&dvBeatDev()===d?'🔊':'🔈'}</button>${d.status==='off'?`<button class="btn sm" data-ro-ok onclick="dvReconnect('${d.k}')">↻ Reconnect</button>`:''}<button class="btn sm" data-ro-ok onclick="dvDisconnect('${d.k}')" aria-label="Disconnect">✕</button></div></div>
@@ -9707,14 +9773,15 @@ function dvHistory(aid,canDel){if(!aid)return '<div class="card"><p class="muted
  ${dvRepCard(aid)}
  <div class="card"><h3 style="margin-top:0">🫀 Morning HRV</h3>${V.length?`<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:${esc(st.c)}14"><b style="color:${esc(st.c)}">${st.t}</b> <span class="muted">· last ${fmtDate(V[V.length-1].date)}: RMSSD ${V[V.length-1].rmssd} ms, HR ${V[V.length-1].mhr} bpm</span></div>${dvHrvChart(V)}
  <details style="margin-top:8px"><summary class="muted">All HRV tests (${V.length})</summary><table><tr><th>Date</th><th>RMSSD</th><th>ln</th><th>Rest HR</th><th>SDNN</th><th>Position</th><th>By</th>${canDel?'<th></th>':''}</tr>${V.slice().reverse().slice(0,40).map(x=>`<tr><td>${fmtDate(x.date)} ${esc(x.time||'')}</td><td><b>${x.rmssd}</b> ms</td><td>${x.ln}</td><td>${x.mhr}</td><td>${x.sdnn}</td><td>${esc(x.pos||'')}</td><td class="muted">${x.src==='athlete'?'athlete':esc(x.by||'')}</td>${canDel?`<td>${x.src==='staff'||x.src==='cloud'?`<button class="btn sm" onclick="dvDel('HRV','${x.id}')">🗑</button>`:''}</td>`:''}</tr>`).join('')}</table></details>`:'<p class="muted" style="margin:0">No HRV tests yet. Do a 2-minute test every morning after waking up, lying still.</p>'}</div>
- <div class="card"><h3 style="margin-top:0">❤️ Heart-rate sessions</h3>${H.length?`<div class="scroll"><table><tr><th>Date</th><th>Type</th><th>Time</th><th>Avg / max</th><th>Zones</th><th>TRIMP</th><th>Recovery</th><th>Heart rate</th>${canDel?'<th></th>':''}</tr>${H.slice(0,40).map(x=>{const tot=(x.zones||[]).reduce((s,y)=>s+y,0)||1;return `<tr style="cursor:pointer" data-ro-ok onclick="if(!event.target.closest('button'))dvOpen('${aid}','${x.id}')"><td>${fmtDate(x.date)} ${esc(x.time||'')}${x.pending?' <span class="pill" title="Saved on this device – uploads when online">⏳</span>':''}</td><td>${esc(x.type||'')}${x.rpe!=null?` · RPE ${esc(x.rpe)}`:''}</td><td>${dvClock(+x.dur||0)}</td><td>${x.avg} / <b>${x.max}</b></td><td><div style="display:flex;width:120px;height:10px;border-radius:5px;overflow:hidden">${(x.zones||[]).map((s,i)=>s?`<div style="width:${s/tot*100}%;background:${esc(DV_Z[i][2])}"></div>`:'').join('')}</div></td><td><b>${x.trimp}</b></td><td>${x.hrr!=null?(x.hrr>=0?'−'+x.hrr:'+'+(-x.hrr))+' bpm':'—'}</td><td>${dvSpark(x.hr5||[],140,30)}</td>${canDel?`<td>${x.src==='staff'||x.src==='cloud'?`<button class="btn sm" onclick="dvDel('HR','${x.id}')">🗑</button>`:''}</td>`:''}</tr>`}).join('')}</table></div><div class="muted" style="font-size:11.5px">Tap a session for its full report.</div>`:'<p class="muted" style="margin:0">No sessions yet.</p>'}</div>`}
+ <div class="card"><h3 style="margin-top:0">❤️ Heart-rate sessions</h3>${H.length?`<div class="scroll"><table><tr><th>Date</th><th>Type</th><th>Time</th><th>Avg / max</th><th>Zones</th><th>TRIMP</th><th>Recovery</th><th>Heart rate</th>${canDel?'<th></th>':''}</tr>${H.slice(0,40).map(x=>{const tot=(x.zones||[]).reduce((s,y)=>s+y,0)||1;return `<tr style="cursor:pointer" data-ro-ok onclick="if(!event.target.closest('button'))dvOpen('${aid}','${x.id}')"><td>${fmtDate(x.date)} ${esc(x.time||'')}${x.pending?' <span class="pill" title="Saved on this device – uploads when online">⏳</span>':''}</td><td>${esc(x.type||'')}${x.rpe!=null?` · RPE ${esc(x.rpe)}`:''}</td><td>${dvClock(+x.dur||0)}</td><td>${x.avg} / <b>${x.max}</b></td><td><div style="display:flex;width:120px;height:10px;border-radius:5px;overflow:hidden">${(x.zones||[]).map((s,i)=>s?`<div style="width:${s/tot*100}%;background:${esc(DV_Z[i][2])}"></div>`:'').join('')}</div></td><td><b>${x.trimp}</b></td><td>${(q=>q.v!=null?dvHrrS(q.v)+' bpm'+(q.test?'':'<br><span class="muted" style="font-size:11px">from curve</span>'):'—')(dvHrr(x,dvHRmax(dvAth(aid)).v))}</td><td>${dvSpark(x.hr5||[],140,30)}</td>${canDel?`<td>${x.src==='staff'||x.src==='cloud'?`<button class="btn sm" onclick="dvDel('HR','${x.id}')">🗑</button>`:''}</td>`:''}</tr>`}).join('')}</table></div><div class="muted" style="font-size:11.5px">Tap a session for its full report.</div>`:'<p class="muted" style="margin:0">No sessions yet.</p>'}</div>`}
 function dvRefs(){return `<div class="card"><h3 style="margin-top:0">Methods &amp; references</h3><ul style="line-height:1.6;padding-left:18px;margin:0">
  <li><b>HRmax</b> = measured value in the athlete profile (field “hrMax”) if present, otherwise 208 − 0.7 × age. ${esc(DV_REF.tanaka)}</li>
  <li><b>Zones</b> (% HRmax): Z1 50–60, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100.</li>
  <li><b>TRIMP (Edwards)</b> = Σ minutes in zone × zone number (1–5). Saved as external load in Load Monitoring. ${esc(DV_REF.edwards)}</li>
  <li><b>Banister TRIMP</b> = Σ Δt × HRr × 0.64·e^(1.92·HRr) (men) / 0.86·e^(1.67·HRr) (women); HRr = (HR − HRrest)/(HRmax − HRrest). ${esc(DV_REF.banister)}</li>
- <li><b>Energy</b> (estimate, needs weight + date of birth): Keytel equations from heart rate, sex, weight and age; most accurate between ~90 and 150 bpm. ${esc(DV_REF.keytel)}</li>
+ <li><b>Energy</b> (estimate, needs weight, date of birth and gender): Keytel equations from heart rate, sex, weight and age, with the weight and age of the session day. Only seconds with a signal and at least 80 bpm count. Made with 115 adults (18–45 years, 47–120 kg) at 35–80 % VO₂max; most accurate between ~90 and 150 bpm. ${esc(DV_REF.keytel)}</li>
  <li><b>Heart-rate recovery</b>: bpm at stop minus bpm 60 s later (mean of the last 5 s), athlete standing still. Track it over weeks: a rising value shows better fitness, a falling value can show fatigue. ${esc(DV_REF.hrr)}</li>
+ <li><b>HR recovery (curve)</b>: shown when the 60-s test was not done. The largest fall in 60 s on the 5-second session curve that starts at 80 % HRmax or more, with an unbroken signal, a fall that begins in the first 15 s, no jump over 20 bpm and at least 12 bpm in total. The athlete may still have been moving, so it is not the same as the standing test, has no rating and is not part of the monthly average.</li>
  <li><b>HRV</b>: beat-to-beat RR from the strap, 30 s settling then 1–5 min; beats outside 300–2000 ms or changing &gt; 20 % from the previous beat removed; RMSSD and ln RMSSD; status vs the athlete's 7-day baseline (≥ −0.5 SD normal, −0.5 to −1 SD slightly low, &lt; −1 SD low); trend chart with 7-day rolling mean and ± 0.5 SD band. ${esc(DV_REF.hrv)} ${esc(DV_REF.esc)}</li>
  <li>Live “HRV” on the device card = RMSSD of the last ~60 beats – only meaningful when the athlete is still.</li>
  <li>Heart-rate data support training decisions; they are not a medical diagnosis.</li></ul></div>`}
@@ -9773,9 +9840,10 @@ function dvRange(aid,mode,key){const a=dvAth(aid),mx=dvHRmax(a).v;const from=mod
  const L=mode==='day'&&DV.rep.sel!=='all'&&S.some(x=>String(x.id)===String(DV.rep.sel))?S.filter(x=>String(x.id)===String(DV.rep.sel)):S;
  const dur=L.reduce((s,x)=>s+(+x.dur||0),0),zs=[0,1,2,3,4].map(i=>L.reduce((s,x)=>s+((x.zones||[])[i]||0),0));
  const avg=dur?Math.round(L.reduce((s,x)=>s+(+x.avg||0)*(+x.dur||0),0)/dur):0,max=L.length?Math.max(...L.map(x=>+x.max||0)):0;
- const kc=L.reduce((s,x)=>s+(+x.kcal||0),0),hr=[];if(mode==='day')L.forEach((x,i)=>{if(i)hr.push(0,0,0);(x.hr5||[]).forEach(v=>hr.push(v))});
+ const EN=L.map(x=>dvEnergy(x,a)),kc=EN.reduce((s,e)=>s+(+e.kcal||0),0),sig=EN.reduce((s,e)=>s+e.sec,0),hr=[];if(mode==='day')L.forEach((x,i)=>{if(i)hr.push(0,0,0);(x.hr5||[]).forEach(v=>hr.push(v))});
  const H=L.filter(x=>x.hrr!=null).map(x=>+x.hrr),days=[];if(mode==='month'){for(let d=from;d<=to;d=addD(d,1)){const ds=L.filter(x=>x.date===d);days.push({d,n:ds.length,trimp:ds.reduce((s,x)=>s+(+x.trimp||0),0),dur:ds.reduce((s,x)=>s+(+x.dur||0),0),hard:ds.reduce((s,x)=>s+((x.zones||[])[3]||0)+((x.zones||[])[4]||0),0)})}}
- return {mode,key,from,to,a,mx,d:from,S,L,V,dur,zs,avg,max,trimp:L.reduce((s,x)=>s+(+x.trimp||0),0),btrimp:L.reduce((s,x)=>s+(+x.btrimp||0),0),kcal:kc||null,
+ return {mode,key,from,to,a,mx,d:from,S,L,V,dur,zs,avg,max,trimp:L.reduce((s,x)=>s+(+x.trimp||0),0),btrimp:L.reduce((s,x)=>s+(+x.btrimp||0),0),kcal:kc||null,kcMiss:dvBody(a,to).miss,sig,part:sig<.95*dur,
+  hrrC:mode==='day'&&L.length&&!H.length?L.map(x=>dvHrr(x,mx)).reduce((b,q)=>q.v!=null&&(b.v==null||q.v>b.v)?q:b):null,
   hrr:H.length?(mode==='day'?H[H.length-1]:Math.round(H.reduce((s,x)=>s+x,0)/H.length)):null,hrrN:H.length,hr,days,hrv:V.slice(-1)[0]||null,type:[...new Set(L.map(x=>x.type).filter(Boolean))].join(' + '),
   title:mode==='month'?dvMonthName(key):fmtDate(key)}}
 function dvLogoImg(){if(DV.rep.logo)return Promise.resolve(DV.rep.logo);return new Promise(ok=>{const i=new Image();i.onload=()=>{DV.rep.logo=i;ok(i)};i.onerror=()=>ok(null);i.src=(db.brand&&(db.brand.logo||db.brand.logoUrl))||BM_LOGO})}
@@ -9820,7 +9888,7 @@ async function dvCardDraw(cv,D){const W=1080,H=1350;cv.width=W;cv.height=H;const
  if(mon){g.fillStyle='rgba(255,255,255,.7)';g.font='600 22px Inter,Arial,sans-serif';g.fillText('Daily training load (TRIMP)',70,top+300);dvBarsCv(g,70,top+320,W-140,200,D.days,true)}else dvChartCv(g,70,top+300,W-140,220,D.hr.length?D.hr:[0,0],D.mx,5,true);
  const zt=D.zs.reduce((s,x)=>s+x,0)||1,by=top+580;let bx=70;D.zs.forEach((s,i)=>{const w=(W-140)*s/zt;if(w>0){g.fillStyle=DV_Z[i][2];g.fillRect(bx,by,w,26)}bx+=w});dvRR(g,70,by,W-140,26,13);g.strokeStyle='rgba(255,255,255,.25)';g.lineWidth=2;g.stroke();
  g.font='600 22px Inter,Arial,sans-serif';const cw=(W-140)/5;D.zs.forEach((s,i)=>{g.fillStyle=DV_Z[i][2];g.fillText('Z'+(i+1),70+i*cw,by+64);g.fillStyle='#fff';g.fillText(dvClock(s),70+i*cw+40,by+64)});
- g.fillStyle='rgba(255,255,255,.75)';g.font='500 22px Inter,Arial,sans-serif';const foot=[D.hrr!=null?`HR recovery ${D.hrr>=0?'−':'+'}${Math.abs(D.hrr)} bpm/60 s${mon?' (avg)':''}`:'',D.hrv?`${mon?'Last':'Morning'} HRV ${D.hrv.rmssd} ms`:'',`HRmax ${D.mx}`].filter(Boolean).join('   ·   ');g.fillText(foot,70,by+108);
+ g.fillStyle='rgba(255,255,255,.75)';g.font='500 22px Inter,Arial,sans-serif';const foot=[D.hrr!=null?`HR recovery ${D.hrr>=0?'−':'+'}${Math.abs(D.hrr)} bpm/60 s${mon?' (avg)':''}`:D.hrrC&&D.hrrC.v!=null?`HR recovery ${dvHrrS(D.hrrC.v)} bpm/60 s (curve)`:'',D.part?`Signal ${dvClock(D.sig)}`:'',D.hrv?`${mon?'Last':'Morning'} HRV ${D.hrv.rmssd} ms`:'',`HRmax ${D.mx}`].filter(Boolean).join('   ·   ');g.fillText(foot,70,by+108,W-140);
  g.textAlign='right';g.fillStyle='rgba(255,255,255,.6)';g.font='600 20px Inter,Arial,sans-serif';g.fillText(((db.org&&db.org.name)||'BIOMOTOR Sport & Fitness')+'  ·  Device Nexus',W-70,H-58);g.textAlign='left'}
 const dvRepKey=()=>DV.rep.mode==='month'?(DV.rep.month||today().slice(0,7)):(DV.rep.date||today());
 async function dvCardPaint(){const cv=document.getElementById('dvCard');if(!cv)return;await dvCardDraw(cv,dvRange(cv.dataset.aid,DV.rep.mode,dvRepKey()))}
@@ -9848,8 +9916,8 @@ async function dvPdf(aid){const D=dvRange(aid,DV.rep.mode,dvRepKey()),mon=D.mode
   const kx=D.L.length?M+244:M,kw=W-M-kx;let ky=y;const tDays=D.days.filter(d=>d.n).length;
   const prev=mon?dvRange(D.a.id,'month',(()=>{const x=new Date(D.key+'-01T00:00');x.setMonth(x.getMonth()-1);return _loc(x).slice(0,7)})()):null;
   const chg=(a,b)=>b>0?` (${a>=b?'+':''}${Math.round((a-b)/b*100)} % vs last month)`:'';
-  const kv=mon?[['Sessions',D.L.length+' in '+tDays+' training days'],['Total time',dvClock(D.dur)+(prev?chg(D.dur,prev.dur):'')],['Training load',`TRIMP ${D.trimp} AU${prev?chg(D.trimp,prev.trimp):''}`],['Average heart rate',D.avg?D.avg+' bpm ('+Math.round(D.avg/D.mx*100)+' % HRmax)':'-'],['Peak heart rate',D.max?D.max+' bpm ('+Math.round(D.max/D.mx*100)+' % HRmax)':'-'],['Hard time (Z4-Z5)',dvClock(D.zs[3]+D.zs[4])],['Energy (estimate)',D.kcal!=null?D.kcal+' kcal':'add weight + date of birth'],['Heart-rate recovery',D.hrr!=null?'avg -'+D.hrr+' bpm in 60 s ('+D.hrrN+' tests)':'not measured'],['Morning HRV',D.V.length?`${D.V.length} tests · avg RMSSD ${(D.V.reduce((s,v)=>s+ +v.rmssd,0)/D.V.length).toFixed(1)} ms`:'no tests']]
-   :[['Sessions',String(D.L.length)],['Total time',dvClock(D.dur)],['Average heart rate',D.avg?D.avg+' bpm ('+Math.round(D.avg/D.mx*100)+' % HRmax)':'-'],['Peak heart rate',D.max?D.max+' bpm ('+Math.round(D.max/D.mx*100)+' % HRmax)':'-'],['Training load',`TRIMP ${D.trimp} AU (Edwards) · ${D.btrimp} AU (Banister)`],['Energy (estimate)',D.kcal!=null?D.kcal+' kcal':'add weight + date of birth'],['Heart-rate recovery',D.hrr!=null?(D.hrr>=0?'-':'+')+Math.abs(D.hrr)+' bpm in 60 s ('+dvHrrTxt(D.hrr)+')':'not measured'],['Morning HRV',D.hrv?`RMSSD ${D.hrv.rmssd} ms · ln ${D.hrv.ln} · rest HR ${D.hrv.mhr}`:'no test today'],['HRmax used',D.mx+' bpm ('+dvHRmax(D.a).src+')']];
+  const kv=mon?[['Sessions',D.L.length+' in '+tDays+' training days'],['Total time',dvClock(D.dur)+(prev?chg(D.dur,prev.dur):'')],['Training load',`TRIMP ${D.trimp} AU${prev?chg(D.trimp,prev.trimp):''}`],['Average heart rate',D.avg?D.avg+' bpm ('+Math.round(D.avg/D.mx*100)+' % HRmax)':'-'],['Peak heart rate',D.max?D.max+' bpm ('+Math.round(D.max/D.mx*100)+' % HRmax)':'-'],['Hard time (Z4-Z5)',dvClock(D.zs[3]+D.zs[4])],['Energy (estimate)',D.kcal!=null?D.kcal+' kcal'+(D.part?' in '+dvClock(D.sig)+' with signal':''):D.L.length&&D.kcMiss.length?'needs '+D.kcMiss.join(', '):'-'],['Heart-rate recovery',D.hrr!=null?'avg -'+D.hrr+' bpm in 60 s ('+D.hrrN+' tests)':'no standing 60-s test'],['Morning HRV',D.V.length?`${D.V.length} tests · avg RMSSD ${(D.V.reduce((s,v)=>s+ +v.rmssd,0)/D.V.length).toFixed(1)} ms`:'no tests']]
+   :[['Sessions',String(D.L.length)],['Total time',dvClock(D.dur)],['Average heart rate',D.avg?D.avg+' bpm ('+Math.round(D.avg/D.mx*100)+' % HRmax)':'-'],['Peak heart rate',D.max?D.max+' bpm ('+Math.round(D.max/D.mx*100)+' % HRmax)':'-'],['Training load',`TRIMP ${D.trimp} AU (Edwards) · ${D.btrimp} AU (Banister)`],['Energy (estimate)',D.kcal!=null?D.kcal+' kcal'+(D.part?' in '+dvClock(D.sig)+' with signal':''):D.L.length&&D.kcMiss.length?'needs '+D.kcMiss.join(', '):'-'],['Heart-rate recovery',D.hrr!=null?(D.hrr>=0?'-':'+')+Math.abs(D.hrr)+' bpm in 60 s ('+dvHrrTxt(D.hrr)+')':D.hrrC&&D.hrrC.v!=null?`-${D.hrrC.v} bpm in 60 s, from the session curve (not the standing test)`:'not measured'],['Morning HRV',D.hrv?`RMSSD ${D.hrv.rmssd} ms · ln ${D.hrv.ln} · rest HR ${D.hrv.mhr}`:'no test today'],['HRmax used',D.mx+' bpm ('+dvHRmax(D.a).src+')']];
   kv.forEach(([k,v],i)=>{if(i%2===0)pg.drawRectangle({x:kx,y:ky-15,width:kw,height:21,color:soft});T(k,kx+6,ky-9,{z:8.5,c:grey});const L=wrap(v,B,9,kw-130);L.forEach((l,j)=>T(l,kx+124,ky-9-j*10,{z:9,f:B}));ky-=21+Math.max(0,L.length-1)*10});
   if(D.hrv){const st=dvHrvStatus(D.a.id,+D.hrv.ln);ky-=6;const c=hex(/^#[0-9a-f]{6}$/i.test(st.c)?st.c:'#64748b');pg.drawRectangle({x:kx,y:ky-30,width:kw,height:34,color:soft,borderColor:c,borderWidth:1});T((mon?'Latest HRV: ':'')+st.t.replace(/[🟢🟡🔴]/gu,'').trim(),kx+8,ky-12,{z:9.5,f:B,c});wrap(st.d,F,7.5,kw-16).slice(0,1).forEach(l=>T(l,kx+8,ky-24,{z:7.5,c:grey}));ky-=38}
   y=Math.min(y-cardH,ky)-14;
@@ -9864,8 +9932,9 @@ async function dvPdf(aid){const D=dvRange(aid,DV.rep.mode,dvRepKey()),mon=D.mode
    Object.keys(wk).sort().forEach(k=>{const L=wk[k],du=L.reduce((s,x)=>s+(+x.dur||0),0);need(16);y-=14;T(fmtDate(k),cols[0],y);T(String(L.length),cols[1],y);T(dvClock(du),cols[2],y);T(String(L.reduce((s,x)=>s+(+x.trimp||0),0)),cols[3],y,{f:B});T(dvClock(L.reduce((s,x)=>s+((x.zones||[])[3]||0)+((x.zones||[])[4]||0),0)),cols[4],y);T(du?String(Math.round(L.reduce((s,x)=>s+(+x.avg||0)*(+x.dur||0),0)/du)):'-',cols[5],y)});y-=10}
   if(D.L.length){sec('Sessions');const cols=mon?[M,M+64,M+190,M+246,M+316,M+366,M+404,M+446]:[M,M+50,M+190,M+250,M+330,M+390,M+440];
    (mon?['Date','Type','Time','Avg / max','TRIMP','RPE','HRR','Zones']:['Start','Type','Time','Avg / max','TRIMP','RPE','HR recovery']).forEach((h,i)=>T(h,cols[i],y,{z:8,f:B,c:grey}));y-=4;
-   D.L.forEach(x=>{need(16);y-=14;let i=0;if(mon)T(fmtDate(x.date).replace(/ \d{4}$/,''),cols[i++],y,{z:8.5});else T(x.time||'',cols[i++],y);T(String(x.type||'').slice(0,mon?22:26),cols[i++],y,{z:mon?8.5:9});T(dvClock(+x.dur||0),cols[i++],y);T(x.avg+' / '+x.max,cols[i++],y,{f:B});T(String(x.trimp),cols[i++],y);T(x.rpe!=null?String(x.rpe):'-',cols[i++],y);T(x.hrr!=null?(x.hrr>=0?'-':'+')+Math.abs(x.hrr)+(mon?'':' bpm'):'-',cols[i++],y);
-    if(mon){const zt=(x.zones||[]).reduce((s,v)=>s+v,0)||1;let bx=cols[7];(x.zones||[]).forEach((s,k)=>{const w=(W-M-cols[7])*s/zt;if(w>0)pg.drawRectangle({x:bx,y:y-1,width:w,height:7,color:hex(DV_Z[k][2])});bx+=w})}});y-=10}
+   D.L.forEach(x=>{need(16);y-=14;let i=0;if(mon)T(fmtDate(x.date).replace(/ \d{4}$/,''),cols[i++],y,{z:8.5});else T(x.time||'',cols[i++],y);T(String(x.type||'').slice(0,mon?22:26),cols[i++],y,{z:mon?8.5:9});T(dvClock(+x.dur||0),cols[i++],y);T(x.avg+' / '+x.max,cols[i++],y,{f:B});T(String(x.trimp),cols[i++],y);T(x.rpe!=null?String(x.rpe):'-',cols[i++],y);{const q=dvHrr(x,D.mx);T(q.v!=null?(q.v>=0?'-':'+')+Math.abs(q.v)+(q.test?'':'*')+(mon?'':' bpm'):'-',cols[i++],y)}
+    if(mon){const zt=(x.zones||[]).reduce((s,v)=>s+v,0)||1;let bx=cols[7];(x.zones||[]).forEach((s,k)=>{const w=(W-M-cols[7])*s/zt;if(w>0)pg.drawRectangle({x:bx,y:y-1,width:w,height:7,color:hex(DV_Z[k][2])});bx+=w})}});
+   if(D.L.some(x=>{const q=dvHrr(x,D.mx);return q.v!=null&&!q.test})){need(14);y-=12;T('* largest 60-s fall on the session curve, not a standing 60-s test'+(mon?'; not in the average above':''),M,y,{z:7.5,c:grey})}y-=10}
   sec('What it means');const zi=D.zs.indexOf(Math.max(...D.zs)),hard=D.zs[3]+D.zs[4],tot=D.zs.reduce((s,x)=>s+x,0)||1;const H2=D.L.filter(x=>x.hrr!=null);
   const notes=mon?[D.L.length?`${D.L.length} sessions on ${tDays} days; most time in ${DV_Z[zi][1]} (${DV_Z[zi][3].toLowerCase()}); ${Math.round(hard/tot*100)} % of training time was hard (Z4-Z5).`:'No heart-rate sessions this month.',
     prev&&prev.trimp?`Training load ${D.trimp>=prev.trimp?'rose':'fell'} ${Math.abs(Math.round((D.trimp-prev.trimp)/prev.trimp*100))} % compared with ${dvMonthName(prev.key)} (${prev.trimp} -> ${D.trimp} AU). Large month-to-month jumps raise injury risk; aim for steady progress.`:'',
@@ -9873,7 +9942,8 @@ async function dvPdf(aid){const D=dvRange(aid,DV.rep.mode,dvRepKey()),mon=D.mode
     D.V.length>=6?(()=>{const h=Math.ceil(D.V.length/2),a1=D.V.slice(0,h).reduce((s,x)=>s+ +x.ln,0)/h,a2=D.V.slice(h).reduce((s,x)=>s+ +x.ln,0)/(D.V.length-h);return `Morning HRV ${a2>=a1-0.05?'stayed stable or rose':'went down'} (ln RMSSD ${a1.toFixed(2)} -> ${a2.toFixed(2)}).`})():'Do a 2-minute HRV test every morning to follow recovery.']
    :[D.L.length?`Most time in ${DV_Z[zi][1]} (${DV_Z[zi][3].toLowerCase()}); ${Math.round(hard/tot*100)} % of the session was hard (Z4-Z5).`:'',
     D.trimp?`Training load today: TRIMP ${D.trimp} AU${D.L.some(x=>x.rpe!=null)?' – the session RPE load is in Load Monitoring.':'. Add a session RPE to send it to Load Monitoring.'}`:'',
-    D.hrr!=null?`Heart-rate recovery ${Math.abs(D.hrr)} bpm in 60 s (${dvHrrTxt(D.hrr)}). Compare it with the same test on other days: a rising value shows better fitness, a falling value can show fatigue.`:'',
+    D.hrr!=null?`Heart-rate recovery ${Math.abs(D.hrr)} bpm in 60 s (${dvHrrTxt(D.hrr)}). Compare it with the same test on other days: a rising value shows better fitness, a falling value can show fatigue.`:D.hrrC&&D.hrrC.v!=null?`No standing 60-s test. The largest fall in 60 s on the session curve was ${D.hrrC.v} bpm (${D.hrrC.a} to ${D.hrrC.b}); the athlete may still have been moving, so do not compare it with the standing test.`:'',
+    D.part?`Heart-rate signal ${dvClock(D.sig)} of ${dvClock(D.dur)}; average, TRIMP, zones and energy cover only this time.`:'',
     D.hrv?dvHrvStatus(D.a.id,+D.hrv.ln).d:'Do a 2-minute HRV test every morning to follow recovery.'];
   notes.filter(Boolean).forEach(n=>{wrap('- '+n,F,9,W-2*M).forEach(l=>{need(13);T(l,M,y,{z:9});y-=12});y-=2});
   need(40);y-=8;wrap('Methods: zones in % of HRmax; TRIMP (Edwards 1993; Banister 1991); energy estimate (Keytel 2005); heart-rate recovery (Daanen 2012); HRV RMSSD vs 7-day baseline (Plews 2013). Heart-rate data guide training; they are not a medical diagnosis.',F,7,W-2*M).forEach(l=>{T(l,M,y,{z:7,c:grey});y-=9});

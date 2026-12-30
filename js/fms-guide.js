@@ -1,4 +1,4 @@
-/* BIOMOTOR – guided Functional Movement Screen inside the Testing Library.  (v312)
+/* BIOMOTOR – guided Functional Movement Screen inside the Testing Library.  (v314)
    The FMS page shows the 7 movements and 3 pain checks as moving pictures; a tap opens the guided screen (js/guide/test.html) at that
    movement: 3D and 2D demo, steps, score guide, right / left scores, total, side differences, PDF.
    Stored: one normal test result (metric “FMS Total”); the scores of every movement stay with it in .fms. */
