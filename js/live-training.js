@@ -666,7 +666,7 @@ async function watchPeers() {
     p.lastOk = now; let fin = 0, fout = 0;
     try { (await p.pc.getStats()).forEach(s => { if ((s.kind || s.mediaType) !== 'video') return; if (s.type === 'inbound-rtp') fin += s.framesDecoded || s.framesReceived || 0; if (s.type === 'outbound-rtp') fout += s.framesSent || s.framesEncoded || 0; }); } catch (e) { continue; }
     if (LT.peers[p.id] !== p) continue;
-    // v311: they opened another app but pictures still arrive (new Android app): no notice over the video
+    // v315: they opened another app but pictures still arrive (new Android app): no notice over the video
     const run = !!(p.av && p.av.away && p.finAt && fin - p.finAt >= 8); p.finAt = fin; if (run !== !!p.run) { p.run = run; layout(); }
     const w = p.w || (p.w = { fin, fout, ti: now, to: now, si: 0, so: 0 });
     const expect = p.av && p.av.cam && !p.av.away && !p.av.share && p.role !== 'parent';
@@ -1499,6 +1499,7 @@ function keepAlive(on) {
     const P = (C.Plugins && C.Plugins.BmKeepAlive) || C.registerPlugin('BmKeepAlive'); if (!P) return;
     // v310: Android apps built before this version close at once here when Bluetooth was never allowed (Android 14+) – they run the call without the background notification
     if (on && !/BIOMOTOR-Call\/1/.test(navigator.userAgent)) return;
+    window.bmLiveKeep = !!on;    // a strap that is disconnected during the call must not stop the call service (js/app.js bmKeep)
     if (on) P.start({ title: 'BIOMOTOR Live Session', text: (LT.title || 'Live session') + ' · {t}', since: LT.joinedAt + 0.5, call: true }).catch(() => {});
     else if (!(typeof DV !== 'undefined' && DV.ka)) P.stop().catch(() => {});
   } catch (e) {}
