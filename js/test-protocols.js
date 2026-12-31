@@ -12,7 +12,7 @@ const nm=s=>String(s||'').toLowerCase().trim();
 /* ---------- styles ---------- */
 const css=`.tpg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.tpcard{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card2);cursor:pointer;text-align:left;color:inherit;font:inherit;transition:border-color .15s,transform .15s}.tpcard:hover{border-color:var(--accent);transform:translateY(-1px)}
 .tpcard .ic{font-size:26px;width:auto;height:auto;border:0;display:block;margin-bottom:6px}.tpcard b{font-size:16px}.tpcard small{display:block;color:var(--muted);margin-top:4px;font-size:13px}.tpfold{display:flex;gap:10px;align-items:center}.tpfold .fi{font-size:22px}
-.tpcrumb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px;margin-bottom:10px}.tpcrumb a{cursor:pointer}
+.tpcrumb{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.tpcrumb .btn{min-height:50px;padding:10px 20px;font-size:17px;font-weight:700;text-align:left}
 .tprow{display:grid;grid-template-columns:36px 120px 1fr auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card2);margin-bottom:8px;cursor:pointer}.tprow:hover{border-color:var(--accent)}
 .tprow .no{width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);display:grid;place-items:center;font-weight:700}
 .tpthumb{background:var(--card);border-radius:8px;border:1px solid var(--line);overflow:hidden}@media(max-width:640px){.tprow{grid-template-columns:30px 80px 1fr}.tprow>.tpact{grid-column:1/-1}}
@@ -43,8 +43,9 @@ function homeOf(pk){for(const g of TPG)for(const f of g.f)if(f.t.includes(pk))re
 function allKeys(){return Object.keys(TP)}
 
 /* ---------- pages ---------- */
-function crumb(){const g=grp(TPS.g),f=g&&fold(TPS.g,TPS.f),p=TP[TPS.p];const a=[`<a onclick="TPUI.nav('','','')">All protocol groups</a>`];
- if(g)a.push(`<a onclick="TPUI.nav('${g.k}','','')">${E(g.n)}</a>`);if(f)a.push(`<a onclick="TPUI.nav('${g.k}','${f.k}','')">${E(f.n)}</a>`);if(p)a.push(`<b>${E(p.n)}</b>`);return `<div class="tpcrumb">${a.join(' <span class="muted">›</span> ')}</div>`}
+// big buttons to go back: the page before (red) first, then the pages above it
+function crumb(){const g=grp(TPS.g),f=g&&fold(TPS.g,TPS.f),up=[['All protocol groups','','']];if(g&&(f||TP[TPS.p]))up.push([g.n,g.k,'']);if(f&&TP[TPS.p])up.push([f.n,g.k,f.k]);
+ return `<nav class="tpcrumb" aria-label="Back">${up.reverse().map((u,i)=>`<button class="btn${i?'':' pri'}" onclick="TPUI.nav('${u[1]}','${u[2]}','')">${i?'':'<span aria-hidden="true">←</span> '}${E(u[0])}</button>`).join('')}</nav>`}
 function search(){return `<div class="row" style="margin-bottom:12px;flex-wrap:nowrap"><input placeholder="Search all ${allKeys().length} test protocols…" value="${E(TPS.q)}" oninput="TPS.q=this.value;clearTimeout(TPS._t);TPS._t=setTimeout(()=>{TPS.g='';TPS.f='';TPS.p='';render();const i=document.querySelector('#tpRoot input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"><button class="btn" onclick="TPUI.sheetNew()">+ Test sheet</button></div>`}
 function rowsFor(keys,g,f){return keys.map((k,i)=>{const p=TP[k];if(!p)return '';const L=inLib(k);
  return `<div class="tprow" onclick="TPUI.open('${k}','${g||''}','${f||''}')"><span class="no">${i+1}</span><div class="tpthumb">${V.svg(p.v&&p.v.a||'stand',{w:120})}</div><div><b>${E(p.n)}</b><div class="muted" style="font-size:13px">${E(p.g)}</div><div style="margin-top:4px">${p.m.slice(0,3).map(s=>`<span class="tpchip">${E(s[1])}</span>`).join('')}${p.calc?'<span class="tpchip">🧮 calculator</span>':''}${p.run?'<span class="tpchip">▶ runs on this device</span>':''}${p.dur?`<span class="tpchip">⏱ ${E(p.dur)}</span>`:''}</div></div>
