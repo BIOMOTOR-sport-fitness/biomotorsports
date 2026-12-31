@@ -5,6 +5,8 @@ import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    static volatile boolean front = false; // BIOMOTOR is open in front (BellService)
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KeepAlivePlugin.class);
@@ -15,8 +17,15 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        front = true;
+    }
+
+    @Override
     public void onPause() {
         super.onPause();
+        front = false;
         keepRunning();
     }
 

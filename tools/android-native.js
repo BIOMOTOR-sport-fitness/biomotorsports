@@ -27,11 +27,22 @@ if (!x.includes('android.intent.action.TTS_SERVICE')) x = x.replace(/<\/manifest
 // bells while the app is closed (Firebase messages, js/bells.js)
 const meta = { 'com.google.firebase.messaging.default_notification_icon': '@drawable/ic_stat_bell', 'com.google.firebase.messaging.default_notification_color': '@color/bm_bell' };
 Object.keys(meta).forEach(k => { if (!x.includes(k)) x = x.replace(/<\/application>/, `    <meta-data android:name="${k}" android:resource="${meta[k]}" />\n    </application>`); });
+// the approval bell every minute (BellService) takes the place of the push plugin's own receiver, and passes everything else on to it
+if (!x.includes('xmlns:tools=')) x = x.replace(/<manifest /, '<manifest xmlns:tools="http://schemas.android.com/tools" ');
+if (!x.includes('.BellService')) x = x.replace(/<\/application>/, `    <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
+        <service android:name="com.biomotor.sportsfitness.BellService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+    </application>`);
 fs.writeFileSync(mf, x);
+// BellService is compiled with the app, so the app needs the same Firebase library as the push plugin
+const fb = (fs.readFileSync(path.join(android, '../node_modules/@capacitor/push-notifications/android/build.gradle'), 'utf8').match(/firebaseMessagingVersion\s*:\s*'([\d.]+)'/) || [])[1], ag = path.join(android, 'app/build.gradle');
+if (!fb) { console.error('Firebase library version not found in the push plugin'); process.exit(1); }
+let g = fs.readFileSync(ag, 'utf8'); if (!g.includes('firebase-messaging')) { g = g.replace(/\ndependencies \{/, `\ndependencies {\n    implementation "com.google.firebase:firebase-messaging:${fb}"`); fs.writeFileSync(ag, g); }
 const res = path.join(android, 'app/src/main/res'), gs = 'google-services.' + 'js' + 'on', made = path.join(root, 'apps/mobile', gs);
 fs.cpSync(path.join(root, 'apps/mobile/android-res'), res, { recursive: true });
 require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/bell-sounds.js'), path.join(res, 'raw')], { stdio: 'inherit' });
 if (fs.existsSync(made)) fs.copyFileSync(made, path.join(android, 'app', gs));
 console.log('Bells while the app is closed: ' + (fs.existsSync(made) ? 'ON' : 'OFF (no Firebase file)'));
-const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && x.includes('TTS_SERVICE') && x.includes('ic_stat_bell') && ['athlete', 'coach', 'backup'].every(k => fs.existsSync(path.join(res, 'raw/bell_' + k + '.wav'))) && fs.existsSync(path.join(pkgDir, 'SpeechPlugin.java')) && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
+const ok = perms.every(p => x.includes(p)) && x.includes('android.hardware.camera') && x.includes('KeepAliveService') && x.includes('TTS_SERVICE') && x.includes('ic_stat_bell') && x.includes('.BellService') && g.includes('firebase-messaging') && ['athlete', 'coach', 'backup'].every(k => fs.existsSync(path.join(res, 'raw/bell_' + k + '.wav'))) && fs.existsSync(path.join(pkgDir, 'SpeechPlugin.java')) && fs.readFileSync(path.join(pkgDir, 'MainActivity.java'), 'utf8').includes('FLAG_SECURE');
 console.log(ok ? 'BIOMOTOR native parts added (screenshot block + background devices + camera)' : 'Something is missing'); if (!ok) process.exit(1);

@@ -5,6 +5,11 @@ name: Build BIOMOTOR apps
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish as the new download (untick: only test if the Android app builds)'
+        type: boolean
+        default: true
   push:
     tags: ['v*']
 
@@ -130,11 +135,23 @@ jobs:
           echo "APK signing key SHA-256: $FP"
           if [ -z "$FP" ]; then echo "::error::Could not read the APK's signing key"; exit 1; fi
           if [ -n "$WANT" ] && [ "$FP" != "$WANT" ]; then echo "::error::The APK is not signed with the fixed BIOMOTOR key"; exit 1; fi
+      - name: Check that the approval bell is in the APK (exactly one receiver for Google's messages, and it is BIOMOTOR's)
+        run: |
+          set -e
+          AA=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          "$AA" dump xmltree --file AndroidManifest.xml BIOMOTOR-Android.apk > manifest.txt
+          "$AA" dump resources BIOMOTOR-Android.apk > resources.txt
+          grep -q 'com.biomotor.sportsfitness.BellService' manifest.txt || { echo "::error::BellService is missing"; exit 1; }
+          if grep -q 'com.capacitorjs.plugins.pushnotifications.MessagingService' manifest.txt; then echo "::error::The push plugin's receiver is still there"; exit 1; fi
+          grep -q 'raw/bell_athlete' resources.txt || { echo "::error::The bell sound is missing"; exit 1; }
+          unzip -p BIOMOTOR-Android.apk assets/capacitor.config.json | grep -o 'BIOMOTOR-App[^"]*'
+          echo "Approval bell: in the APK"
       - uses: actions/upload-artifact@v4
         with: { name: android, path: BIOMOTOR-Android.apk }
 
   desktop:
     name: Desktop ${{ matrix.os }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +188,7 @@ jobs:
   release:
     name: Publish release
     needs: [android, desktop]
-    if: always() && (needs.android.result == 'success' || needs.desktop.result == 'success')
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.publish) && (needs.android.result == 'success' || needs.desktop.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

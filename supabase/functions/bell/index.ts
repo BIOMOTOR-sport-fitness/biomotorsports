@@ -16,7 +16,7 @@
 //   supabase functions deploy bell --no-verify-jwt --project-ref <project ref>
 
 const APP = 'https://app.biomotorsports.com';
-type Job = { d: string; k: string; via: 'web' | 'fcm'; a: string; p: string; s: string; ids: number[]; ttl: number; title: string; body: string; go: string };
+type Job = { d: string; k: string; via: 'web' | 'fcm'; a: string; p: string; s: string; ids: number[]; ttl: number; dt?: boolean; title: string; body: string; go: string };
 type Vapid = { pub: string; priv: string };
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -108,6 +108,10 @@ function google(v: Vapid): Promise<string | null> {
 // the channel carries the sound; the app makes the three channels when the bell is switched on (js/bells.js)
 async function sendFcm(j: Job, v: Vapid): Promise<Response | null> {
   const t = await google(v); if (!t) return null;
+  // the approval bell rings every minute. Google delivers ready-made notifications only about 20 times in a row and then every 3 minutes, so the
+  // newer Android app (BIOMOTOR-Bell/2) gets the text as data and shows the notification itself (apps/mobile/native-android/BellService.java)
+  if (j.dt) return await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: { token: j.a, data: { bm: '1', k: j.k, go: j.go, t: j.title, b: j.body }, android: { priority: 'HIGH', ttl: j.ttl + 's' } } }) });
   return await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: {
     token: j.a, notification: { title: j.title, body: j.body }, data: { k: j.k, go: j.go },
     android: { priority: 'HIGH', ttl: j.ttl + 's', collapse_key: 'bm-' + j.k, notification: { channel_id: 'bm_bell_' + j.k, sound: 'bell_' + j.k, tag: 'bm-' + j.k, visibility: 'PUBLIC', notification_priority: 'PRIORITY_HIGH', color: '#c8102e' } } } }) });
