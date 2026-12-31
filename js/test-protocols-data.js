@@ -660,7 +660,7 @@ const TPG=[
    {k:'knee',n:'Knee & Lower Limb',ic:'🦵',d:'Hop symmetry, balance and landing.',t:['hops','ybal','slsq','less']},
    {k:'hamgroin',n:'Hamstring & Groin',ic:'🧷',d:'Eccentric hamstring and adductor strength.',t:['nordic','squeeze','slr']},
    {k:'ankle',n:'Ankle',ic:'🦶',d:'Mobility and balance after ankle sprain.',t:['lunge','ybal','sls']}]},
- {k:'sport',n:'Sport-Specific Test Protocols',ic:'🏏',d:'Combine batteries and sport-specific tests already in the platform.',link:['sports-tests','Open Sports Specific Test'],f:[]}
+ {k:'sport',n:'Sport-Specific Skill Test Protocols',ic:'🏏',d:'One folder for every sport, with its skill tests, an editable template to fill in, and a PDF report.',link:['sports-tests','Open Sports Specific Test'],f:[]}
 ];
 
 /* calculators: inputs → outputs (metric name → value) */
