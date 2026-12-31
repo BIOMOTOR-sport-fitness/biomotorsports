@@ -154,6 +154,14 @@ function propSvg(k,J,P,pr,v){const g=120;const X=q=>pr(q)[0],Y=q=>pr(q)[1];const
   case 'cuffArm':{const e=mid(J.shL,J.elbowL);s.push(`<rect x="${e[0]-3}" y="${e[1]-3}" width="6" height="7" fill="none" stroke="${C.acc}" stroke-width="2"/>`);break}
   case 'gon':{const k2=pr(J.kneeL);s.push(`<circle cx="${k2[0]}" cy="${k2[1]}" r="9" fill="none" stroke="${C.acc}" stroke-width="1.5" stroke-dasharray="2 2"/>`);break}
  }return s.join('')}
+/* v322: gear(c) of a movement gives shapes (lines, balls, rings, water) in the space of the figure; both views draw them */
+function gearOf(A0,tt,J,P){if(!A0.gear)return [];const u=(((tt%A0.dur)+A0.dur)%A0.dur)/A0.dur;const M=A0._at||(A0._at={});const at={J:w=>M[w]||(M[w]=fk(poseAt(A0,A0.dur*w)))};
+ try{return A0.gear({J,P,u,at}).flatMap(x=>Array.isArray(x)&&typeof x[0]!=='string'?x:[x])}catch(e){return []}}
+const GC={a:C.acc,m:C.muted,b:C.body,w:'#3b8ad9'};
+const ringPts=(p,r,ax,n)=>Array.from({length:n},(_,i)=>{const a=i/n*2*Math.PI,c=r*Math.cos(a),d=r*Math.sin(a);return ax==='y'?{x:p.x+c,y:p.y,z:p.z+d}:ax==='x'?{x:p.x,y:p.y+c,z:p.z+d}:{x:p.x+c,y:p.y+d,z:p.z}});
+function gearSvg(G,pr,v){const o=[],w=[];G.forEach(g=>{const k=g[0];if(k==='l')o.push(seg(pr(g[1]),pr(g[2]),g[3],GC[g[4]]||C.muted));else if(k==='s'){const p=pr(g[1]);o.push(`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${g[2]}" fill="${GC[g[3]]||C.acc}"/>`)}
+  else if(k==='r'){const c=pr(g[1]);if(g[3]==='x'&&v==='side')o.push(`<ellipse cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" rx="${(g[2]*.28).toFixed(1)}" ry="${g[2]}" fill="none" stroke="${GC[g[4]]}" stroke-width="1.8"/>`);else if(g[3]==='y')o.push(`<ellipse cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" rx="${g[2]}" ry="${(g[2]*.22).toFixed(1)}" fill="none" stroke="${GC[g[4]]}" stroke-width="1.8"/>`);else if(g[3]==='z'&&v==='front')o.push(seg([c[0],c[1]-g[2]],[c[0],c[1]+g[2]],2,GC[g[4]]));else o.push(`<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="${g[2]}" fill="none" stroke="${GC[g[4]]}" stroke-width="1.8"/>`)}
+  else if(k==='w'){const y=120-g[1],x=g[2]!=null&&v==='side'?120+g[2]-40:-300;w.push(`<rect x="${x}" y="${y}" width="900" height="${400}" fill="rgba(59,138,217,.20)"/><line x1="${x}" y1="${y}" x2="600" y2="${y}" stroke="#3b8ad9" stroke-width="1.6"/>`)}});return [o.join(''),w.join('')]}
 function svgFrame(A0,tt,view){const v=view||A0.view||'side';const P=poseAt(A0,tt);const J=fk(P);const g=120;
  let ox=120;if(A0.travel)ox=80;const zf=P.z||0;
  const pr=q=>v==='front'?[ox+(-q.z-zf)*1.0,g-q.y]:[ox+q.x,g-q.y];const prP=q=>v==='front'?[ox-q.z,g-q.y]:[ox+q.x,g-q.y];
@@ -171,10 +179,12 @@ function svgFrame(A0,tt,view){const v=view||A0.view||'side';const P=poseAt(A0,tt
  out+=seg(pr(J.pelvis),pr(J.neck),4.5,C.body);
  const hd=pr(J.head);out+=`<circle cx="${hd[0].toFixed(1)}" cy="${hd[1].toFixed(1)}" r="${L.head}" fill="var(--card,#fff)" stroke="${C.body}" stroke-width="3"/>`;
  out+=limb('L',cl('L'))+arm('L',cl('L'));
+ const gg=gearOf(A0,tt,J,P);if(gg.length){const [s1,s2]=gearSvg(gg,pr,v);out+=s1+s2}
  return out}
 /* frame box: every frame of the movement (and the ground) stays in view */
 const VB={};function vbox(key,v){const id=key+'|'+v;if(VB[id])return VB[id];const A0=A[key]||A.stand;let x0=1e9,x1=-1e9,y0=1e9,y1=120;
- for(let i=0;i<24;i++){const P=poseAt(A0,A0.dur*i/24),J=fk(P);const ox=A0.travel?80:120,zf=P.z||0;for(const k in J){const q=J[k];const px=v==='front'?ox+(-q.z-zf):ox+q.x,py=120-q.y;x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py-(k==='head'?L.head:0))}}
+ for(let i=0;i<24;i++){const P=poseAt(A0,A0.dur*i/24),J=fk(P);const ox=A0.travel?80:120,zf=P.z||0;for(const k in J){const q=J[k];const px=v==='front'?ox+(-q.z-zf):ox+q.x,py=120-q.y;x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py-(k==='head'?L.head:0));if(A0.gear)y1=Math.max(y1,py)}
+  gearOf(A0,A0.dur*i/24,J,P).forEach(g=>{const e=(q,r)=>{if(!q)return;const px=v==='front'?ox+(-q.z-zf):ox+q.x,py=120-q.y;x0=Math.min(x0,px-r);x1=Math.max(x1,px+r);y0=Math.min(y0,py-r)};if(g[0]==='l'){e(g[1],g[3]/2);e(g[2],g[3]/2)}else if(g[0]!=='w')e(g[1],g[0]==='r'&&(g[3]==='y'?v==='front':0)?g[2]:g[2])})}
  x0-=22;x1+=22;y0-=14;y1+=10;let w=x1-x0,h=y1-y0;if(w<190){x0-=(190-w)/2;w=190}const want=240/140;if(w/h<want){const nw=h*want;x0-=(nw-w)/2;w=nw}else{const nh=w/want;y0-=nh-h;h=nh}
  return VB[id]=[x0,y0,w,h].map(n=>+n.toFixed(1)).join(' ')}
 /* animated SVG element: returns html, start with TPV.play(el) */
@@ -243,18 +253,24 @@ function open3D(host,key){host.innerHTML='<div class="muted" style="padding:20px
   const parts=BONES.map(([a,b,w])=>{const m=new T.Mesh(cyl,/L$/.test(a)&&/L$/.test(b)?mL:/R$/.test(a)&&/R$/.test(b)?mR:mB);m.userData={a,b,w};sc.add(m);return m});
   const head=new T.Mesh(sph,mB);head.scale.setScalar(L.head);sc.add(head);
   const joints=['kneeL','kneeR','elbowL','elbowR','ankleL','ankleR','wristL','wristR','hipL','hipR','shL','shR'].map(k=>{const m=new T.Mesh(sph,mB);m.scale.setScalar(2.4);m.userData.k=k;sc.add(m);return m});
-  const A0=A[key]||A.stand;let yaw=-.9,pitch=.25,drag=null,auto=true;const up=new T.Vector3(0,1,0);
+  const A0=A[key]||A.stand;let yaw=A0.gear?1.15:-.9,pitch=.25,drag=null,auto=true;const up=new T.Vector3(0,1,0);
   const cv=r.domElement;cv.style.touchAction='none';cv.style.cursor='grab';
   cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,yaw,pitch];auto=false;cv.setPointerCapture(e.pointerId)});
   cv.addEventListener('pointermove',e=>{if(!drag)return;yaw=drag[2]+(e.clientX-drag[0])*.01;pitch=Math.max(-.2,Math.min(1.2,drag[3]+(e.clientY-drag[1])*.008))});
   cv.addEventListener('pointerup',()=>{drag=null});
+  const pool={l:[],s:[],r:[],w:[]},mat={a:mL,m:mB,b:new T.MeshStandardMaterial({color:0x333a45}),w:new T.MeshStandardMaterial({color:0x3b8ad9})},mW=new T.MeshStandardMaterial({color:0x3b8ad9,transparent:true,opacity:.35,side:T.DoubleSide});
+  const mesh=(k,i)=>pool[k][i]||(pool[k][i]=(()=>{const m=new T.Mesh(k==='l'?cyl:k==='s'?sph:k==='r'?new T.TorusGeometry(1,.06,8,28):new T.PlaneGeometry(300,300),k==='w'?mW:mB);if(k==='w')m.rotation.x=-Math.PI/2;sc.add(m);return m})());
+  /* camera: wide enough for the figure and what it uses */
+  let bx0=1e9,bx1=-1e9,by1=100;for(let i=0;i<16;i++){const P1=poseAt(A0,A0.dur*i/16),J1=fk(P1);for(const k in J1){bx0=Math.min(bx0,J1[k].x);bx1=Math.max(bx1,J1[k].x);by1=Math.max(by1,J1[k].y+8)}gearOf(A0,A0.dur*i/16,J1,P1).forEach(g=>{if(g[0]==='w')return;(g[0]==='l'?[g[1],g[2]]:[g[1]]).forEach(q=>{bx0=Math.min(bx0,q.x);bx1=Math.max(bx1,q.x);by1=Math.max(by1,q.y)})})}
   const t0=performance.now();let raf=0;
   function fr(){if(!cv.isConnected){cancelAnimationFrame(raf);try{r.dispose();r.forceContextLoss&&r.forceContextLoss()}catch(e){}return}const tt=(performance.now()-t0)/1000;if(auto)yaw+=.004;
-   const J=fk(poseAt(A0,tt));const V=q=>new T.Vector3(q.x,q.y,q.z);
+   const P0=poseAt(A0,tt),J=fk(P0);const V=q=>new T.Vector3(q.x,q.y,q.z);
    parts.forEach(m=>{const a=V(J[m.userData.a]),b=V(J[m.userData.b]);const d=b.clone().sub(a);const len=d.length()||.01;m.position.copy(a).add(b).multiplyScalar(.5);m.scale.set(m.userData.w,len,m.userData.w);m.quaternion.setFromUnitVectors(up,d.normalize())});
    head.position.copy(V(J.head));joints.forEach(m=>m.position.copy(V(J[m.userData.k])));
-   const R=190,cx=J.pelvis.x;cam.position.set(cx+R*Math.cos(yaw)*Math.cos(pitch),55+R*Math.sin(pitch),R*Math.sin(yaw)*Math.cos(pitch));cam.lookAt(cx,50,0);r.render(sc,cam);raf=requestAnimationFrame(fr)}
+   if(A0.gear){const n={l:0,s:0,r:0,w:0};gearOf(A0,tt,J,P0).forEach(g=>{const k=g[0],m=mesh(k,n[k]++);m.visible=true;if(k==='l'){const a=V(g[1]),b=V(g[2]),d=b.clone().sub(a),len=d.length()||.01;m.position.copy(a).add(b).multiplyScalar(.5);const w=Math.max(.5,g[3]*.55);m.scale.set(w,len,w);m.quaternion.setFromUnitVectors(up,d.normalize());m.material=mat[g[4]]||mB}
+     else if(k==='s'){m.position.copy(V(g[1]));m.scale.setScalar(g[2]);m.material=mat[g[3]]||mL}else if(k==='r'){m.position.copy(V(g[1]));m.scale.setScalar(g[2]);m.rotation.set(g[3]==='y'?Math.PI/2:0,g[3]==='x'?Math.PI/2:0,0);m.material=mat[g[4]]||mB}else m.position.set(0,g[1],0)});for(const k in pool)for(let i=n[k];i<pool[k].length;i++)pool[k][i].visible=false}
+   const wide=A0.gear?Math.max(190,(bx1-bx0)*1.25,by1*1.55):190;const R=wide,cx=A0.gear?(bx0+bx1)/2:J.pelvis.x,cy=A0.gear?by1/2:50;cam.position.set(cx+R*Math.cos(yaw)*Math.cos(pitch),cy+5+R*Math.sin(pitch),R*Math.sin(yaw)*Math.cos(pitch));cam.lookAt(cx,cy,0);r.render(sc,cam);raf=requestAnimationFrame(fr)}
   fr();return true}).catch(e=>{host.innerHTML='<div class="muted" style="padding:20px">The 3D view could not start on this device ('+String(e.message||e).replace(/</g,'')+'). The 2D animation above shows the same movement.</div>';return false})}
 
-globalThis.TPV={A,CO,fk,poseAt,svg,vbox,svgFrame,courseSvg,coursePos,play,ctl,open3D,keys:Object.keys(A)};
+globalThis.TPV={gearOf,A,CO,fk,poseAt,svg,vbox,svgFrame,courseSvg,coursePos,play,ctl,open3D,keys:Object.keys(A)};
 })();
