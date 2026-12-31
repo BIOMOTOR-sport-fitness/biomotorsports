@@ -92,23 +92,33 @@ if (!document.getElementById('ltCss')) {
 .lt-coach button.on{background:#f26a1b;border-color:#f26a1b}
 .lt-sheet{width:100%;display:flex;flex-direction:column;gap:4px}.lt-sheet-h{font-weight:800;font-size:14px;color:#ffb27f;margin-top:4px}
 .lt-sec{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9aa3b5;margin-top:8px}
-.lt-r{display:grid;grid-template-columns:40px 48px 40px minmax(110px,2fr) 52px 64px 142px 72px 60px minmax(90px,1.5fr) 44px;gap:4px;align-items:center}
+/* c = tick, g = start, v = eye, n = name, m = exercise type, s = sets, r = reps, d = duration, l = load, t = rest, o = notes, x = delete */
+.lt-r{display:grid;grid-template-columns:40px 48px 40px minmax(130px,2fr) 118px 52px 64px 196px 72px 60px minmax(90px,1.5fr) 44px;gap:4px;align-items:center}
 .lt-r.lt-rh span{font-size:11px;color:#9aa3b5}.lt-r input{padding:5px 6px;font-size:13px;min-width:0}.lt-r input[type=checkbox]{width:30px;height:30px;margin:0;justify-self:center;cursor:pointer}
 .lt-r.on{background:rgba(242,106,27,.18);border-radius:8px}.lt-r.done input:not([type=checkbox]){opacity:.55;text-decoration:line-through}
 .lt-coach .lt-go,.lt-coach .lt-del{padding:0;width:100%;height:44px;font-size:18px}.lt-coach .lt-add{align-self:flex-start;padding:10px 18px;min-height:44px;font-size:14px}
 .lt-coach .lt-r input:not([type=checkbox]){min-height:40px}.lt-wds .lt-del{padding:0;height:44px;font-size:16px}.lt-wds .lt-add{min-height:44px}
 .lt-box.lt-nextb{pointer-events:auto;cursor:pointer;color:#fff;font:inherit;font-size:17px;font-weight:800;text-align:right;min-height:56px;min-width:110px;padding:8px 16px;opacity:1;background:rgba(242,106,27,.92);touch-action:manipulation}.lt-box.lt-nextb small{color:#fff}.lt-nextb:active{transform:scale(.96)}
-@media(max-width:850px){.lt-r:not(.wd){grid-template-columns:40px 48px 56px minmax(0,1fr) 44px;grid-template-areas:"c g n n x" "v s r d d";padding:4px 0;border-bottom:1px solid #1d2331}
- .lt-r:not(.wd)>:nth-child(1){grid-area:c}.lt-r:not(.wd)>:nth-child(2){grid-area:g}.lt-r:not(.wd)>:nth-child(3){grid-area:v}.lt-r:not(.wd)>:nth-child(4){grid-area:n}.lt-r:not(.wd)>:nth-child(5){grid-area:s}.lt-r:not(.wd)>:nth-child(6){grid-area:r}.lt-r:not(.wd)>:nth-child(7){grid-area:d}
- .lt-r:not(.wd)>:nth-child(11){grid-area:x}.lt-r:not(.wd)>:nth-child(8),.lt-r:not(.wd)>:nth-child(9),.lt-r:not(.wd)>:nth-child(10),.lt-rh:not(.wd)>:nth-child(1),.lt-rh:not(.wd)>:nth-child(2),.lt-rh:not(.wd)>:nth-child(4){display:none}
- .lt-r.lt-rh:not(.wd){grid-template-areas:"v s r d d";padding:0;border:0}}
+.lt-r.wd{grid-template-columns:40px minmax(130px,2fr) 118px 58px 72px 150px 84px 66px minmax(110px,1.5fr) 44px;padding:2px 0}
+@media(max-width:1240px){.lt-r>.c-c{grid-area:c}.lt-r>.c-g{grid-area:g}.lt-r>.c-v{grid-area:v}.lt-r>.c-n{grid-area:n}.lt-r>.c-m{grid-area:m}.lt-r>.c-s{grid-area:s}.lt-r>.c-r{grid-area:r}.lt-r>.c-d{grid-area:d}.lt-r>.c-l{grid-area:l}.lt-r>.c-t{grid-area:t}.lt-r>.c-o{grid-area:o}.lt-r>.c-x{grid-area:x}
+ .lt-r{padding:4px 0;border-bottom:1px solid #1d2331}.lt-wds .lt-r{border-bottom-color:var(--line)}
+ .lt-r:not(.wd){grid-template-columns:40px 52px 64px 200px 76px 64px minmax(60px,1fr) 44px;grid-template-areas:"c g n n n n m x" "v s r d l t o o"}
+ .lt-r.wd{grid-template-columns:40px 58px 72px 160px 84px 66px minmax(40px,1fr) 44px;grid-template-areas:"v n n n m m m x" ". s r d l t o o"}
+ .lt-r.lt-rh{padding:0;border:0}.lt-r.lt-rh>.c-c,.lt-r.lt-rh>.c-g,.lt-r.lt-rh>.c-n,.lt-r.lt-rh>.c-m,.lt-r.lt-rh>.c-x,.lt-r.wd.lt-rh>.c-v{display:none}
+ .lt-r.lt-rh:not(.wd){grid-template-areas:"v s r d l t o o"}.lt-r.wd.lt-rh{grid-template-areas:". s r d l t o o"}}
+@media(max-width:700px){.lt-r:not(.wd){grid-template-columns:40px 48px 56px minmax(0,1fr) 44px;grid-template-areas:"c g n n x" "v s r d d" "m m m l l"}
+ .lt-r.lt-rh:not(.wd){grid-template-areas:"v s r d d"}.lt-r:not(.wd)>.c-t,.lt-r:not(.wd)>.c-o,.lt-r.lt-rh:not(.wd)>.c-l{display:none}
+ .lt-r.wd{grid-template-columns:40px minmax(0,1fr) 50px 56px 44px;grid-template-areas:"v n n n x" ". m s r r" ". d d d d" ". l l t t" ". o o o o"}.lt-r.wd.lt-rh{display:none}}
+.lt-r select{width:100%;min-width:0;min-height:40px;padding:5px 6px;font-size:14px}
+.lt-mo{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 0 4px 12px;padding:8px 10px;border-left:3px solid #f26a1b;background:rgba(242,106,27,.08);border-radius:0 10px 10px 0;font-size:13px}
+.lt-mo b{flex:1 0 100%}.lt-mo-l{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}.lt-mo label{display:inline-flex;align-items:center;gap:5px}
+.lt-sheet .lt-mo input{flex:0 0 auto;width:62px;min-width:0;min-height:40px;padding:5px 6px}.lt-sheet .lt-mo input.ld{width:92px}.lt-mo .lt-dur{width:150px}.lt-sheet .lt-mo .lt-dur input{flex:1 1 0;width:0}
+.lt-mo button{min-height:40px}.lt-gh{font-size:12.5px;font-weight:800;color:#ffb27f;border-left:3px solid #f26a1b;padding:4px 8px;margin-top:4px}.lt-wds .lt-gh{color:var(--accent)}.lt-r.lt-grp{border-left:3px solid #f26a1b;padding-left:4px}
+.lt-coach .lt-tb{flex:0 0 44px;height:44px;padding:0;font-size:18px}.lt-coach .lt-tb.run{background:#f26a1b;border-color:#f26a1b}.lt-coach .lt-tb.pau{background:#16a34a;border-color:#16a34a}
+.lt-part{font-size:16px;font-weight:800;color:#ffb27f}
 .lt-dur{display:flex;align-items:center;gap:3px;min-width:0;max-width:260px}.lt-dur input{flex:1 1 0;min-width:0}.lt-dur span{font-size:11px;color:#9aa3b5}.lt-wds .lt-dur span{color:var(--muted,#667)}
-.lt-r.wd{grid-template-columns:40px minmax(130px,2fr) 58px 72px 150px 84px 66px minmax(110px,1.5fr) 44px;padding:2px 0}
 .lt-wds .lt-sheet-h{color:var(--accent);font-size:15px}.lt-wds .lt-sec{color:var(--muted,#667)}.lt-wds .lt-r.lt-rh span{color:var(--muted,#667)}
 .lt-wds .lt-r input:not([type=checkbox]),.lt-r input:not([type=checkbox]):not(.lt-vis){width:100% !important}
-@media(max-width:900px){.lt-r.wd{grid-template-columns:40px minmax(0,1fr) 50px 56px 44px;grid-template-areas:"v n s r x" ". d d d d" ". l l t t" ". o o o o";border-bottom:1px solid var(--line);padding:6px 0}
- .lt-r.wd.lt-rh{display:none}.lt-r.wd>:nth-child(1){grid-area:v}.lt-r.wd>:nth-child(2){grid-area:n}.lt-r.wd>:nth-child(3){grid-area:s}.lt-r.wd>:nth-child(4){grid-area:r}
- .lt-r.wd>:nth-child(5){grid-area:d}.lt-r.wd>:nth-child(6){grid-area:l}.lt-r.wd>:nth-child(7){grid-area:t}.lt-r.wd>:nth-child(8){grid-area:o}.lt-r.wd>:nth-child(9){grid-area:x}}
 .lt-wdath{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 6px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;cursor:pointer}.lt-wdath:hover{background:var(--soft,rgba(0,0,0,.04))}
 .lt-wdsh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.lt-wdsh.on{background:rgba(242,106,27,.08);border-radius:8px;padding:8px}
 .lt-wdopt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
@@ -317,7 +327,7 @@ setInterval(() => { if (!LT.on && cloudOk() && location.hash !== '#' + KEY) { LT
 
 function tipsCard(staff, u) {
   return `<div class="card"><b>How it works</b><ol style="margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55">
-   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li>Before the session, use <b>📝 Workout Design</b>: pick the athlete, write the sheet (saved as you type). It opens by itself in their live session. Untick 👁 to keep an exercise off the athlete's screen; <b>⏭ Now + next only</b> shows just the exercise being done and the next one.</li><li><b>✨ Effects</b>: blur or change your background. <b>⛶ Full screen</b> keeps the athlete, timer, sets and the coach panel on the screen. If a video ever stops, press <b>🔁 Refresh</b> – the session goes on.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
+   ${staff ? `<li>Start a session for the athlete (now, or at a set time).</li><li>Press <b>Join</b>. You see the athlete's camera; they see and hear you.</li><li>Press <b>🔗 Link</b> to copy the join link and send it to the athlete (WhatsApp, SMS) – like a Google Meet link.</li><li>In the room open <b>🎛 Coach panel → 📋 Workout (EX.PX)</b>: write Warm-up, Main training and Cool-down rows (or <b>📥 Load from program</b> from Quick Programs or Periodisation), tap <b>▶</b> on an exercise, then <b>+1 REP</b> for every rep. <b>Auto</b> moves to the next set, the rest timer and the next exercise by itself; <b>Manual</b> leaves it to you. Cues are spoken on the athlete's phone.</li><li><b>Type</b> of an exercise: Single, Joint exercise or Superset (exercises back to back), Drop set (each drop with its own reps, duration and load) or Cluster set (mini-sets with a short rest). <b>⏱</b> next to Duration starts the time, <b>⏸</b> pauses it, <b>▶</b> goes on.</li><li>Before the session, use <b>📝 Workout Design</b>: pick the athlete, write the sheet (saved as you type). It opens by itself in their live session. Untick 👁 to keep an exercise off the athlete's screen; <b>⏭ Now + next only</b> shows just the exercise being done and the next one.</li><li><b>✨ Effects</b>: blur or change your background. <b>⛶ Full screen</b> keeps the athlete, timer, sets and the coach panel on the screen. If a video ever stops, press <b>🔁 Refresh</b> – the session goes on.</li><li>Press <b>End for everyone</b> when the workout is done.</li>`
      : u && u.role === 'Parent' ? `<li>When the coach starts a session for your child, it shows here.</li><li>Press <b>Watch</b> to see the session live. Your camera and microphone stay off.</li><li>Under each session you can see who joined and left.</li>`
      : `<li>When your coach starts a session, it shows here with a red LIVE mark – or open the join link your coach sent.</li><li>Press <b>Join</b> and allow the camera and microphone.</li><li>Put the phone on the floor or a shelf, 2 to 3 m away, so your whole body is in the picture.</li><li>Train. Your coach sees you and talks to you. You see the exercise, your sets and reps and the rest timer on the screen, and hear the coach's cues. <b>📋 Workout</b> shows the whole session.</li><li>If a video ever stops, press <b>🔁 Refresh</b>.</li>`}
   </ol><div class="muted" style="font-size:12.5px;margin-top:10px">Best on Wi-Fi or a strong 4G/5G signal. Keep the phone charging for long sessions. The video goes straight between the phones and is not saved anywhere.</div></div>`;
@@ -805,15 +815,44 @@ function showCue(text) { const c = document.getElementById('ltCue'); if (!c) ret
    sheet: title, auto (true = the next step happens by itself), voice (the athlete's phone speaks), vg ('female' | 'male' voice), cur = the row being done,
           show (exercise box on the athlete's screen), pv (the sheet panel opens on the athlete's screen), seq (the panel shows only
           the exercise being done and the next one; a ticked exercise leaves the panel),
-          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, dur (work time of one set in s, 0 = none), load, rest (s), note, vis (shown in the athlete's panel), done, set (current set), log (reps per set) }.
+          rows: { id, sec 'warm' | 'main' | 'cool', name, sets, reps, dur (work time of one set in s, 0 = none), load, rest (s), note, vis (shown in the athlete's panel), done, set (current set), log (reps per set),
+                  type 'single' | 'joint' | 'super' | 'drop' | 'cluster', grp (joint / super: rows with the same grp are done back to back, one set of each = one round),
+                  drops [{ reps, dur, load }] (drop set: what follows the row's own reps and load, without rest), clu { n, rest } (cluster set: n mini-sets of the row's reps, rest s between them),
+                  part (which drop / mini-set of this set, from 0), pr (reps in this part) }.
+   clock.wk = the row whose duration is being counted down.
    Only a coach changes the state; everybody else shows it. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(+n || 0)));
 const SECS = [['warm', 'Warm-up'], ['main', 'Main training'], ['cool', 'Cool-down']];
 const rid2 = () => 'r' + Math.random().toString(36).slice(2, 9);
-const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', dur: 0, load: '', rest: sec === 'main' ? 60 : 0, note: '', vis: true, done: false, set: 1, log: [] }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
+const newRow = (sec, o) => { const r = Object.assign({ id: rid2(), sec, name: '', sets: sec === 'main' ? 3 : 1, reps: '10', dur: 0, load: '', rest: sec === 'main' ? 60 : 0, note: '', vis: true, done: false, set: 1, log: [], type: 'single', grp: '', drops: [], clu: { n: 4, rest: 15 }, part: 0, pr: 0 }, o || {}); r.log = Array.from({ length: r.sets }, (_, i) => r.log[i] || 0); return r; };
 const DUR_MAX = 180 * 60 + 59;
 const durText = r => { const s = clamp(r && r.dur, 0, DUR_MAX), m = Math.floor(s / 60), x = s % 60; return s ? [m ? m + ' min' : '', x ? x + ' s' : ''].filter(Boolean).join(' ') : ''; };
 const durSay = r => durText(r).replace(' min', r.dur < 120 ? ' minute' : ' minutes').replace(/ s$/, ' seconds');
+/* ---------- exercise types ---------- */
+const TYPES = [['single', 'Single'], ['joint', 'Joint exercise'], ['super', 'Superset'], ['drop', 'Drop set'], ['cluster', 'Cluster set']];
+const typeName = t => (TYPES.find(x => x[0] === t) || TYPES[0])[1];
+const isGrp = r => !!r && (r.type === 'joint' || r.type === 'super') && !!r.grp;
+const members = (sh, r) => isGrp(r) ? sh.rows.filter(x => x.grp === r.grp && x.sec === r.sec) : [r];
+const multi = r => (r.type === 'drop' && r.drops.length > 0) || r.type === 'cluster';
+// the parts of one set: drop set = start + every drop, cluster set = n equal mini-sets, everything else = one part
+const partsOf = r => r.type === 'drop' ? [{ reps: r.reps, dur: r.dur, load: r.load }].concat(r.drops) : r.type === 'cluster' ? Array.from({ length: r.clu.n }, () => ({ reps: r.reps, dur: r.dur, load: r.load })) : [{ reps: r.reps, dur: r.dur, load: r.load }];
+const curPart = r => { const P = partsOf(r); return P[Math.min(r.part || 0, P.length - 1)]; };
+const partText = r => !multi(r) ? '' : r.type === 'cluster' ? 'Mini-set ' + (r.part + 1) + '/' + r.clu.n : r.part ? 'Drop ' + r.part + '/' + r.drops.length : 'Drop set · start';
+const nowReps = r => multi(r) ? r.pr || 0 : r.log[r.set - 1] || 0;
+const amount = p => [p.reps, durText(p)].filter(Boolean).join(' / ') || '–';
+const planText = r => r.type === 'drop' && r.drops.length ? partsOf(r).map(p => amount(p) + (p.load ? ' @ ' + p.load : '')).join(' → ') : r.type === 'cluster' ? '(' + r.clu.n + ' × ' + amount(r) + (r.clu.rest ? ', ' + r.clu.rest + ' s between' : '') + ')' : '';
+// what comes after this exercise's set: the other exercise of the superset, its next round, or the next exercise in the list
+function groupNext(sh, r) {
+  if (!isGrp(r)) return null;
+  const M = members(sh, r).filter(x => x === r || (!x.done && x.name)), i = M.indexOf(r);
+  if (i < M.length - 1) return { row: M[i + 1], set: r.set };
+  return r.set < r.sets ? { row: M[0], set: r.set + 1 } : null;
+}
+function upNext(sh, r) {
+  const g = groupNext(sh, r); if (g && g.row !== r) return g.row;
+  if (!isGrp(r)) return nextRow(sh, r);
+  const M = members(sh, r), last = M[M.length - 1], L = orderRows(sh.rows); return L.slice(L.indexOf(last) + 1).find(x => !x.done && x.name) || null;
+}
 const repTarget = r => { const n = parseInt(String(r.reps || ''), 10); return isFinite(n) && n > 0 ? n : 0; };
 // the coach's last choice of voice is the start value of the next session
 const VG_KEY = 'bm_live_voice', savedVg = () => { try { return localStorage.getItem(VG_KEY) === 'male' ? 'male' : 'female'; } catch (e) { return 'female'; } };
@@ -822,24 +861,31 @@ function blankSt() { return { v: 0, clock: { mode: 'off', run: false, rest: fals
 function loadSt(id) { try { const j = JSON.parse(sessionStorage.getItem('bm_live_st_' + id) || 'null'); if (j && j.clock && j.sheet) { if (j.clock.run) j.clock.el = (+j.clock.el || 0) + Math.max(0, Date.now() - (+j.clock.at || Date.now())); j.clock.at = Date.now(); return j; } } catch (e) {} return blankSt(); }
 function keepSt() { try { if (LT.role === 'coach' && LT.id) sessionStorage.setItem('bm_live_st_' + LT.id, JSON.stringify(LT.st)); } catch (e) {} }
 function elapsed(c) { return c.el + (c.run ? Date.now() - c.at : 0); }
-function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, rest: c.rest, dur: c.dur, el: elapsed(c) }, sheet: st.sheet }; }
+function wire() { const st = LT.st, c = st.clock; return { v: st.v, clock: { mode: c.mode, run: c.run, rest: c.rest, dur: c.dur, el: elapsed(c), wk: c.wk || '' }, sheet: st.sheet }; }
 function sendSt(to) { if (LT.role === 'coach' && LT.st) LT.send({ t: 'state', st: wire() }, to); }
 // redraw = false while the coach types in the sheet, so the field being typed in keeps its place
 function changed(redraw) { LT.st.v = Math.max(Date.now(), (+LT.st.v || 0) + 1); // v283: always newer than a copy taken from another coach, even if this phone's clock is behind
   keepSt(); sendSt(); drawHud(); drawSheetView(); if (redraw !== false) drawCoach(); }
+function cleanType(r) {
+  const type = TYPES.some(t => t[0] === r.type) ? r.type : 'single', g = type === 'joint' || type === 'super', k = r.clu || {};
+  const drops = (Array.isArray(r.drops) ? r.drops : []).slice(0, 6).map(d => ({ reps: String((d || {}).reps == null ? '' : d.reps).slice(0, 20), dur: clamp((d || {}).dur, 0, DUR_MAX), load: String((d || {}).load || '').slice(0, 30) }));
+  const clu = { n: k.n ? clamp(k.n, 2, 12) : 4, rest: k.rest == null ? 15 : clamp(k.rest, 0, 300) };
+  return { type, grp: g && /^r[a-z0-9]{3,12}$/.test(String(r.grp)) ? String(r.grp) : '', drops, clu,
+    part: type === 'drop' ? clamp(r.part, 0, drops.length) : type === 'cluster' ? clamp(r.part, 0, clu.n - 1) : 0, pr: clamp(r.pr, 0, 999) };
+}
 function cleanRow(r) {
   const sets = clamp(r.sets, 1, 30);
   return { id: /^r[a-z0-9]{3,12}$/.test(String(r.id)) ? String(r.id) : rid2(), sec: ['warm', 'main', 'cool'].includes(r.sec) ? r.sec : 'main',
     name: String(r.name || '').slice(0, 80), sets, reps: String(r.reps == null ? '' : r.reps).slice(0, 20), dur: clamp(r.dur, 0, DUR_MAX), load: String(r.load || '').slice(0, 30),
     rest: clamp(r.rest, 0, 900), note: String(r.note || '').slice(0, 160), vis: r.vis !== false, done: !!r.done, set: clamp(r.set, 1, sets),
-    log: Array.from({ length: sets }, (_, i) => clamp((r.log || [])[i], 0, 999)) };
+    log: Array.from({ length: sets }, (_, i) => clamp((r.log || [])[i], 0, 999)), ...cleanType(r) };
 }
 function applySt(w, remote) {
   if (!w || typeof w !== 'object' || !w.clock || !w.sheet) return;
   const prev = LT.st || blankSt(), c = w.clock, k = w.sheet;
   const rows = (Array.isArray(k.rows) ? k.rows : []).slice(0, 80).map(cleanRow);
   const next = { v: +w.v || 0,
-    clock: { mode: ['off', 'down', 'up'].includes(c.mode) ? c.mode : 'off', run: !!c.run, rest: !!c.rest, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now() },
+    clock: { mode: ['off', 'down', 'up'].includes(c.mode) ? c.mode : 'off', run: !!c.run, rest: !!c.rest, dur: clamp(c.dur, 0, 6 * 3600000), el: clamp(c.el, 0, 24 * 3600000), at: Date.now(), wk: /^r[a-z0-9]{3,12}$/.test(String(c.wk)) ? String(c.wk) : '' },
     sheet: { title: String(k.title || '').slice(0, 80), auto: k.auto !== false, voice: k.voice !== false, vg: k.vg === 'male' ? 'male' : 'female', show: k.show !== false, pv: !!k.pv, seq: !!k.seq, cur: rows.some(r => r.id === k.cur) ? k.cur : '', rows } };
   if (remote) announce(prev, next);
   // the coach opens or closes the sheet panel on the athlete's screen
@@ -854,10 +900,14 @@ function applySt(w, remote) {
 function announce(a, b) {
   const ra = curRow(a), rb = curRow(b), say = b.sheet.voice;
   if (say && a.v && (a.sheet.vg || 'female') !== b.sheet.vg) { speak(vgSample(b.sheet.vg), b.sheet.vg); return; }
-  if (rb && (!ra || ra.id !== rb.id)) { flash('NEXT'); if (say) speak('Next exercise. ' + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + (rb.sets > 1 ? ' sets of ' : ' set of ') + ([rb.reps, durSay(rb)].filter(Boolean).join(', ') || 'reps') : durSay(rb) ? '. ' + durSay(rb) : '')); return; }
+  if (rb && (!ra || ra.id !== rb.id)) { if (ra && isGrp(ra) && ra.grp === rb.grp && rb.type === ra.type) { // the other exercise of the same superset: short
+      flash(rb.set > ra.set ? 'SET ' + rb.set : 'NEXT'); if (say) speak((rb.set > ra.set ? 'Set ' + rb.set + '. ' : '') + rb.name + '. ' + [rb.reps, durSay(rb)].filter(Boolean).join(', ')); return; }
+    flash('NEXT'); if (say) speak((rb.type === 'single' ? 'Next exercise. ' : 'Next. ' + typeName(rb.type) + '. ') + rb.name + (rb.sec === 'main' ? '. ' + rb.sets + (rb.sets > 1 ? ' sets of ' : ' set of ') + ([rb.reps, durSay(rb)].filter(Boolean).join(', ') || 'reps') : durSay(rb) ? '. ' + durSay(rb) : '')); return; }
   if (rb && ra && ra.id === rb.id) {
-    const x = ra.log[ra.set - 1] || 0, y = rb.log[rb.set - 1] || 0;
-    if (rb.set === ra.set && y === x + 1) { flash('+1'); if (say) speak(String(y)); }
+    const x = nowReps(ra), y = nowReps(rb), pt = curPart(rb);
+    if (rb.set === ra.set && multi(rb) && rb.part > ra.part) { const t = rb.type === 'cluster' ? 'Mini set ' + (rb.part + 1) : 'Drop ' + rb.part; flash(t.toUpperCase());
+      if (say && !(rb.type === 'cluster' && b.clock.rest && b.clock.run)) speak(t + '. ' + [pt.load, pt.reps, durSay(pt)].filter(Boolean).join(', ')); }
+    else if (rb.set === ra.set && rb.part === ra.part && y === x + 1) { flash('+1'); if (say) speak(String(y)); }
     else if (rb.set === ra.set + 1) { flash('SET ' + rb.set); if (say && !b.clock.rest) speak('Set ' + rb.set); }
     if (rb.done && !ra.done && say) speak(rb.name + ' done. Well done.');
   }
@@ -923,11 +973,11 @@ function drawHud() {
   let x = '';
   if (t) x += `<div class="lt-box${LT.st.clock.rest ? ' rest' : ''}"><small>${E(t.label)}</small><div class="lt-clk${t.end ? ' end' : ''}" id="ltClk">${E(t.text)}</div></div>`;
   if (sh.show && r) {
-    const tg = repTarget(r), n = r.log[r.set - 1] || 0, sec = (SECS.find(s => s[0] === r.sec) || [])[1] || '';
-    x += `<div class="lt-box"><small>${E(sec)}${r.done ? ' · ✅ done' : ''}</small><div class="lt-ex">${E(r.name || 'Exercise')}</div>
-      ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${E(r.sets)}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : r.reps ? ' <span style="font-size:.55em">(' + E(r.reps) + ')</span>' : ''}</div>
-      ${r.dur ? `<div class="lt-dots">⏱ ${E(durText(r))}</div>` : ''}${r.load ? `<div class="lt-dots">${E(r.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
-    const nx = nextRow(sh, r); if (nx) x += LT.role === 'coach' ? `<button type="button" class="lt-box lt-next lt-nextb" id="ltNext" title="Go to the next exercise"><small>Next ⏭</small>${E(nx.name || 'Exercise')}</button>`
+    const p = curPart(r), tg = repTarget(p), n = nowReps(r), M = members(sh, r), sec = (SECS.find(s => s[0] === r.sec) || [])[1] || '';
+    x += `<div class="lt-box"><small>${E(sec)}${r.type !== 'single' ? ' · ' + E(typeName(r.type)) + (M.length > 1 ? ' ' + (M.indexOf(r) + 1) + '/' + M.length : '') : ''}${r.done ? ' · ✅ done' : ''}</small><div class="lt-ex">${E(r.name || 'Exercise')}</div>
+      ${r.sets > 1 || r.sec === 'main' ? `<div class="lt-big">SET <b>${r.set}</b>/${E(r.sets)}</div>` : ''}${multi(r) ? `<div class="lt-part">${E(partText(r))}</div>` : ''}<div class="lt-big">REPS <b>${n}</b>${tg ? '/' + tg : p.reps ? ' <span style="font-size:.55em">(' + E(p.reps) + ')</span>' : ''}</div>
+      ${p.dur ? `<div class="lt-dots">⏱ ${E(durText(p))}</div>` : ''}${p.load ? `<div class="lt-dots">${E(p.load)}</div>` : ''}${r.sets > 1 ? `<div class="lt-dots">${r.log.map((v, i) => (i === r.set - 1 ? '▸' : '') + v).join(' · ')}</div>` : ''}</div>`;
+    const nx = upNext(sh, r); if (nx) x += LT.role === 'coach' ? `<button type="button" class="lt-box lt-next lt-nextb" id="ltNext" title="Go to the next exercise"><small>Next ⏭</small>${E(nx.name || 'Exercise')}</button>`
       : `<div class="lt-box lt-next"><small>Next</small>${E(nx.name || 'Exercise')}</div>`;
   }
   h.innerHTML = x;
@@ -943,12 +993,13 @@ function panelRows(sh) {
   if (!sh.seq) return L;
   const ci = L.findIndex(r => r.id === sh.cur), cur = ci >= 0 && !L[ci].done ? L[ci] : null;
   const after = L.slice(ci + 1).filter(r => !r.done), before = ci >= 0 ? L.slice(0, ci).filter(r => !r.done) : [];
+  const up = cur && isGrp(cur) ? upNext(sh, cur) : null; if (up && L.includes(up)) return [cur, up];
   return (cur ? [cur] : []).concat(after, before).slice(0, 2);
 }
 function drawSheetView() {
   const v = document.getElementById('ltSheetView'); if (!v || !LT.st || v.style.display !== 'block') return;
   const sh = LT.st.sheet, L = panelRows(sh);
-  const line = r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.sets > 1 || r.sec === 'main' ? r.sets + ' × ' + (r.reps || durText(r) || '–') : r.reps || durText(r), r.reps ? durText(r) : '', r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`;
+  const line = r => `<div class="lt-sv-r${r.id === sh.cur ? ' on' : ''}${r.done ? ' done' : ''}"><span>${r.done ? '✅' : r.id === sh.cur ? '▶' : '○'}</span><b>${E(r.name)}</b><i>${E([r.type !== 'single' ? typeName(r.type) : '', multi(r) ? r.sets + ' × ' + planText(r) : r.sets > 1 || r.sec === 'main' ? r.sets + ' × ' + (r.reps || durText(r) || '–') : r.reps || durText(r), !multi(r) && r.reps ? durText(r) : '', r.type === 'drop' && multi(r) ? '' : r.load, r.rest ? 'rest ' + r.rest + ' s' : ''].filter(Boolean).join(' · '))}</i></div>`;
   let x = `<div class="lt-sv-h">EX.PX · ${E(sh.title || 'Workout sheet')}</div>`;
   if (sh.seq) {
     const any = sh.rows.some(r => r.name && r.vis !== false);
@@ -961,30 +1012,60 @@ function drawSheetView() {
 
 /* ---------- coach actions ---------- */
 function rowOf(id) { return LT.st.sheet.rows.find(r => r.id === id); }
-function setCur(id, say) { const sh = LT.st.sheet; sh.cur = id || ''; const r = rowOf(id); if (LT.workClk && LT.st.clock === LT.workClk) LT.st.clock = { mode: 'off', run: false, rest: false, dur: LT.workClk.dur, el: 0, at: Date.now() }; if (r) { r.done = false; r.set = Math.min(r.set || 1, r.sets); } changed(); if (say !== false && r) sendCue(r.name || 'Next exercise', true); }
+// the countdown of an exercise's own duration: stopped when the coach moves on
+function stopWork() { const c = LT.st.clock; if (c.wk) LT.st.clock = { mode: 'off', run: false, rest: false, dur: c.dur, el: 0, at: Date.now() }; }
+const workOn = r => { const c = LT.st.clock; return !!r && c.wk === r.id && c.mode === 'down' && (c.run || (c.el > 0 && c.el < c.dur)); };
+// ⏱ start · ⏸ pause · ▶ resume of the exercise's duration (again = from the beginning)
+function workTimer(r, again) {
+  if (!r) return;
+  if (LT.st.sheet.cur !== r.id) setCur(r.id);
+  const p = curPart(r), c = LT.st.clock; if (!p.dur) return toast('Type the duration (min / sec) first');
+  if (!again && workOn(r)) { if (c.run) { c.el = Math.min(c.dur, elapsed(c)); c.run = false; } else { c.at = Date.now(); c.run = true; } }
+  else LT.st.clock = { mode: 'down', run: true, rest: false, dur: p.dur * 1000, el: 0, at: Date.now(), wk: r.id };
+  changed();
+}
+const workLabel = r => !workOn(r) ? '⏱ Start ' + durText(curPart(r)) : LT.st.clock.run ? '⏸ Pause' : '▶ Resume';
+// superset / joint exercise: go to the other exercise, or to the first one for the next round. false = the last round is over
+function groupStep(r, rest) {
+  const sh = LT.st.sheet, g = groupNext(sh, r); if (!g || (g.row === r && !rest)) return false;
+  stopWork();
+  if (g.set !== r.set) members(sh, r).forEach(x => { x.set = Math.min(g.set, x.sets); });
+  Object.assign(g.row, { set: Math.min(g.set, g.row.sets), part: 0, pr: 0 }); sh.cur = g.row.id;
+  if (rest && sh.auto && r.rest) startRest(r.rest); else changed();
+  sendCue(g.row.name || 'Next exercise', true); return true;
+}
+function setCur(id, say) { const sh = LT.st.sheet; sh.cur = id || ''; const r = rowOf(id); stopWork(); if (r) { r.done = false; r.part = 0; r.pr = 0; r.set = Math.min(r.set || 1, r.sets); } changed(); if (say !== false && r) sendCue(r.name || 'Next exercise', true); }
 // ⏭ button in the coach panel and the NEXT box on the video: tick this exercise, start the next one. A double tap counts once.
 function goNext() {
   if (LT.role !== 'coach' || !LT.st || Date.now() - (LT.nextAt || 0) < 700) return;
-  const r = curRow(LT.st), nx = nextRow(LT.st.sheet, r); if (!nx) return toast('No next exercise');
-  LT.nextAt = Date.now(); if (r) r.done = true; setCur(nx.id);
+  const r = curRow(LT.st), nx = r ? upNext(LT.st.sheet, r) : nextRow(LT.st.sheet, r);
+  if (r && groupNext(LT.st.sheet, r) && groupStep(r)) { LT.nextAt = Date.now(); return; }
+  if (!nx) return toast('No next exercise');
+  LT.nextAt = Date.now(); if (r) members(LT.st.sheet, r).forEach(x => { x.done = true; }); setCur(nx.id);
 }
 function startRest(sec) { if (!sec) return; LT.st.clock = { mode: 'down', run: true, rest: true, dur: sec * 1000, el: 0, at: Date.now() }; changed(); }
 function addRep(d) {
   const r = curRow(LT.st); if (!r) return toast('Tap ▶ on an exercise first');
-  const i = r.set - 1; r.log[i] = Math.max(0, Math.min(999, (r.log[i] || 0) + d)); changed();
-  if (d > 0) { flash('+1'); const tg = repTarget(r); if (tg && r.log[i] === tg && LT.st.sheet.auto) setDone(); }
+  const i = r.set - 1; if (multi(r) && d < 0 && !r.pr) return;
+  r.log[i] = clamp((r.log[i] || 0) + d, 0, 999); r.pr = clamp((r.pr || 0) + d, 0, 999); changed();
+  if (d > 0) { flash('+1'); const tg = repTarget(curPart(r)); if (tg && nowReps(r) === tg && LT.st.sheet.auto) setDone(); }
 }
 // one set finished: next set (and rest), or the exercise is done (tick) and the next one starts
 function setDone() {
   const sh = LT.st.sheet, r = curRow(LT.st); if (!r) return toast('Tap ▶ on an exercise first');
+  if (r.part < partsOf(r).length - 1) { // next drop (no rest) or next mini-set (short rest)
+    r.part++; r.pr = 0; stopWork(); if (r.type === 'cluster' && sh.auto && r.clu.rest) startRest(r.clu.rest); else changed(); sendCue(partText(r), true); return; }
+  if (groupNext(sh, r) && groupStep(r, true)) return;
+  if (isGrp(r)) { members(sh, r).forEach(x => { x.done = true; }); return exDone(r); }
+  stopWork(); r.part = 0; r.pr = 0;
   if (r.set < r.sets) { r.set++; if (sh.auto && r.rest) startRest(r.rest); else changed(); sendCue('Set ' + (r.set - 1) + ' done', true); return; }
   exDone(r);
 }
 function exDone(r) {
   const sh = LT.st.sheet; r.done = true;
-  const nx = nextRow(sh, r);
+  const nx = isGrp(r) ? upNext(sh, r) : nextRow(sh, r); stopWork();
   if (sh.auto) {
-    if (nx) { sh.cur = nx.id; nx.set = 1; if (r.rest) LT.st.clock = { mode: 'down', run: true, rest: true, dur: r.rest * 1000, el: 0, at: Date.now() }; changed(); sendCue('Next: ' + (nx.name || 'exercise'), true); }
+    if (nx) { sh.cur = nx.id; if (!isGrp(nx) || nx.grp !== r.grp) nx.set = 1; nx.part = 0; nx.pr = 0; if (r.rest) LT.st.clock = { mode: 'down', run: true, rest: true, dur: r.rest * 1000, el: 0, at: Date.now() }; changed(); sendCue('Next: ' + (nx.name || 'exercise'), true); }
     else { sh.cur = r.id; changed(); sendCue('Workout done! 💪'); }
   } else changed();
 }
@@ -1051,14 +1132,57 @@ function loadProgram(sh, done) {
 const mk = (tag, txt, fn, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (fn) e.onclick = fn; if (cls) e.className = cls; return e; };
 /* the EX.PX sheet table, the same in the live room (o.live: tick ✓ and ▶ start) and in Workout Design.
    👁 = the exercise is shown in the panel on the athlete's screen. o.change(redraw) is called after every edit. */
-function durCell(x, line, o) {
-  const d = mk('div', null, null, 'lt-dur'), v = clamp(x.dur, 0, DUR_MAX);
+function durCell(x, line, o, timer) {
+  const d = mk('div', null, null, 'lt-dur c-d'), v = clamp(x.dur, 0, DUR_MAX);
   const box = (val, max, ph, tip) => { const i = mk('input'); i.type = 'number'; i.min = 0; i.max = max; i.inputMode = 'numeric'; i.placeholder = '0'; i.value = val; i.title = tip; i.setAttribute('aria-label', tip); d.appendChild(i); d.appendChild(mk('span', ph)); return i; };
-  const m = box(v >= 60 ? Math.floor(v / 60) : '', 180, 'min', 'Duration of one set: minutes'), s = box(v % 60 || '', 59, 'sec', 'Duration of one set: seconds');
+  const m = box(v >= 60 ? Math.floor(v / 60) : '', 180, 'min', 'Duration: minutes'), s = box(v % 60 || '', 59, 'sec', 'Duration: seconds');
   m.oninput = s.oninput = () => { x.dur = clamp(m.value, 0, 180) * 60 + clamp(s.value, 0, 59); o.change(false); };
   // leaving the cell shows what is saved (75 sec is kept as 59)
   m.onchange = s.onchange = () => { const q = x.dur || 0; m.value = q >= 60 ? Math.floor(q / 60) : ''; s.value = q % 60 || ''; };
+  if (timer) {
+    const on = workOn(x), run = on && LT.st.clock.run, b = mk('button', run ? '⏸' : on ? '▶' : '⏱', () => workTimer(x), 'lt-tb' + (run ? ' run' : on ? ' pau' : ''));
+    b.title = run ? 'Pause the time' : on ? 'Resume the time' : 'Start the time of this exercise'; b.setAttribute('aria-label', b.title); d.appendChild(b);
+  }
   line.appendChild(d);
+}
+// the coach picks another type for a row
+function setType(sh, x, t) {
+  if (x.type === t) return;
+  const g = t === 'joint' || t === 'super';
+  if (g && isGrp(x)) { members(sh, x).forEach(y => { y.type = t; }); return; }
+  if (isGrp(x)) { const M = members(sh, x); if (M.length > 1 && M[M.length - 1] !== x) { sh.rows = sh.rows.filter(y => y !== x); sh.rows.splice(sh.rows.indexOf(M[M.length - 1]) + 1, 0, x); } }
+  Object.assign(x, { type: t, grp: g ? rid2() : '', part: 0, pr: 0 });
+  if (t === 'drop' && !x.drops.length) x.drops = [{ reps: x.reps, dur: 0, load: '' }, { reps: x.reps, dur: 0, load: '' }];
+}
+// a second (third …) exercise for the superset / joint exercise: a new row, or the row that follows. The rest moves behind the last one.
+function groupAdd(sh, last, row) {
+  const add = row || newRow(last.sec, { reps: last.reps });
+  if (!row) sh.rows.splice(sh.rows.indexOf(last) + 1, 0, add);
+  add.rest = last.rest || (row ? row.rest : 0); last.rest = 0;
+  Object.assign(add, { type: last.type, grp: last.grp, sets: last.sets, set: last.set, part: 0, pr: 0, done: false }); add.log = Array.from({ length: add.sets }, (_, j) => add.log[j] || 0);
+}
+// the settings of a type, under its row
+function typeOptions(sh, x, o) {
+  const btn = o.live ? '' : 'btn sm', bx = mk('div', null, null, 'lt-mo');
+  const inp = (get, set, type, ph, cls) => { const i = mk('input', null, null, cls); if (type) { i.type = type; i.min = 0; i.inputMode = 'numeric'; } i.value = get(); i.placeholder = ph; i.setAttribute('aria-label', ph); i.oninput = () => { set(i.value); o.change(false); }; i.onchange = () => { i.value = get(); }; return i; };
+  const lab = (t, i) => { const l = mk('label', t); l.appendChild(i); return l; };
+  if (x.type === 'drop') {
+    bx.appendChild(mk('b', 'Drop set – the row above is the start, then without rest:'));
+    x.drops.forEach((d, i) => { const l = mk('div', null, null, 'lt-mo-l'); l.appendChild(mk('span', 'Drop ' + (i + 1)));
+      l.appendChild(inp(() => d.reps, v => { d.reps = v.slice(0, 20); }, '', 'Reps')); durCell(d, l, o); l.appendChild(inp(() => d.load, v => { d.load = v.slice(0, 30); }, '', 'Load', 'ld'));
+      l.appendChild(mk('button', '✕', () => { x.drops.splice(i, 1); x.part = Math.min(x.part, x.drops.length); o.change(); }, btn)); bx.appendChild(l); });
+    if (x.drops.length < 6) bx.appendChild(mk('button', '＋ Drop', () => { x.drops.push({ reps: x.reps, dur: 0, load: '' }); o.change(); }, btn));
+  } else if (x.type === 'cluster') {
+    bx.appendChild(mk('b', 'Cluster set – Reps and Duration above are for one mini-set'));
+    bx.appendChild(lab('Mini-sets in one set', inp(() => x.clu.n, v => { x.clu.n = clamp(v, 2, 12); x.part = Math.min(x.part, x.clu.n - 1); }, 'number', 'Mini-sets')));
+    bx.appendChild(lab('Rest between (s)', inp(() => x.clu.rest, v => { x.clu.rest = clamp(v, 0, 300); }, 'number', 'Rest s')));
+  } else {
+    const S = sh.rows.filter(y => y.sec === x.sec), nx = S[S.indexOf(x) + 1], n = members(sh, x).length;
+    bx.appendChild(mk('b', n < 2 ? typeName(x.type) + ' – add the exercise that is done together with this one' : 'One set of each = one round. Rest s: the pause after that exercise.'));
+    if (n < 6) { bx.appendChild(mk('button', '＋ Add exercise', () => { if (sh.rows.length >= 80) return toast('80 rows at most'); groupAdd(sh, x); o.change(); }, btn));
+      if (nx && nx.type === 'single' && nx.name) bx.appendChild(mk('button', '🔗 Join next: ' + nx.name.slice(0, 30), () => { groupAdd(sh, x, nx); o.change(); }, btn)); }
+  }
+  return bx;
 }
 function sheetTable(sh, o) {
   const live = !!o.live, wd = live ? '' : ' wd', tb = mk('div', null, null, 'lt-sheet' + (live ? '' : ' lt-wds'));
@@ -1066,19 +1190,26 @@ function sheetTable(sh, o) {
   SECS.forEach(([sk, sl]) => {
     tb.appendChild(mk('div', sl, null, 'lt-sec'));
     const hd = mk('div', null, null, 'lt-r lt-rh' + wd);
-    (live ? ['✓', '', '👁'] : ['👁']).concat(['Exercise', 'Sets', 'Reps', 'Duration', 'Load', 'Rest s', 'Notes', '']).forEach(t => hd.appendChild(mk('span', t))); tb.appendChild(hd);
+    (live ? [['✓', 'c'], ['', 'g']] : []).concat([['👁', 'v'], ['Exercise', 'n'], ['Type', 'm'], ['Sets', 's'], ['Reps', 'r'], ['Duration', 'd'], ['Load', 'l'], ['Rest s', 't'], ['Notes', 'o'], ['', 'x']]).forEach(([t, c]) => hd.appendChild(mk('span', t, null, 'c-' + c))); tb.appendChild(hd);
     sh.rows.filter(x => x.sec === sk).forEach(x => {
-      const line = mk('div', null, null, 'lt-r' + wd + (live && x.id === sh.cur ? ' on' : '') + (live && x.done ? ' done' : ''));
+      const M = members(sh, x);
+      if (isGrp(x) && M[0] === x) tb.appendChild(mk('div', '🔗 ' + typeName(x.type) + ' · ' + M.length + (M.length === 1 ? ' exercise' : ' exercises back to back'), null, 'lt-gh'));
+      const line = mk('div', null, null, 'lt-r' + wd + (isGrp(x) ? ' lt-grp' : '') + (live && x.id === sh.cur ? ' on' : '') + (live && x.done ? ' done' : ''));
       if (live) {
-        const cb = mk('input'); cb.type = 'checkbox'; cb.title = 'Exercise done'; cb.checked = x.done; cb.onchange = () => { if (cb.checked && x.id === sh.cur) exDone(x); else { x.done = cb.checked; changed(); } }; line.appendChild(cb);
-        line.appendChild(mk('button', x.id === sh.cur ? '●' : '▶', () => setCur(x.id), 'lt-go'));
+        const cb = mk('input'); cb.type = 'checkbox'; cb.className = 'c-c'; cb.title = 'Exercise done'; cb.checked = x.done; cb.onchange = () => { if (cb.checked && x.id === sh.cur) exDone(x); else { x.done = cb.checked; changed(); } }; line.appendChild(cb);
+        line.appendChild(mk('button', x.id === sh.cur ? '●' : '▶', () => setCur(x.id), 'lt-go c-g'));
       }
-      const vb = mk('input'); vb.type = 'checkbox'; vb.className = 'lt-vis'; vb.checked = x.vis !== false; vb.title = 'Show this exercise on the athlete\'s screen';
+      const vb = mk('input'); vb.type = 'checkbox'; vb.className = 'lt-vis c-v'; vb.checked = x.vis !== false; vb.title = 'Show this exercise on the athlete\'s screen';
       vb.onchange = () => { x.vis = vb.checked; o.change(false); }; line.appendChild(vb);
-      const f = (key, w, type, ph) => { const i = mk('input'); i.value = x[key] == null ? '' : x[key]; i.placeholder = ph; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : key === 'reps' ? 20 : key === 'load' ? 30 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets); } o.change(false); }; line.appendChild(i); return i; };
-      f('name', '100%', '', 'Exercise'); f('sets', '52px', 'number', 'Sets'); f('reps', '64px', '', 'Reps'); durCell(x, line, o); f('load', '72px', '', 'Load'); f('rest', '60px', 'number', 'Rest s'); f('note', '100%', '', 'Notes');
-      line.appendChild(mk('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; o.change(); }, 'lt-del' + (live ? '' : ' btn sm ghost')));
+      const f = (key, w, type, ph, c) => { const i = mk('input', null, null, 'c-' + c); i.value = x[key] == null ? '' : x[key]; i.placeholder = ph; if (type) i.type = type; i.style.width = w; i.oninput = () => { x[key] = type === 'number' ? clamp(i.value, 0, key === 'sets' ? 30 : 900) : i.value.slice(0, key === 'note' ? 160 : key === 'reps' ? 20 : key === 'load' ? 30 : 80); if (key === 'sets') { x.sets = Math.max(1, x.sets); x.log = Array.from({ length: x.sets }, (_, j) => x.log[j] || 0); x.set = Math.min(x.set, x.sets);
+        M.filter(y => y !== x).forEach(y => { y.sets = x.sets; y.log = Array.from({ length: y.sets }, (_, j) => y.log[j] || 0); y.set = Math.min(y.set, y.sets); const q = tb.querySelector('[data-sets="' + y.id + '"]'); if (q) q.value = y.sets; }); } o.change(false); }; line.appendChild(i); return i; };
+      f('name', '100%', '', 'Exercise', 'n');
+      const ty = mk('select', null, null, 'c-m'); ty.title = 'Exercise type'; ty.setAttribute('aria-label', 'Exercise type'); TYPES.forEach(([k, l]) => { const q = mk('option', l); q.value = k; ty.appendChild(q); }); ty.value = x.type;
+      ty.onchange = () => { setType(sh, x, ty.value); o.change(); }; line.appendChild(ty);
+      f('sets', '52px', 'number', 'Sets', 's').dataset.sets = x.id; f('reps', '64px', '', 'Reps', 'r'); durCell(x, line, o, live); f('load', '72px', '', 'Load', 'l'); f('rest', '60px', 'number', 'Rest s', 't'); f('note', '100%', '', 'Notes', 'o');
+      line.appendChild(mk('button', '✕', () => { sh.rows = sh.rows.filter(y => y !== x); if (sh.cur === x.id) sh.cur = ''; o.change(); }, 'lt-del c-x' + (live ? '' : ' btn sm ghost')));
       tb.appendChild(line);
+      if (x.type === 'drop' || x.type === 'cluster' || (isGrp(x) && M[M.length - 1] === x)) tb.appendChild(typeOptions(sh, x, o));
     });
     tb.appendChild(mk('button', '＋ Add row', () => { if (sh.rows.length >= 80) return toast('80 rows at most'); sh.rows.push(newRow(sk)); o.change(); }, 'lt-add' + (live ? '' : ' btn sm')));
   });
@@ -1099,14 +1230,14 @@ function drawCoach() {
     LT.panel = 'sheet';
     // the exercise being done now
     const r = curRow(st), now = el('div', null, null, 'lt-now');
-    now.appendChild(el('div', r ? '▶ ' + (r.name || 'Exercise') + (r.sets > 1 || r.sec === 'main' ? ' · set ' + r.set + '/' + r.sets : '') + ' · reps ' + (r.log[r.set - 1] || 0) + (repTarget(r) ? '/' + repTarget(r) : '') : 'Tap ▶ on an exercise to start it', null, 'lt-now-t'));
+    now.appendChild(el('div', r ? '▶ ' + (r.name || 'Exercise') + (r.sets > 1 || r.sec === 'main' ? ' · set ' + r.set + '/' + r.sets : '') + (multi(r) ? ' · ' + partText(r) : '') + ' · reps ' + nowReps(r) + (repTarget(curPart(r)) ? '/' + repTarget(curPart(r)) : '') : 'Tap ▶ on an exercise to start it', null, 'lt-now-t'));
     const row = el('div', null, null, 'lt-pane');
     row.appendChild(el('button', '−1', () => addRep(-1)));
     row.appendChild(el('button', '+1 REP', () => addRep(1), 'lt-plus'));
-    row.appendChild(el('button', r && r.set < r.sets ? 'Set done ▶' : 'Exercise done ✓', () => setDone()));
+    row.appendChild(el('button', r && r.part < partsOf(r).length - 1 ? (r.type === 'drop' ? 'Next drop ▶' : 'Mini-set done ▶') : r && (r.set < r.sets || groupNext(sh, r)) ? 'Set done ▶' : 'Exercise done ✓', () => setDone()));
     const rs = el('select'); [['', 'Rest…'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min'], ['180', '3 min'], ['240', '4 min'], ['300', '5 min']].forEach(([v, l]) => { const o = el('option', l); o.value = v; rs.appendChild(o); });
     if (r && r.rest) { const o = el('option', 'Row rest ' + r.rest + ' s'); o.value = String(r.rest); rs.insertBefore(o, rs.children[1]); }
-    if (r && r.dur) row.appendChild(el('button', '⏱ Start ' + durText(r), () => { LT.workClk = st.clock = { mode: 'down', run: true, rest: false, dur: r.dur * 1000, el: 0, at: Date.now() }; changed(); }));
+    if (r && curPart(r).dur) { row.appendChild(el('button', workLabel(r), () => workTimer(r), workOn(r) ? 'on' : '')); if (workOn(r)) row.appendChild(el('button', '↺ Restart', () => workTimer(r, true))); }
     rs.onchange = () => { if (rs.value) startRest(+rs.value); };
     row.appendChild(rs);
     row.appendChild(el('button', 'Next exercise ⏭', goNext));
@@ -1133,7 +1264,7 @@ function drawCoach() {
     opt.appendChild(el('button', sh.seq ? '⏭ Now + next only' : '☰ Whole sheet', () => { sh.seq = !sh.seq; changed(); toast(sh.seq ? 'The athlete\'s panel shows only the exercise now and the next one' : 'The athlete\'s panel shows every 👁 ticked exercise'); }, sh.seq ? 'on' : ''));
     opt.appendChild(el('button', '📥 Load from program', () => loadProgram()));
     opt.appendChild(el('button', '📂 Saved sheets', savedPick));
-    opt.appendChild(el('button', 'Reset ticks', () => { if (!confirm('Clear the ticks and the reps of every exercise?')) return; sh.rows.forEach(x => { x.done = false; x.set = 1; x.log = x.log.map(() => 0); }); sh.cur = ''; changed(); }));
+    opt.appendChild(el('button', 'Reset ticks', () => { if (!confirm('Clear the ticks and the reps of every exercise?')) return; stopWork(); sh.rows.forEach(x => { x.done = false; x.set = 1; x.part = 0; x.pr = 0; x.log = x.log.map(() => 0); }); sh.cur = ''; changed(); }));
     pane.appendChild(opt);
     // the sheet: three sections in order, editable rows, + Add row
     pane.appendChild(sheetTable(sh, { live: true, change: changed }));
@@ -1285,7 +1416,7 @@ function useSheet(x, quiet) {
   if (!x || !LT.st) return;
   const sh = LT.st.sheet;
   Object.assign(sh, { title: String(x.title || '').slice(0, 80), auto: x.auto !== false, pv: !!x.pv, seq: !!x.seq, cur: '', src: x.id,
-    rows: (Array.isArray(x.rows) ? x.rows : []).slice(0, 80).map(cleanRow).map(r => Object.assign(r, { done: false, set: 1, log: r.log.map(() => 0) })) });
+    rows: (Array.isArray(x.rows) ? x.rows : []).slice(0, 80).map(cleanRow).map(r => Object.assign(r, { done: false, set: 1, part: 0, pr: 0, log: r.log.map(() => 0) })) });
   if (!sh.rows.length) sh.rows = [newRow('warm'), newRow('main'), newRow('cool')];
   LT.panel = 'sheet'; changed();
   if (!quiet) toast('Workout sheet loaded: ' + (sh.title || 'Workout sheet'));
