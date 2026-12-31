@@ -5,6 +5,11 @@ name: Build BIOMOTOR apps
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish as the new download (untick: only test if the Android app builds)'
+        type: boolean
+        default: true
   push:
     tags: ['v*']
 
@@ -135,6 +140,7 @@ jobs:
 
   desktop:
     name: Desktop ${{ matrix.os }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +177,7 @@ jobs:
   release:
     name: Publish release
     needs: [android, desktop]
-    if: always() && (needs.android.result == 'success' || needs.desktop.result == 'success')
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.publish) && (needs.android.result == 'success' || needs.desktop.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

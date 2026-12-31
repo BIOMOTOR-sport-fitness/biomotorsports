@@ -42,7 +42,7 @@ const thing = () => iOS ? (/iPhone/.test(UA) ? 'iPhone' : 'iPad') : /Android/i.t
 const asks = () => !!window.BMAsk && BMAsk.ready();                                          // js/attendance-approve.js: athletes, parents and coaches have a bell too
 async function info(force) { if (!net() || !me() || me().role === 'Viewer' || (!adm(me()) && !asks()) || B.ib) return B.srv; const w = uidMe(); if (B.srv && B.srv.w === w && !force) return B.srv; B.ib = 1;
   try { B.srv = Object.assign(await rpc('bell_info', {}), { w: w }); } catch (e) { if (missing(e)) B.srv = { w: w, miss: 1 }; } B.ib = 0; draw(); return B.srv; }
-async function save(kind, adr, p, s, old) { const r = await rpc('bell_save', { p_kind: kind, p_address: adr, p_p256dh: p || '', p_auth: s || '', p_label: thing() + (kind === 'fcm' ? ' app' : ''), p_set: want(), p_old: old || null }); put({ on: 1, kind: kind, adr: adr, p: p || '', s: s || '', at: Date.now() }); B.saved = uidMe(); return r; }
+async function save(kind, adr, p, s, old) { const r = await rpc('bell_save', { p_kind: kind, p_address: adr, p_p256dh: p || '', p_auth: s || '', p_label: thing() + (kind === 'fcm' ? ' app' + (/BIOMOTOR-Bell\/2/.test(UA) ? ' 2' : '') : ''), p_set: want(), p_old: old || null }); put({ on: 1, kind: kind, adr: adr, p: p || '', s: s || '', at: Date.now() }); B.saved = uidMe(); return r; }
 const late = (p, ms, why) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
 const DENIED = 'denied';
 
@@ -64,7 +64,7 @@ async function app(ask) { const P = PN(); let st = (await (ask ? P.requestPermis
 (function listen() { const P = PN(); if (!P) return; const on = (n, f) => { try { P.addListener(n, f); } catch (e) {} };
   on('registration', r => { const t = r && r.value; if (!t) return; if (gotTok) { gotTok[0](t); gotTok = null; } else if (B.on() && mine().adr !== t && net()) save('fcm', t, '', '', mine().adr).catch(() => {}); });
   on('registrationError', e => { if (gotTok) { gotTok[1](new Error(String((e && e.error) || 'no address').slice(0, 120))); gotTok = null; } });
-  on('pushNotificationReceived', n => { const d = (n && n.data) || {}; hear({ k: d.k, t: n.title, b: n.body, go: d.go }); });       // BIOMOTOR is open: Android shows nothing by itself
+  on('pushNotificationReceived', n => { const d = (n && n.data) || {}; hear({ k: d.k, t: n.title || d.t, b: n.body || d.b, go: d.go }); });       // BIOMOTOR is open: Android shows nothing by itself
   on('pushNotificationActionPerformed', a => { const d = (a && a.notification && a.notification.data) || {}; if (d.go) B.open(d.go); }); })();
 
 /* ---------- on / off ---------- */
