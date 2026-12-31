@@ -157,7 +157,7 @@ A.listen = k => { unlock(); if (!bell(k)) toast('This device plays no sound here
 let ac = null; const audio = () => { const C = window.AudioContext || window.webkitAudioContext; if (!ac && C) try { ac = new C(); } catch (e) {} return ac; };
 // a browser plays sound only after the first tap on the page
 function unlock() { const c = audio(); if (c && c.state !== 'running' && c.resume) Promise.resolve(c.resume()).then(() => { if (H.due && c.state === 'running') { const k = H.due; H.due = false; bell(k); } }, () => {}); }
-['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (adm(me()) && bellOn() && (ready() || (window.BMLock && BMLock.server())) && (!ac || ac.state !== 'running')) unlock(); }, { passive: true }));
+['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (me() && bellOn() && ((adm(me()) && (ready() || (window.BMLock && BMLock.server()))) || (window.BMAsk && BMAsk.ready())) && (!ac || ac.state !== 'running')) unlock(); }, { passive: true }));
 // one of the three sounds of js/bell-tones.js. true = it can be heard now
 function bell(kind) { const c = audio(), T = window.BM_TONES; if (!c || !T) return false; kind = T.tones[kind] ? kind : 'athlete'; if (c.state !== 'running') { H.due = kind; unlock(); return true; } H.rang = (H.rang || 0) + 1; H.tone = kind; const t0 = c.currentTime + .03;
   T.tones[kind].forEach(([d, f, v, len]) => T.parts.forEach(([k, a, l]) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * k; g.gain.setValueAtTime(.0001, t0 + d); g.gain.exponentialRampToValueAtTime(.3 * v * a, t0 + d + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + d + len * l); o.connect(g); g.connect(c.destination); o.start(t0 + d); o.stop(t0 + d + len * l + .05); })); return true; }
@@ -178,8 +178,8 @@ A.ring = (t, os, title, here, open, kind, x) => { x = x || {}; if (!(kind ? ring
   const off = () => { const x = $('atRing'); if (x) x.remove(); }; $('atRingO').onclick = () => { off(); open(); }; $('atRingX').onclick = off; $('atRingB').onclick = () => { off(); A.bellPage(); }; clearTimeout(H.rt); H.rt = setTimeout(off, 20000); }
   if (os && !psh && document.hidden && 'Notification' in window && Notification.permission === 'granted') try { const o = { body: os, tag: 'bm-att', icon: 'assets/icons/icon-192.png' }; const w = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null); w.then(g => g ? g.showNotification(title, o) : new Notification(title, o)).catch(() => {}); } catch (e) {}
   return heard; };
-A.bellPage = () => { A.tab = 'bell'; if (at() === PG) render(); else go(PG); };
-A.ui = { sw: sw, row: row, bellOn: bellOn };
+A.bellPage = () => { if (!isStaff(me())) { go(MY); return; } A.tab = 'bell'; if (at() === PG) render(); else go(PG); };
+A.ui = { sw: sw, row: row, bellOn: bellOn, bell: bell, heard: () => !!ac && ac.state === 'running' };
 async function tick() { if (!net() || H.tb || !isStaff(me())) return; H.tb = 1; try { await info(); if (ready() && adm(me()) && H.info) { const r = await rpc('att_photo_wait', { p_org: org(), p_full: false }); const fresh = got(r); if (fresh || (H.rows && H.rows.length !== Math.min(60, r.n))) H.rows = null; /* somebody sent one, or another approver decided one */ if (at() === PG && A.tab === 'photo' && !H.rows) { H.err = ''; list(true); } sweepDay(); } } catch (e) {} H.tb = 0; if (window.BMBell) BMBell.tick(); }
 A.photoTick = tick; setInterval(tick, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(tick, 1200); });
 notifExtra = (f => function () { const L = f.apply(this, arguments) || []; try { if (H.n && adm(me())) L.push({ u: 1, txt: `📷 ${H.n} check-in ${H.n === 1 ? 'photo waits' : 'photos wait'} for your approval`, go: PG + "');BMATT.go('tab','photo" }); } catch (e) {} return L; })(notifExtra);

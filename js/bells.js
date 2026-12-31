@@ -13,11 +13,11 @@
 'use strict';
 if (!window.BMATT || !BMATT._ || !BMATT.ui) return;
 const A = BMATT, { $, at, me, uidMe, org, online, cloud, adm, ist, isNet, missing, say, ls, lsSet, rpc, paintBody, PG } = A._, { sw, row, bellOn } = A.ui;
-const KEY = 'bm_bells', KINDS = ['athlete', 'coach', 'backup'], NAME = { athlete: 'Athlete attendance', coach: 'Coach attendance', backup: 'Sunday backup reminder' };
+const KEY = 'bm_bells', KINDS = ['athlete', 'coach', 'backup'], ASKS = ['ask', 'own', 'said', 'join'], NAME = { ask: 'Attendance approval', athlete: 'Athlete attendance', coach: 'Coach attendance', backup: 'Sunday backup reminder' };
 const B = window.BMBell = { srv: null, busy: '', err: '', heard: 0, saved: '' };
 const UA = navigator.userAgent, net = () => online() && navigator.onLine !== false;
 const mine = () => ls(KEY, {})[uidMe()] || {}, put = x => { const o = ls(KEY, {}); o[uidMe()] = Object.assign({}, o[uidMe()], x); lsSet(KEY, o); };
-const draw = () => { if (at() === PG && A.tab === 'bell') paintBody(); };
+const draw = () => { if (B.painted) B.painted(); if (at() === PG && A.tab === 'bell') paintBody(); };
 
 /* ---------- the switches ---------- */
 const boss = () => { const u = me(); return !!u && (u.owner || u.role === 'Owner'); };
@@ -25,7 +25,7 @@ const def = k => k !== 'backup' || !!(me() || {}).owner;                        
 B.is = k => { const s = mine().set || {}; return k === 'backup' && !boss() ? false : s[k] == null ? def(k) : !!s[k]; };
 B.rings = k => bellOn() && (!k || B.is(k));
 B.on = () => !!mine().on;
-const want = () => ({ all: bellOn(), athlete: B.is('athlete'), coach: B.is('coach'), backup: B.is('backup') });
+const want = () => ({ all: bellOn(), athlete: B.is('athlete'), coach: B.is('coach'), backup: B.is('backup'), ask: B.is('ask') });
 // tell the server. false = it does not know yet, so nothing may be shown as changed
 B.sync = async () => { const L = mine(); if (!L.on || !L.adr) return true; if (!net()) return false; try { await save(L.kind, L.adr, L.p, L.s); return true; } catch (e) { return false; } };
 const NO = 'No internet: this bell was not changed. Try again';
@@ -39,7 +39,8 @@ B.way = () => cap() || /BIOMOTOR-App/.test(UA) ? (PN() ? 'fcm' : 'oldapp') : /El
 const thing = () => iOS ? (/iPhone/.test(UA) ? 'iPhone' : 'iPad') : /Android/i.test(UA) ? 'phone' : 'computer';
 
 /* ---------- the server ---------- */
-async function info(force) { if (!net() || !adm(me()) || B.ib) return B.srv; const w = uidMe(); if (B.srv && B.srv.w === w && !force) return B.srv; B.ib = 1;
+const asks = () => !!window.BMAsk && BMAsk.ready();                                          // js/attendance-approve.js: athletes, parents and coaches have a bell too
+async function info(force) { if (!net() || !me() || me().role === 'Viewer' || (!adm(me()) && !asks()) || B.ib) return B.srv; const w = uidMe(); if (B.srv && B.srv.w === w && !force) return B.srv; B.ib = 1;
   try { B.srv = Object.assign(await rpc('bell_info', {}), { w: w }); } catch (e) { if (missing(e)) B.srv = { w: w, miss: 1 }; } B.ib = 0; draw(); return B.srv; }
 async function save(kind, adr, p, s, old) { const r = await rpc('bell_save', { p_kind: kind, p_address: adr, p_p256dh: p || '', p_auth: s || '', p_label: thing() + (kind === 'fcm' ? ' app' : ''), p_set: want(), p_old: old || null }); put({ on: 1, kind: kind, adr: adr, p: p || '', s: s || '', at: Date.now() }); B.saved = uidMe(); return r; }
 const late = (p, ms, why) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
@@ -82,13 +83,13 @@ signOut = (f => function () { try { const L = mine(); if (L.on && L.adr) { rpc('
 
 /* ---------- a bell while BIOMOTOR is open ---------- */
 const openCard = go => () => B.open(go);
-function hear(d) { if (!d || !KINDS.includes(d.k)) return false; if (d.k !== 'backup' && Date.now() - (A.photoRang || 0) < 30000) return true;      // the photo bell has just rung for it
+function hear(d) { if (d && (ASKS.includes(d.k) || d.go === 'my-attendance' || d.go === 'approvals')) return window.BMAsk ? BMAsk.push(d) : false; if (!d || !KINDS.includes(d.k)) return false; if (d.k !== 'backup' && Date.now() - (A.photoRang || 0) < 30000) return true;      // the photo bell has just rung for it
   if (d.k !== 'backup') B.heard = Date.now(); return A.ring(String(d.t || NAME[d.k]).slice(0, 80) + ': ' + String(d.b || '').slice(0, 160), '', '', () => false, openCard(d.go), d.k, { push: 1 }) === true; }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const d = e.data || {}; if (d.bmBell) { const ok = hear(d.bmBell); if (e.ports && e.ports[0]) e.ports[0].postMessage({ rang: ok }); } else if (d.bmOpen) B.open(d.bmOpen); });
 // from the message to the right page, also when BIOMOTOR first has to start and sign in
-let GO = ''; B.open = go => { GO = go === 'backup' || go === 'attendance' ? go : ''; walk(); };
-function walk() { if (!GO || !adm(me()) || !cloud()) return; const g = GO; GO = ''; if (g === 'backup') { if (typeof STG !== 'undefined') STG.tab = 'danger'; if (at() === 'app-settings') render(); else go('app-settings'); } else { A.tab = A.x.count && A.x.count() ? 'photo' : 'mark'; if (at() === PG) render(); else go(PG); } }
-try { const m = /[?&]bell=(backup|attendance)\b/.exec(location.search); if (m) { GO = m[1]; history.replaceState(null, '', location.pathname + location.hash); } } catch (e) {}
+let GO = ''; B.open = go => { GO = ['backup', 'attendance', 'my-attendance', 'approvals'].includes(go) ? go : ''; walk(); };
+function walk() { if (GO === 'my-attendance' || GO === 'approvals') { if (me() && cloud() && asks()) { GO = ''; BMAsk.open(); } return; } if (!GO || !adm(me()) || !cloud()) return; const g = GO; GO = ''; if (g === 'backup') { if (typeof STG !== 'undefined') STG.tab = 'danger'; if (at() === 'app-settings') render(); else go('app-settings'); } else { A.tab = A.x.count && A.x.count() ? 'photo' : 'mark'; if (at() === PG) render(); else go(PG); } }
+try { const m = /[?&]bell=(backup|attendance|my-attendance|approvals)(?=&|$)/.exec(location.search); if (m) { GO = m[1]; history.replaceState(null, '', location.pathname + location.hash); } } catch (e) {}
 setInterval(() => { if (GO) walk(); }, 700);
 // this device is not on for closed bells: look for check-ins without a photo, and for Sunday 10 o'clock
 async function look() { if (!net() || !adm(me()) || !B.srv || B.srv.miss || B.on() || B.lb) return; const o = org(); B.lb = 1;
@@ -96,10 +97,10 @@ async function look() { if (!net() || !adm(me()) || !B.srv || B.srv.miss || B.on
         for (const k of ['athlete', 'coach']) if (n[k] && B.rings(k)) { A.ring(n[k] + ' ' + k + (n[k] === 1 ? '' : k === 'coach' ? 'es' : 's') + ' marked attendance', n[k] + ' new', NAME[k], () => at() === PG && A.tab === 'mark', openCard('attendance'), k); break; } } }
     else { const r = await rpc('bell_recent', { p_org: o, p_after: null }); B.after = { o: o, t: r.now }; } } catch (e) {} B.lb = 0;
   const d = new Date(Date.now() + 198e5); if (d.getUTCDay() === 0 && d.getUTCHours() >= 10 && B.rings('backup') && ls('bm_bell_sun', '') !== ist()) { lsSet('bm_bell_sun', ist()); A.ring('It is Sunday. Take the weekly backup: Export All Data', 'Take the weekly backup', 'BIOMOTOR backup', () => false, openCard('backup'), 'backup'); } }
-B.tick = async () => { if (!net() || !adm(me())) return; await info(); if (B.srv && B.srv.ok) { keep(); look(); } };
+B.tick = async () => { if (!net() || !me() || (!adm(me()) && !asks())) return; await info(); if (B.srv && B.srv.ok) { keep(); if (adm(me())) look(); } };
 
 /* ---------- the page: Attendance > Bells ---------- */
-const btn = (t, f, o) => `<button class="btn sm ${o || ''}" ${B.busy ? 'disabled' : ''} onclick="${f}">${t}</button>`;
+const btn = (t, f, o) => `<button data-ro-ok class="btn sm ${o || ''}" ${B.busy ? 'disabled' : ''} onclick="${f}">${t}</button>`;
 const HOW = {
   iostab: () => `<p style="margin:0">On iPhone and iPad this works only from the Home Screen:</p><ol style="padding-left:20px;margin:8px 0 0"><li>Open BIOMOTOR in Safari, press Share, then “Add to Home Screen”.</li><li>Open BIOMOTOR from the Home Screen and sign in.</li><li>Come back to this page and switch it on. It needs iOS 16.4 or newer.</li></ol>`,
   oldapp: () => '<p style="margin:0">Install the newest BIOMOTOR Android app first. It installs over the old one and you stay signed in. <a href="https://app.biomotorsports.com/download.html" target="_blank" rel="noopener" style="color:var(--accent)">Download page</a></p>',
@@ -110,13 +111,14 @@ function closed() { const w = B.way(), S = B.srv; if (HOW[w]) return HOW[w](); i
   const on = B.on(), t = thing(), bad = B.err === DENIED ? `Notifications are not allowed for BIOMOTOR on this ${t}. Allow them in the ${w === 'fcm' || iOS ? 'settings of the ' + t + ' (Notifications, BIOMOTOR)' : 'browser: press the icon left of the address, then Notifications'}, and switch this on again.` : B.err;
   return row(on ? `This ${t} rings also when BIOMOTOR is closed` : `Ring on this ${t} also when BIOMOTOR is closed`, B.busy ? 'One moment…' : on ? 'Signing out switches it off.' : `The ${t} asks once if BIOMOTOR may send notifications. Press Allow.`, sw(on, 'BMBell.turn(this.checked)', 'Ring when BIOMOTOR is closed')) +
     (bad ? `<p style="color:var(--bad);margin:0 0 10px">⚠ ${esc(bad)}</p>` : '') +
-    (on ? row('Test', 'Press one, then close BIOMOTOR completely. It rings after about 15 seconds.', `<span class="row" style="gap:8px;flex-wrap:wrap">${KINDS.filter(k => k !== 'backup' || boss()).map(k => btn({ athlete: 'Athlete', coach: 'Coach', backup: 'Backup' }[k], `BMBell.test('${k}')`)).join('')}</span>`) : '') +
+    (on ? row('Test', 'Press one, then close BIOMOTOR completely. It rings after about 15 seconds.', `<span class="row" style="gap:8px;flex-wrap:wrap">${(adm(me()) ? KINDS.filter(k => k !== 'backup' || boss()) : []).concat(asks() ? ['ask'] : []).map(k => btn({ ask: 'Approval', athlete: 'Athlete', coach: 'Coach', backup: 'Backup' }[k], `BMBell.test('${k}')`)).join('')}</span>`) : '') +
     `<p class="muted" style="font-size:13px;margin:10px 0 0">${w === 'fcm' ? 'Each bell has its own sound here. If a bell does not come: phone settings, Apps, BIOMOTOR, Battery, and choose “No restrictions”. After “Force stop” the phone rings again only when BIOMOTOR was opened once.' : `Here every bell has the notification sound of the ${t}, because no browser allows its own sounds. The title says which bell it is.${/Android/i.test(UA) ? ' The BIOMOTOR Android app has three different sounds.' : ''}`}</p>`; }
 function page() { info(); const tone = k => btn('Listen', `BMATT.listen('${k}')`), r = (k, s) => row(NAME[k], s, `<span class="row" style="gap:10px">${tone(k)}${sw(B.is(k), `BMBell.set('${k}',this.checked)`, NAME[k])}</span>`);
   return `<div class="card"><h3 style="margin-top:0">Bells on this ${thing()}</h3>
   ${row('All bells', 'Off: nothing rings here. The number on the bell stays.', sw(bellOn(), 'BMATT.bellSet(this.checked)', 'All bells'))}
-  <div style="${bellOn() ? '' : 'opacity:.5;pointer-events:none'}">${r('athlete', 'When an athlete, or their parent, checks in.')}${r('coach', 'When a coach marks their own attendance.')}${boss() ? r('backup', 'Every Sunday at 10 AM: time for Export All Data.') : ''}</div></div>
+  <div style="${bellOn() ? '' : 'opacity:.5;pointer-events:none'}">${asks() ? r('ask', adm(me()) ? 'When an athlete or parent marks a day themselves, answers a coach’s mark, or asks for a coach.' : 'When an athlete of yours, or their parent, marks a day themselves or asks to connect to you.') : ''}${adm(me()) ? r('athlete', 'When an athlete, or their parent, checks in.') + r('coach', 'When a coach marks their own attendance.') : ''}${boss() ? r('backup', 'Every Sunday at 10 AM: time for Export All Data.') : ''}</div></div>
   <div class="card"><h3 style="margin-top:0">When BIOMOTOR is closed</h3>${closed()}</div>
-  <div class="card"><h3 style="margin-top:0">Good to know</h3><ul style="margin:0;padding-left:18px"><li>These switches count for you on this device. Every phone and computer has its own.</li><li>Your own attendance never rings for you.</li><li>A message shows no names, also on a locked screen.</li><li>${boss() ? 'When a coach asks to open a locked setting, it rings only while BIOMOTOR is open.' : 'Bells come to the Owner and the Organization Admins of the academy.'}</li></ul></div>`; }
+  <div class="card"><h3 style="margin-top:0">Good to know</h3><ul style="margin:0;padding-left:18px"><li>These switches count for you on this device. Every phone and computer has its own.</li><li>Your own attendance never rings for you.</li><li>A message to you shows no names, also on a locked screen.</li>${boss() ? '<li>When a coach asks to open a locked setting, it rings only while BIOMOTOR is open.</li>' : ''}</ul></div>`; }
+B.closed = () => { info(); return closed(); };
 Object.assign(A.x, { bells: () => cloud(), bellPage: page });
 })();
